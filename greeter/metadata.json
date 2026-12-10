@@ -1,0 +1,8 @@
+{
+  "uuid": "wallpaper-carousel-greeter@alicerce.local",
+  "name": "Wallpaper Carousel · GDM background",
+  "description": "Somente fundo do GDM; não altera autenticação.",
+  "shell-version": ["47", "48", "49", "50", "51"],
+  "version": 2,
+  "session-modes": ["gdm"]
+}

@@ -29,8 +29,14 @@ curl -fsSL https://raw.githubusercontent.com/is-suzart/gnome-wallpaper-kit/main/
 Ou já passando um preset direto:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/is-suzart/gnome-wallpaper-kit/main/install.sh | bash -s -- --preset notebook
+curl -fsSL https://raw.githubusercontent.com/is-suzart/gnome-wallpaper-kit/main/install.sh | bash -s -- --preset notebook --gdm
 curl -fsSL https://raw.githubusercontent.com/is-suzart/gnome-wallpaper-kit/main/install.sh | bash -s -- --preset island --yes
+```
+
+### Ativar apenas o wallpaper na tela de login (GDM) depois de instalado:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/is-suzart/gnome-wallpaper-kit/main/install.sh | bash -s -- --gdm-only
 ```
 
 ### Ou clonando o repositório:

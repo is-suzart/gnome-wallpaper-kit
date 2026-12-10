@@ -35,6 +35,8 @@ SURFACE="glass"
 GTK_SIDEBAR="colorful"
 BORDER_WIDTH="2"
 INSTALL_EXTRAS="ask"
+INSTALL_GDM="ask"
+GDM_ONLY=false
 PRESET_ARG=""
 ASSUME_YES=false
 SKIP_EXTENSIONS=false
@@ -59,6 +61,8 @@ Opções:
   --preset <desktop|notebook|island|oled>  Aplica um preset pronto
   --yes                                    Sem prompts interativos (usa defaults ou o preset)
   --skip-extensions                        Não baixa extensões extras do extensions.gnome.org
+  --gdm                                    Instala também o complemento de wallpaper do GDM (pede sudo)
+  --gdm-only                               Instala apenas o complemento do GDM e publica o wallpaper atual
   -h, --help                               Mostra esta ajuda
 EOF
 }
@@ -93,6 +97,8 @@ while [[ $# -gt 0 ]]; do
     --preset) PRESET_ARG="${2:-}"; shift 2 ;;
     --yes|-y) ASSUME_YES=true; shift ;;
     --skip-extensions) SKIP_EXTENSIONS=true; shift ;;
+    --gdm) INSTALL_GDM="yes"; shift ;;
+    --gdm-only) INSTALL_GDM="yes"; GDM_ONLY=true; ASSUME_YES=true; shift ;;
     -h|--help) usage; exit 0 ;;
     *) err "Argumento desconhecido: $1"; usage; exit 1 ;;
   esac
@@ -214,12 +220,27 @@ run_wizard() {
       INSTALL_EXTRAS="no"
     fi
   fi
+
+  if [[ "$INSTALL_GDM" == "ask" ]]; then
+    local gdm_reply=""
+    if [[ -r /dev/tty ]]; then
+      read -r -p "Sincronizar o wallpaper também na tela de login (GDM)? (usa sudo) [S/n]: " gdm_reply </dev/tty || true
+    else
+      read -r -p "Sincronizar o wallpaper também na tela de login (GDM)? (usa sudo) [S/n]: " gdm_reply || true
+    fi
+    if [[ -z "$gdm_reply" || "$gdm_reply" =~ ^[sSyY]$ ]]; then
+      INSTALL_GDM="yes"
+    else
+      INSTALL_GDM="no"
+    fi
+  fi
 }
 
 if [[ "$ASSUME_YES" == false ]]; then
   run_wizard
 else
   INSTALL_EXTRAS="no"
+  [[ "$INSTALL_GDM" == "ask" ]] && INSTALL_GDM="no"
 fi
 
 echo ""
@@ -468,11 +489,60 @@ fetch_bundle_if_needed() {
   ok "Pacote baixado."
 }
 
+install_gdm_sync() {
+  if [[ "$INSTALL_GDM" != "yes" ]]; then
+    return 0
+  fi
+  info "Configurando sincronização de wallpaper na tela de login (GDM)..."
+  if [[ -f /var/lib/wallpaper-carousel/installed ]]; then
+    ok "Complemento GDM já instalado."
+  else
+    if [[ -r /dev/tty ]]; then
+      sudo python3 "$ROOT/scripts/gdm_setup.py" install --user "$USER" </dev/tty
+    else
+      sudo python3 "$ROOT/scripts/gdm_setup.py" install --user "$USER"
+    fi
+    ok "Complemento GDM instalado."
+  fi
+
+  dconf write /org/gnome/shell/extensions/wallpaper-carousel/sync-gdm true
+
+  local helper="$EXT_DIR/$EXT_UUID/prepare-greeter.js"
+  if [[ ! -f "$helper" ]]; then
+    helper="$ROOT/extension/$EXT_UUID/prepare-greeter.js"
+  fi
+  local cur_path=""
+  cur_path="$(python3 - <<'PY'
+from gi.repository import Gio
+iface = Gio.Settings.new("org.gnome.desktop.interface")
+bg = Gio.Settings.new("org.gnome.desktop.background")
+key = "picture-uri-dark" if iface.get_string("color-scheme") == "prefer-dark" else "picture-uri"
+uri = bg.get_string(key) or bg.get_string("picture-uri")
+print(Gio.File.new_for_uri(uri).get_path() or "" if uri else "")
+PY
+  )" || true
+  if [[ -n "$cur_path" && -f "$cur_path" ]]; then
+    if gjs -m "$helper" "$cur_path"; then
+      ok "Wallpaper atual publicado no GDM (/var/lib/wallpaper-carousel/images/current.png)!"
+    else
+      warn "Não foi possível publicar o wallpaper atual agora; escolha um wallpaper no carrossel para sincronizar."
+    fi
+  else
+    warn "Nenhum wallpaper local ativo encontrado agora; assim que aplicar um pelo carrossel, ele sincroniza no GDM."
+  fi
+}
+
 check_dependencies
 fetch_bundle_if_needed
+if [[ "$GDM_ONLY" == true ]]; then
+  install_gdm_sync
+  printf "\n%s✓ Sincronização do GDM pronta!%s (efeito visível no próximo login/boot)\n\n" "$GREEN$BOLD" "$RESET"
+  exit 0
+fi
 install_local_assets
 install_gnome_extensions
 configure_desktop
+install_gdm_sync
 
 printf "\n%s✓ Instalação concluída!%s\n" "$GREEN$BOLD" "$RESET"
 printf "  • Atalho do carrossel: %sSuper+Alt+W%s (ou ícone na barra superior)\n" "$BOLD" "$RESET"
