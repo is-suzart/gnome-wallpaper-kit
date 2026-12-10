@@ -20,6 +20,21 @@ Setup completo e modular de **tema dinâmico OKLCH** para GNOME (CachyOS / Arch 
 
 ## Instalação rápida (CachyOS / Arch)
 
+### Em 1 comando (sem precisar clonar nem ter `git`):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/is-suzart/gnome-wallpaper-kit/main/install.sh | bash
+```
+
+Ou já passando um preset direto:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/is-suzart/gnome-wallpaper-kit/main/install.sh | bash -s -- --preset notebook
+curl -fsSL https://raw.githubusercontent.com/is-suzart/gnome-wallpaper-kit/main/install.sh | bash -s -- --preset island --yes
+```
+
+### Ou clonando o repositório:
+
 ```bash
 git clone https://github.com/is-suzart/gnome-wallpaper-kit.git
 cd gnome-wallpaper-kit

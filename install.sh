@@ -1,7 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_TARBALL="https://github.com/is-suzart/gnome-wallpaper-kit/archive/refs/heads/main.tar.gz"
+SCRIPT_DIR=""
+if [[ -n "${BASH_SOURCE[0]:-}" && -f "${BASH_SOURCE[0]}" ]]; then
+  SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+fi
+ROOT="$SCRIPT_DIR"
+TMP_BUNDLE=""
+cleanup() {
+  if [[ -n "$TMP_BUNDLE" && -d "$TMP_BUNDLE" ]]; then
+    rm -rf "$TMP_BUNDLE"
+  fi
+}
+trap cleanup EXIT
+
 DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
 CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 BIN_HOME="$HOME/.local/bin"
@@ -104,7 +117,11 @@ ask_choice() {
     ((i++))
   done
   local reply=""
-  read -r -p "Escolha [Enter=$default_val]: " reply || true
+  if [[ -r /dev/tty ]]; then
+    read -r -p "Escolha [Enter=$default_val]: " reply </dev/tty || true
+  else
+    read -r -p "Escolha [Enter=$default_val]: " reply || true
+  fi
   if [[ -z "$reply" ]]; then
     echo "$default_val"
     return
@@ -186,7 +203,11 @@ run_wizard() {
   if [[ "$SKIP_EXTENSIONS" == false ]]; then
     local extras_reply=""
     printf "\n"
-    read -r -p "Instalar também extensões opcionais (Now Playing, Just Perfection, Quick Settings Avatar)? [s/N]: " extras_reply || true
+    if [[ -r /dev/tty ]]; then
+      read -r -p "Instalar também extensões opcionais (Now Playing, Just Perfection, Quick Settings Avatar)? [s/N]: " extras_reply </dev/tty || true
+    else
+      read -r -p "Instalar também extensões opcionais (Now Playing, Just Perfection, Quick Settings Avatar)? [s/N]: " extras_reply || true
+    fi
     if [[ "$extras_reply" =~ ^[sSyY]$ ]]; then
       INSTALL_EXTRAS="yes"
     else
@@ -224,7 +245,11 @@ check_dependencies() {
         sudo pacman -S --needed --noconfirm "${missing[@]}"
       else
         local ans=""
-        read -r -p "Instalar agora com 'sudo pacman -S --needed ${missing[*]}'? [S/n]: " ans || true
+        if [[ -r /dev/tty ]]; then
+          read -r -p "Instalar agora com 'sudo pacman -S --needed ${missing[*]}'? [S/n]: " ans </dev/tty || true
+        else
+          read -r -p "Instalar agora com 'sudo pacman -S --needed ${missing[*]}'? [S/n]: " ans || true
+        fi
         if [[ -z "$ans" || "$ans" =~ ^[sSyY]$ ]]; then
           sudo pacman -S --needed "${missing[@]}"
         else
@@ -428,7 +453,23 @@ EOF
   ok "Serviço wallpaper-carousel-palette.service ativo!"
 }
 
+fetch_bundle_if_needed() {
+  if [[ -n "$ROOT" && -d "$ROOT/extension/$EXT_UUID" && -d "$ROOT/themes" ]]; then
+    return 0
+  fi
+  info "Baixando pacote gnome-wallpaper-kit do GitHub..."
+  TMP_BUNDLE="$(mktemp -d)"
+  curl -fsSL "$REPO_TARBALL" | tar -xz -C "$TMP_BUNDLE"
+  ROOT="$(find "$TMP_BUNDLE" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+  if [[ -z "$ROOT" || ! -d "$ROOT/extension/$EXT_UUID" ]]; then
+    err "Falha ao baixar/extrair o pacote do GitHub."
+    exit 1
+  fi
+  ok "Pacote baixado."
+}
+
 check_dependencies
+fetch_bundle_if_needed
 install_local_assets
 install_gnome_extensions
 configure_desktop
