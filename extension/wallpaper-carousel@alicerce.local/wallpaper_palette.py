@@ -21,9 +21,12 @@ from palette_colors import (
 OWNER_FILE = ".wallpaper-carousel-owner"
 OWNER_ID = "wallpaper-carousel@alicerce.local/palette-v1\n"
 BASE_ICONS = "WhiteSur-Graphite-Teal"
-DYNAMIC_ICONS = "WhiteSur-Graphite-Wallpaper"
+DYNAMIC_ICONS = "Bocchi-Icons"
+LEGACY_DYNAMIC_ICONS = ("WhiteSur-Graphite-Wallpaper",)
 BASE_SHELL = "Graphite-Multicolor-teal-Dark-nord"
-DYNAMIC_SHELL = "Graphite-Multicolor-Wallpaper"
+DYNAMIC_THEME = "Bocchi-Material"
+DYNAMIC_SHELL = DYNAMIC_THEME
+LEGACY_DYNAMIC_THEMES = ("Graphite-Round-teal-Dark-nord", "Graphite-Multicolor-Wallpaper")
 INTERFACE = "org.gnome.desktop.interface"
 BACKGROUND = "org.gnome.desktop.background"
 USER_THEME_EXT = (
@@ -158,7 +161,7 @@ def install_icons(icon_dir, places):
             prepared = Path(temp) / "theme"
             claim(prepared)
             (prepared / "index.theme").write_text(
-                "[Icon Theme]\nName=WhiteSur Graphite Wallpaper\n"
+                "[Icon Theme]\nName=Bocchi Material Icons\n"
                 f"Inherits={BASE_ICONS},hicolor\nExample=folder\nDirectories=places/scalable\n\n"
                 "[places/scalable]\nSize=64\nContext=Places\nType=Scalable\nMinSize=16\nMaxSize=512\n"
             )
@@ -168,18 +171,37 @@ def install_icons(icon_dir, places):
         raise ValueError(f"O tema de ícones aponta para outro diretório: {target}")
 
 
-def install_shell_theme(theme_dir, shell_dir):
+def install_shell_theme(theme_dir, shell_dir, data_home):
     target = theme_dir / "gnome-shell"
+    gtk3_src = data_home / "themes" / GTK_STYLES[0][0] / "gtk-3.0"
+    gtk4_src = data_home / "themes" / GTK_STYLES[1][0] / "gtk-4.0"
     if not owned(theme_dir):
         if os.path.lexists(theme_dir):
-            raise FileExistsError(f"O tema do Shell não pertence ao carrossel: {theme_dir}")
+            raise FileExistsError(f"O tema Bocchi Material não pertence ao carrossel: {theme_dir}")
         with tempfile.TemporaryDirectory(prefix=".wallpaper-shell-", dir=theme_dir.parent) as temp:
             prepared = Path(temp) / "theme"
             claim(prepared)
+            (prepared / "index.theme").write_text(
+                "[Desktop Entry]\nType=X-GNOME-Metatheme\nName=Bocchi Material\n"
+                "Comment=Dynamic OKLCH theme powered by Wallpaper Carousel & Bocchi Tweaks\n"
+                "Encoding=UTF-8\n\n"
+                "[X-GNOME-Metatheme]\n"
+                f"GtkTheme={DYNAMIC_THEME}\n"
+                f"IconTheme={DYNAMIC_ICONS}\n"
+                "ButtonLayout=:minimize,maximize,close\n"
+            )
             (prepared / "gnome-shell").symlink_to(shell_dir, target_is_directory=True)
+            if gtk3_src.is_dir():
+                (prepared / "gtk-3.0").symlink_to(gtk3_src, target_is_directory=True)
+            if gtk4_src.is_dir():
+                (prepared / "gtk-4.0").symlink_to(gtk4_src, target_is_directory=True)
             prepared.rename(theme_dir)
     if not target.is_symlink() or target.readlink() != shell_dir:
         raise ValueError(f"O tema do Shell aponta para outro diretório: {target}")
+    if gtk3_src.is_dir() and not os.path.lexists(theme_dir / "gtk-3.0"):
+        (theme_dir / "gtk-3.0").symlink_to(gtk3_src, target_is_directory=True)
+    if gtk4_src.is_dir() and not os.path.lexists(theme_dir / "gtk-4.0"):
+        (theme_dir / "gtk-4.0").symlink_to(gtk4_src, target_is_directory=True)
 
 
 def render_shell(source, target, colors, style=None):
@@ -321,7 +343,7 @@ def publish(image, data_home, state, current_wallpaper, interface):
     generation = Path(tempfile.mkdtemp(prefix="generation-", dir=state))
     try:
         (generation / OWNER_FILE).write_text(OWNER_ID)
-        (generation / "palette.css").write_text(palette_css(colors))
+        (generation / "palette.css").write_text(palette_css(colors, secondary=s_colors.get("c89dbf")))
         (generation / "gtk-overrides.css").write_text(gtk_overrides_css(style))
         render_icons(source, generation / "places/scalable", folder_colors(seeds, style))
         if (shell_source / "gnome-shell.css").is_file():
@@ -330,7 +352,7 @@ def publish(image, data_home, state, current_wallpaper, interface):
             return False
         install_icons(icon_dir, current / "places")
         if (generation / "gnome-shell/gnome-shell.css").is_file():
-            install_shell_theme(shell_theme_dir, current / "gnome-shell")
+            install_shell_theme(shell_theme_dir, current / "gnome-shell", data_home)
         if interface is not None:
             sync_window_border(data_home, interface, colors, style)
         if same_generation(previous, generation):
@@ -357,13 +379,15 @@ def refresh_desktop(interface, data_home):
     changes = [(motion, "reduced-motion", temporary_motion)]
     # The trailing slash resolves to the same theme directory. GTK 3, the
     # icon caches, and user-theme see a new setting and reload without loading another theme.
-    if interface.get_string("gtk-theme") == GTK_STYLES[0][0]:
-        changes.append((interface, "gtk-theme", GTK_STYLES[0][0] + "/"))
-    if interface.get_string("icon-theme") == DYNAMIC_ICONS:
-        changes.append((interface, "icon-theme", DYNAMIC_ICONS + "/"))
+    gtk_theme = interface.get_string("gtk-theme")
+    if gtk_theme in (DYNAMIC_THEME, GTK_STYLES[0][0]):
+        changes.append((interface, "gtk-theme", gtk_theme + "/"))
+    icon_theme = interface.get_string("icon-theme")
+    if icon_theme in (DYNAMIC_ICONS, *LEGACY_DYNAMIC_ICONS):
+        changes.append((interface, "icon-theme", icon_theme + "/"))
     user_theme = extension_settings(data_home, *USER_THEME_EXT)
-    if user_theme is not None and user_theme.get_string("name") == DYNAMIC_SHELL:
-        changes.append((user_theme, "name", DYNAMIC_SHELL + "/"))
+    if user_theme is not None and user_theme.get_string("name") in (DYNAMIC_SHELL, *LEGACY_DYNAMIC_THEMES):
+        changes.append((user_theme, "name", user_theme.get_string("name") + "/"))
     applied = []
     try:
         for settings, key, temporary in changes:
@@ -457,11 +481,14 @@ def main():
     generate(image, data_home, state, interface=interface)
     install_css(data_home, state / "current/palette.css")
     install_gtk4_loader(data_home, state)
-    if interface.get_string("icon-theme") == BASE_ICONS:
+    if interface.get_string("gtk-theme") in (GTK_STYLES[0][0], *LEGACY_DYNAMIC_THEMES):
+        interface.set_string("gtk-theme", DYNAMIC_THEME)
+        Gio.Settings.sync()
+    if interface.get_string("icon-theme") in (BASE_ICONS, *LEGACY_DYNAMIC_ICONS):
         interface.set_string("icon-theme", DYNAMIC_ICONS)
         Gio.Settings.sync()
     user_theme = extension_settings(data_home, *USER_THEME_EXT)
-    if user_theme is not None and user_theme.get_string("name") == BASE_SHELL:
+    if user_theme is not None and user_theme.get_string("name") in (BASE_SHELL, *LEGACY_DYNAMIC_THEMES):
         user_theme.set_string("name", DYNAMIC_SHELL)
         Gio.Settings.sync()
     refresh_desktop(interface, data_home)

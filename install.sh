@@ -33,6 +33,7 @@ INTENSITY="balanced"
 POLARITY="dark"
 SURFACE="glass"
 GTK_SIDEBAR="colorful"
+WINDOW_BUTTONS="graphite"
 BORDER_WIDTH="2"
 INSTALL_EXTRAS="ask"
 INSTALL_GDM="ask"
@@ -71,19 +72,19 @@ apply_preset() {
   case "$1" in
     desktop)
       PANEL="pills"; COLORS="dual"; INTENSITY="balanced"; POLARITY="dark"
-      SURFACE="glass"; GTK_SIDEBAR="colorful"; BORDER_WIDTH="2"
+      SURFACE="glass"; GTK_SIDEBAR="colorful"; WINDOW_BUTTONS="graphite"; BORDER_WIDTH="2"
       ;;
     notebook)
       PANEL="glass-bar"; COLORS="mono"; INTENSITY="balanced"; POLARITY="dark"
-      SURFACE="glass"; GTK_SIDEBAR="clean"; BORDER_WIDTH="1"
+      SURFACE="glass"; GTK_SIDEBAR="clean"; WINDOW_BUTTONS="minimal"; BORDER_WIDTH="1"
       ;;
     island)
       PANEL="island"; COLORS="dual-pure"; INTENSITY="balanced"; POLARITY="dark"
-      SURFACE="glass"; GTK_SIDEBAR="clean"; BORDER_WIDTH="1"
+      SURFACE="glass"; GTK_SIDEBAR="clean"; WINDOW_BUTTONS="accent"; BORDER_WIDTH="1"
       ;;
     oled)
       PANEL="ghost"; COLORS="soft"; INTENSITY="vibrant"; POLARITY="oled"
-      SURFACE="oled"; GTK_SIDEBAR="clean"; BORDER_WIDTH="1"
+      SURFACE="oled"; GTK_SIDEBAR="clean"; WINDOW_BUTTONS="macos"; BORDER_WIDTH="1"
       ;;
     *)
       err "Preset inválido: $1 (use: desktop, notebook, island, oled)"
@@ -253,7 +254,7 @@ check_dependencies() {
   info "Verificando dependências básicas..."
   local missing=()
   command -v python3 >/dev/null 2>&1 || missing+=("python")
-  python3 -c "import gi; gi.require_version('GdkPixbuf', '2.0'); from gi.repository import GdkPixbuf, Gio, GLib" 2>/dev/null || missing+=("python-gobject" "gdk-pixbuf2")
+  python3 -c "import cairo, gi; gi.require_version('GdkPixbuf', '2.0'); gi.require_version('Gtk', '4.0'); gi.require_version('Adw', '1'); from gi.repository import Adw, GdkPixbuf, Gio, GLib, Gtk" 2>/dev/null || missing+=("python-gobject" "python-cairo" "gdk-pixbuf2" "gtk4" "libadwaita")
   command -v glib-compile-schemas >/dev/null 2>&1 || missing+=("glib2")
   command -v dconf >/dev/null 2>&1 || missing+=("dconf")
   command -v curl >/dev/null 2>&1 || missing+=("curl")
@@ -307,8 +308,14 @@ install_local_assets() {
   ok "Extensão $EXT_UUID instalada e schema compilado."
 
   install -m 0755 "$ROOT/bin/wallpaper-style" "$BIN_HOME/wallpaper-style"
+  install -m 0755 "$ROOT/bin/bocchi-tweaks" "$BIN_HOME/bocchi-tweaks"
+  mkdir -p "$DATA_HOME/applications" "$DATA_HOME/icons/hicolor/scalable/apps"
+  install -m 0644 "$ROOT/app/com.bocchi.Tweaks.desktop" "$DATA_HOME/applications/com.bocchi.Tweaks.desktop"
+  install -m 0644 "$ROOT/app/com.bocchi.Tweaks.svg" "$DATA_HOME/icons/hicolor/scalable/apps/com.bocchi.Tweaks.svg"
+  update-desktop-database "$DATA_HOME/applications" 2>/dev/null || true
+  gtk-update-icon-cache -f -t "$DATA_HOME/icons/hicolor" 2>/dev/null || true
   install -m 0644 "$ROOT/systemd/wallpaper-carousel-palette.service" "$SYSTEMD_DIR/wallpaper-carousel-palette.service"
-  ok "CLI wallpaper-style e serviço systemd instalados."
+  ok "App Bocchi Tweaks, CLI wallpaper-style e serviço systemd instalados."
 }
 
 # 3. Install missing GNOME Shell extensions from extensions.gnome.org
@@ -402,6 +409,7 @@ configure_desktop() {
   "polarity": "$POLARITY",
   "surface": "$SURFACE",
   "gtk_sidebar": "$GTK_SIDEBAR",
+  "window_buttons": "$WINDOW_BUTTONS",
   "border_width": $BORDER_WIDTH
 }
 EOF
@@ -430,9 +438,9 @@ EOF
   local scheme="prefer-dark"
   [[ "$POLARITY" == "light" ]] && scheme="default"
   gsettings set org.gnome.desktop.interface color-scheme "$scheme"
-  gsettings set org.gnome.desktop.interface gtk-theme "Graphite-Round-teal-Dark-nord"
-  gsettings set org.gnome.desktop.interface icon-theme "WhiteSur-Graphite-Wallpaper"
-  dconf write /org/gnome/shell/extensions/user-theme/name "'Graphite-Multicolor-Wallpaper'"
+  gsettings set org.gnome.desktop.interface gtk-theme "Bocchi-Material"
+  gsettings set org.gnome.desktop.interface icon-theme "Bocchi-Icons"
+  dconf write /org/gnome/shell/extensions/user-theme/name "'Bocchi-Material'"
 
   # Configure default wallpaper folder if empty
   local cur_folder
@@ -545,6 +553,8 @@ configure_desktop
 install_gdm_sync
 
 printf "\n%s✓ Instalação concluída!%s\n" "$GREEN$BOLD" "$RESET"
+printf "  • App visual: %sBocchi Tweaks%s (procure no menu de apps ou rode %sbocchi-tweaks%s)\n" "$BOLD" "$RESET" "$DIM" "$RESET"
+printf "  • Tema dinâmico: %sBocchi-Material%s + %sBocchi-Icons%s\n" "$BOLD" "$RESET" "$BOLD" "$RESET"
 printf "  • Atalho do carrossel: %sSuper+Alt+W%s (ou ícone na barra superior)\n" "$BOLD" "$RESET"
-printf "  • Mudar estilo depois: %swallpaper-style%s (ex.: %swallpaper-style preset island%s)\n" "$BOLD" "$RESET" "$DIM" "$RESET"
+printf "  • CLI rápido: %swallpaper-style%s (ex.: %swallpaper-style preset island%s)\n" "$BOLD" "$RESET" "$DIM" "$RESET"
 printf "  • Se alguma extensão foi instalada agora (Wayland), %sencerre a sessão e entre novamente%s para o GNOME Shell carregá-la.\n\n" "$YELLOW" "$RESET"

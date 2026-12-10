@@ -15,19 +15,23 @@ from palette_colors import STYLE_CHOICES, load_style, save_style, style_config_p
 PRESETS = {
     "desktop": {
         "panel": "pills", "colors": "dual", "intensity": "balanced",
-        "polarity": "dark", "surface": "glass", "gtk_sidebar": "colorful", "border_width": 2,
+        "polarity": "dark", "surface": "glass", "gtk_sidebar": "colorful",
+        "window_buttons": "graphite", "border_width": 2,
     },
     "notebook": {
         "panel": "glass-bar", "colors": "mono", "intensity": "balanced",
-        "polarity": "dark", "surface": "glass", "gtk_sidebar": "clean", "border_width": 1,
+        "polarity": "dark", "surface": "glass", "gtk_sidebar": "clean",
+        "window_buttons": "minimal", "border_width": 1,
     },
     "island": {
         "panel": "island", "colors": "dual-pure", "intensity": "balanced",
-        "polarity": "dark", "surface": "glass", "gtk_sidebar": "clean", "border_width": 1,
+        "polarity": "dark", "surface": "glass", "gtk_sidebar": "clean",
+        "window_buttons": "accent", "border_width": 1,
     },
     "oled": {
         "panel": "ghost", "colors": "soft", "intensity": "vibrant",
-        "polarity": "oled", "surface": "oled", "gtk_sidebar": "clean", "border_width": 1,
+        "polarity": "oled", "surface": "oled", "gtk_sidebar": "clean",
+        "window_buttons": "macos", "border_width": 1,
     },
 }
 
@@ -100,7 +104,8 @@ def interactive():
         print("   (ok, corajoso... separe os óculos escuros 🕶️)")
     updated["surface"] = prompt_choice("5. Superfície / Blur my Shell", "surface", current["surface"])
     updated["gtk_sidebar"] = prompt_choice("6. Sidebar GTK (colorful / clean)", "gtk_sidebar", current["gtk_sidebar"])
-    updated["border_width"] = prompt_choice("7. Borda das janelas Tiling Shell (px, 0=desliga)", "border_width", current["border_width"])
+    updated["window_buttons"] = prompt_choice("7. Estilo dos botões de janela (GTK4)", "window_buttons", current["window_buttons"])
+    updated["border_width"] = prompt_choice("8. Borda das janelas Tiling Shell (px, 0=desliga)", "border_width", current["border_width"])
     apply_now(updated)
 
 

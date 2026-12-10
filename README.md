@@ -1,8 +1,14 @@
-# GNOME Wallpaper Kit
+# GNOME Wallpaper Kit · Bocchi Tweaks & Bocchi Material
 
-Setup completo e modular de **tema dinâmico OKLCH** para GNOME (CachyOS / Arch Linux) que adapta automaticamente **GTK 3/4**, **GNOME Shell**, **pastas WhiteSur** e **borda do Tiling Shell** às cores do seu wallpaper — com **Blur my Shell**, **Wallpaper Carousel** (incluindo **Favoritos**, **sorteio no boot** e **rotação periódica**) e variações combináveis de layout.
+Setup completo e modular de **tema dinâmico OKLCH (`Bocchi-Material` + `Bocchi-Icons`)** para GNOME (CachyOS / Arch Linux) com o app nativo GTK 4 / Libadwaita **Bocchi Tweaks** — adapta automaticamente **GTK 3/4**, **GNOME Shell**, **pastas**, **botões de janela** e **borda do Tiling Shell** às cores do seu wallpaper, com **Blur my Shell** e **Wallpaper Carousel** (incluindo **Favoritos**, **sorteio no boot**, **rotação periódica** e **GDM**).
 
 ## O que vem incluído
+
+- **App nativo `Bocchi Tweaks`** (GTK 4 + Libadwaita, aparece direto no menu de apps do GNOME):
+  - **Prévia ao vivo** do painel, janela, Quick Settings e paleta extraída do wallpaper atual.
+  - Presets de 1 clique (*Desktop*, *Notebook Clean*, *Ilha Vidro*, *OLED Fantasma*).
+  - Controle visual de cores OKLCH, formato do painel, **Blur my Shell**, sidebar GTK, borda do Tiling Shell, **botões de janela** (direita/esquerda, minimizar/maximizar, estilos Graphite/macOS/OKLCH/minimalista), Favoritos, GDM e saúde do setup.
+- **Tema unificado `Bocchi-Material` + `Bocchi-Icons`**: GTK 3, GTK 4, GNOME Shell e pastas dinâmicas sob um único tema limpo.
 
 - **Motor OKLCH dinâmico (`wallpaper-carousel-palette.service`)**: extrai cor primária + secundária harmônica do wallpaper atual, gera superfícies neutras tingidas (sem puxar azulado em wallpapers quentes) e mantém contraste WCAG alto.
 - **Extensão `wallpaper-carousel@alicerce.local`**:
@@ -75,6 +81,7 @@ wallpaper-style set panel=ghost colors=mono surface=oled gtk_sidebar=clean borde
 | `polarity` | `dark` · `oled` · `light` |
 | `surface` | `glass` · `oled` · `solid` |
 | `gtk_sidebar` | `colorful` · `clean` |
-| `border_width` | `0` · `1` · `2` |
+| `window_buttons` | `graphite` · `macos` · `accent` · `minimal` |
+| `border_width` | `0` · `1` · `2` · `3` |
 
 > **Nota (Wayland):** o tema dinâmico e as cores entram no ar na hora, mas para o GNOME Shell carregar extensões recém-instaladas em Wayland, encerre a sessão e faça login novamente ao final.

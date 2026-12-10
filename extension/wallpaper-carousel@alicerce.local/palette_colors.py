@@ -30,13 +30,14 @@ SHELL_SURFACES = (
 )
 
 DEFAULT_STYLE = {
-    "panel": "pills",         # pills | island | glass-bar | ghost
-    "colors": "dual",         # dual | dual-pure | mono | soft | multicolor
-    "intensity": "balanced",  # subtle | balanced | vibrant
-    "polarity": "dark",       # dark | oled | light
-    "surface": "glass",       # glass | oled | solid
-    "gtk_sidebar": "colorful",# colorful | clean
-    "border_width": 2,        # 0 | 1 | 2
+    "panel": "pills",            # pills | island | glass-bar | ghost
+    "colors": "dual",            # dual | dual-pure | mono | soft | multicolor
+    "intensity": "balanced",     # subtle | balanced | vibrant
+    "polarity": "dark",          # dark | oled | light
+    "surface": "glass",          # glass | oled | solid
+    "gtk_sidebar": "colorful",   # colorful | clean
+    "window_buttons": "graphite",# graphite | macos | accent | minimal
+    "border_width": 2,           # 0 | 1 | 2 | 3
 }
 
 STYLE_CHOICES = {
@@ -46,7 +47,8 @@ STYLE_CHOICES = {
     "polarity": ("dark", "oled", "light"),
     "surface": ("glass", "oled", "solid"),
     "gtk_sidebar": ("colorful", "clean"),
-    "border_width": (0, 1, 2),
+    "window_buttons": ("graphite", "macos", "accent", "minimal"),
+    "border_width": (0, 1, 2, 3),
 }
 
 CSS_COLOR = re.compile(
@@ -321,123 +323,207 @@ def graphite_colors(seeds, style=None):
     return colors
 
 
-def palette_css(colors):
-    return "".join(f"@define-color wc_{base} #{dynamic};\n" for base, dynamic in colors.items())
+def palette_css(colors, secondary=None):
+    lines = [f"@define-color wc_{base} #{dynamic};\n" for base, dynamic in colors.items()]
+    sec = secondary or colors.get("83b9b8", "83b9b8")
+    lines.append(f"@define-color wc_secondary #{sec};\n")
+    return "".join(lines)
+
+
+def _window_buttons_css(mode):
+    if mode == "macos":
+        return (
+            "\n/* window buttons: macOS traffic lights */\n"
+            "windowcontrols > button:not(.suggested-action):not(.destructive-action) {\n"
+            "  min-width: 14px; min-height: 14px; padding: 0; margin: 0 4px;\n"
+            "  border-radius: 9999px; color: transparent;\n"
+            "  transition: all 140ms ease;\n"
+            "}\n"
+            "windowcontrols > button:not(.suggested-action):not(.destructive-action) image {\n"
+            "  -gtk-icon-size: 10px;\n"
+            "}\n"
+            "windowcontrols > button.close:not(.suggested-action):not(.destructive-action) {\n"
+            "  background-color: #ff5f57;\n"
+            "}\n"
+            "windowcontrols > button.minimize:not(.suggested-action):not(.destructive-action) {\n"
+            "  background-color: #febc2e;\n"
+            "}\n"
+            "windowcontrols > button.maximize:not(.suggested-action):not(.destructive-action) {\n"
+            "  background-color: #28c840;\n"
+            "}\n"
+            "windowcontrols:hover > button:not(.suggested-action):not(.destructive-action) {\n"
+            "  color: rgba(0, 0, 0, 0.72);\n"
+            "}\n"
+            "windowcontrols > button:not(.suggested-action):not(.destructive-action):backdrop {\n"
+            "  background-color: rgba(255, 255, 255, 0.22);\n"
+            "  color: transparent;\n"
+            "}\n"
+        )
+    if mode == "accent":
+        return (
+            "\n/* window buttons: dynamic OKLCH palette dots */\n"
+            "windowcontrols > button:not(.suggested-action):not(.destructive-action) {\n"
+            "  min-width: 15px; min-height: 15px; padding: 0; margin: 0 4px;\n"
+            "  border-radius: 9999px; color: transparent;\n"
+            "  transition: all 140ms ease;\n"
+            "}\n"
+            "windowcontrols > button:not(.suggested-action):not(.destructive-action) image {\n"
+            "  -gtk-icon-size: 10px;\n"
+            "}\n"
+            "windowcontrols > button.close:not(.suggested-action):not(.destructive-action) {\n"
+            "  background-color: @wc_secondary;\n"
+            "}\n"
+            "windowcontrols > button.maximize:not(.suggested-action):not(.destructive-action) {\n"
+            "  background-color: @wc_83b9b8;\n"
+            "}\n"
+            "windowcontrols > button.minimize:not(.suggested-action):not(.destructive-action) {\n"
+            "  background-color: alpha(@wc_83b9b8, 0.55);\n"
+            "}\n"
+            "windowcontrols:hover > button:not(.suggested-action):not(.destructive-action) {\n"
+            "  color: rgba(0, 0, 0, 0.78);\n"
+            "}\n"
+            "windowcontrols > button:not(.suggested-action):not(.destructive-action):backdrop {\n"
+            "  background-color: rgba(255, 255, 255, 0.20);\n"
+            "  color: transparent;\n"
+            "}\n"
+        )
+    if mode == "minimal":
+        return (
+            "\n/* window buttons: minimal borderless */\n"
+            "windowcontrols > button:not(.suggested-action):not(.destructive-action) {\n"
+            "  background-color: transparent;\n"
+            "  color: rgba(255, 255, 255, 0.65);\n"
+            "  box-shadow: none;\n"
+            "}\n"
+            "windowcontrols > button:not(.suggested-action):not(.destructive-action):hover {\n"
+            "  background-color: alpha(@wc_83b9b8, 0.20);\n"
+            "  color: @wc_83b9b8;\n"
+            "}\n"
+            "windowcontrols > button.close:not(.suggested-action):not(.destructive-action):hover {\n"
+            "  background-color: alpha(@wc_secondary, 0.28);\n"
+            "  color: @wc_secondary;\n"
+            "}\n"
+        )
+    return ""
 
 
 def gtk_overrides_css(style=None):
     cfg = normalize_style(style)
+    parts = []
     if cfg["gtk_sidebar"] != "clean":
-        return "/* sidebar: colorful (Graphite default) */\n"
-    return (
-        "/* sidebar: clean subtle dark with crisp light typography */\n"
-        ".sidebar-pane toolbarview > scrolledwindow,\n"
-        ".sidebar-pane toolbarview > placessidebar > scrolledwindow,\n"
-        ".sidebar-pane toolbarview > stacksidebar.sidebar > scrolledwindow,\n"
-        "listview.view.navigation-sidebar {\n"
-        "  background-color: @wc_292e38;\n"
-        "  color: rgba(255, 255, 255, 0.87);\n"
-        "}\n\n"
-        ".sidebar-pane toolbarview > scrolledwindow .navigation-sidebar > row,\n"
-        ".sidebar-pane toolbarview > placessidebar > scrolledwindow .navigation-sidebar > row,\n"
-        ".sidebar-pane toolbarview > stacksidebar.sidebar > scrolledwindow .navigation-sidebar > row,\n"
-        ".sidebar-pane placessidebar .navigation-sidebar > row,\n"
-        ".sidebar-pane placessidebar .navigation-sidebar > row label.sidebar-label,\n"
-        ".sidebar-pane placessidebar .navigation-sidebar > row image.sidebar-icon,\n"
-        ".sidebar-pane placessidebar .navigation-sidebar > row.sidebar-new-bookmark-row,\n"
-        ".sidebar-pane placessidebar .navigation-sidebar > row.sidebar-new-bookmark-row image.sidebar-icon,\n"
-        "listview.view.navigation-sidebar > row {\n"
-        "  color: rgba(255, 255, 255, 0.82);\n"
-        "}\n\n"
-        ".sidebar-pane toolbarview > scrolledwindow .navigation-sidebar > row:hover,\n"
-        ".sidebar-pane toolbarview > placessidebar > scrolledwindow .navigation-sidebar > row:hover,\n"
-        ".sidebar-pane toolbarview > stacksidebar.sidebar > scrolledwindow .navigation-sidebar > row:hover,\n"
-        ".sidebar-pane toolbarview > scrolledwindow .navigation-sidebar > row:active,\n"
-        ".sidebar-pane toolbarview > placessidebar > scrolledwindow .navigation-sidebar > row:active,\n"
-        ".sidebar-pane toolbarview > stacksidebar.sidebar > scrolledwindow .navigation-sidebar > row:active,\n"
-        ".sidebar-pane placessidebar .navigation-sidebar > row:hover,\n"
-        ".sidebar-pane placessidebar .navigation-sidebar > row:hover label.sidebar-label,\n"
-        ".sidebar-pane placessidebar .navigation-sidebar > row:hover image.sidebar-icon,\n"
-        "listview.view.navigation-sidebar > row:hover,\n"
-        "listview.view.navigation-sidebar > row:active {\n"
-        "  color: #ffffff;\n"
-        "}\n\n"
-        ".sidebar-pane toolbarview > scrolledwindow .navigation-sidebar > row:disabled,\n"
-        ".sidebar-pane toolbarview > placessidebar > scrolledwindow .navigation-sidebar > row:disabled,\n"
-        ".sidebar-pane toolbarview > stacksidebar.sidebar > scrolledwindow .navigation-sidebar > row:disabled,\n"
-        ".sidebar-pane placessidebar .navigation-sidebar > row:disabled,\n"
-        ".sidebar-pane placessidebar .navigation-sidebar > row label.sidebar-label:disabled,\n"
-        ".sidebar-pane placessidebar .navigation-sidebar > row image.sidebar-icon:disabled,\n"
-        "listview.view.navigation-sidebar > row:disabled {\n"
-        "  color: rgba(255, 255, 255, 0.35);\n"
-        "}\n\n"
-        ".sidebar-pane toolbarview > scrolledwindow .navigation-sidebar .dim-label,\n"
-        ".sidebar-pane toolbarview > scrolledwindow .navigation-sidebar row label.subtitle,\n"
-        ".sidebar-pane toolbarview > placessidebar > scrolledwindow .navigation-sidebar .dim-label,\n"
-        ".sidebar-pane toolbarview > stacksidebar.sidebar > scrolledwindow .navigation-sidebar .dim-label,\n"
-        "listview.view.navigation-sidebar .dim-label,\n"
-        "listview.view.navigation-sidebar row label.subtitle {\n"
-        "  color: rgba(255, 255, 255, 0.55);\n"
-        "}\n\n"
-        ".sidebar-pane placessidebar .navigation-sidebar > row button.sidebar-button,\n"
-        ".sidebar-pane toolbarview > scrolledwindow .navigation-sidebar > row button,\n"
-        ".sidebar-pane toolbarview > stacksidebar.sidebar > scrolledwindow .navigation-sidebar > row button,\n"
-        "listview.view.navigation-sidebar > row button,\n"
-        "placessidebar .navigation-sidebar > row:selected button.sidebar-button {\n"
-        "  color: rgba(255, 255, 255, 0.80);\n"
-        "}\n\n"
-        ".sidebar-pane placessidebar .navigation-sidebar > row button.sidebar-button:hover,\n"
-        ".sidebar-pane placessidebar .navigation-sidebar > row button.sidebar-button:focus,\n"
-        ".sidebar-pane placessidebar .navigation-sidebar > row button.sidebar-button:active,\n"
-        ".sidebar-pane placessidebar .navigation-sidebar > row button.sidebar-button:checked,\n"
-        ".sidebar-pane toolbarview > scrolledwindow .navigation-sidebar > row button:hover,\n"
-        ".sidebar-pane toolbarview > scrolledwindow .navigation-sidebar > row button:focus,\n"
-        ".sidebar-pane toolbarview > scrolledwindow .navigation-sidebar > row button:active,\n"
-        ".sidebar-pane toolbarview > scrolledwindow .navigation-sidebar > row button:checked,\n"
-        "listview.view.navigation-sidebar > row button:hover,\n"
-        "listview.view.navigation-sidebar > row button:focus,\n"
-        "listview.view.navigation-sidebar > row button:active,\n"
-        "listview.view.navigation-sidebar > row button:checked {\n"
-        "  color: #ffffff;\n"
-        "}\n\n"
-        ".sidebar-pane placessidebar .navigation-sidebar > row button.sidebar-button:disabled,\n"
-        ".sidebar-pane toolbarview > scrolledwindow .navigation-sidebar > row button:disabled,\n"
-        "listview.view.navigation-sidebar > row button:disabled {\n"
-        "  color: rgba(255, 255, 255, 0.35);\n"
-        "}\n\n"
-        ".sidebar-pane toolbarview > scrolledwindow .navigation-sidebar > row:selected,\n"
-        ".sidebar-pane toolbarview > placessidebar > scrolledwindow .navigation-sidebar > row:selected,\n"
-        ".sidebar-pane toolbarview > stacksidebar.sidebar > scrolledwindow .navigation-sidebar > row:selected,\n"
-        ".sidebar-pane placessidebar .navigation-sidebar > row:selected,\n"
-        ".sidebar-pane placessidebar .navigation-sidebar > row:selected label.sidebar-label,\n"
-        ".sidebar-pane placessidebar .navigation-sidebar > row:selected image.sidebar-icon,\n"
-        "listview.view.navigation-sidebar > row:selected {\n"
-        "  background-color: alpha(@wc_83b9b8, 0.22);\n"
-        "  color: @wc_83b9b8;\n"
-        "}\n\n"
-        ".sidebar-pane toolbarview > scrolledwindow .navigation-sidebar > row:selected:hover,\n"
-        ".sidebar-pane toolbarview > placessidebar > scrolledwindow .navigation-sidebar > row:selected:hover,\n"
-        ".sidebar-pane placessidebar .navigation-sidebar > row:selected:hover,\n"
-        "listview.view.navigation-sidebar > row:selected:hover {\n"
-        "  background-color: alpha(@wc_83b9b8, 0.30);\n"
-        "  color: @wc_83b9b8;\n"
-        "}\n\n"
-        ".sidebar-pane toolbarview > scrolledwindow scrollbar > range > trough,\n"
-        ".sidebar-pane toolbarview > placessidebar > scrolledwindow scrollbar > range > trough,\n"
-        ".sidebar-pane toolbarview > stacksidebar.sidebar > scrolledwindow scrollbar > range > trough {\n"
-        "  background-color: rgba(255, 255, 255, 0.08);\n"
-        "}\n\n"
-        ".sidebar-pane toolbarview > scrolledwindow scrollbar > range > trough > slider,\n"
-        ".sidebar-pane toolbarview > placessidebar > scrolledwindow scrollbar > range > trough > slider,\n"
-        ".sidebar-pane toolbarview > stacksidebar.sidebar > scrolledwindow scrollbar > range > trough > slider {\n"
-        "  background-color: rgba(255, 255, 255, 0.35);\n"
-        "}\n\n"
-        ".sidebar-pane toolbarview > scrolledwindow scrollbar > range > trough > slider:hover,\n"
-        ".sidebar-pane toolbarview > placessidebar > scrolledwindow scrollbar > range > trough > slider:hover,\n"
-        ".sidebar-pane toolbarview > stacksidebar.sidebar > scrolledwindow scrollbar > range > trough > slider:hover {\n"
-        "  background-color: rgba(255, 255, 255, 0.55);\n"
-        "}\n"
-    )
+        parts.append("/* sidebar: colorful (Bocchi Material default) */\n")
+    else:
+        parts.append(
+            "/* sidebar: clean subtle dark with crisp light typography */\n"
+            ".sidebar-pane toolbarview > scrolledwindow,\n"
+            ".sidebar-pane toolbarview > placessidebar > scrolledwindow,\n"
+            ".sidebar-pane toolbarview > stacksidebar.sidebar > scrolledwindow,\n"
+            "listview.view.navigation-sidebar {\n"
+            "  background-color: @wc_292e38;\n"
+            "  color: rgba(255, 255, 255, 0.87);\n"
+            "}\n\n"
+            ".sidebar-pane toolbarview > scrolledwindow .navigation-sidebar > row,\n"
+            ".sidebar-pane toolbarview > placessidebar > scrolledwindow .navigation-sidebar > row,\n"
+            ".sidebar-pane toolbarview > stacksidebar.sidebar > scrolledwindow .navigation-sidebar > row,\n"
+            ".sidebar-pane placessidebar .navigation-sidebar > row,\n"
+            ".sidebar-pane placessidebar .navigation-sidebar > row label.sidebar-label,\n"
+            ".sidebar-pane placessidebar .navigation-sidebar > row image.sidebar-icon,\n"
+            ".sidebar-pane placessidebar .navigation-sidebar > row.sidebar-new-bookmark-row,\n"
+            ".sidebar-pane placessidebar .navigation-sidebar > row.sidebar-new-bookmark-row image.sidebar-icon,\n"
+            "listview.view.navigation-sidebar > row {\n"
+            "  color: rgba(255, 255, 255, 0.82);\n"
+            "}\n\n"
+            ".sidebar-pane toolbarview > scrolledwindow .navigation-sidebar > row:hover,\n"
+            ".sidebar-pane toolbarview > placessidebar > scrolledwindow .navigation-sidebar > row:hover,\n"
+            ".sidebar-pane toolbarview > stacksidebar.sidebar > scrolledwindow .navigation-sidebar > row:hover,\n"
+            ".sidebar-pane toolbarview > scrolledwindow .navigation-sidebar > row:active,\n"
+            ".sidebar-pane toolbarview > placessidebar > scrolledwindow .navigation-sidebar > row:active,\n"
+            ".sidebar-pane toolbarview > stacksidebar.sidebar > scrolledwindow .navigation-sidebar > row:active,\n"
+            ".sidebar-pane placessidebar .navigation-sidebar > row:hover,\n"
+            ".sidebar-pane placessidebar .navigation-sidebar > row:hover label.sidebar-label,\n"
+            ".sidebar-pane placessidebar .navigation-sidebar > row:hover image.sidebar-icon,\n"
+            "listview.view.navigation-sidebar > row:hover,\n"
+            "listview.view.navigation-sidebar > row:active {\n"
+            "  color: #ffffff;\n"
+            "}\n\n"
+            ".sidebar-pane toolbarview > scrolledwindow .navigation-sidebar > row:disabled,\n"
+            ".sidebar-pane toolbarview > placessidebar > scrolledwindow .navigation-sidebar > row:disabled,\n"
+            ".sidebar-pane toolbarview > stacksidebar.sidebar > scrolledwindow .navigation-sidebar > row:disabled,\n"
+            ".sidebar-pane placessidebar .navigation-sidebar > row:disabled,\n"
+            ".sidebar-pane placessidebar .navigation-sidebar > row label.sidebar-label:disabled,\n"
+            ".sidebar-pane placessidebar .navigation-sidebar > row image.sidebar-icon:disabled,\n"
+            "listview.view.navigation-sidebar > row:disabled {\n"
+            "  color: rgba(255, 255, 255, 0.35);\n"
+            "}\n\n"
+            ".sidebar-pane toolbarview > scrolledwindow .navigation-sidebar .dim-label,\n"
+            ".sidebar-pane toolbarview > scrolledwindow .navigation-sidebar row label.subtitle,\n"
+            ".sidebar-pane toolbarview > placessidebar > scrolledwindow .navigation-sidebar .dim-label,\n"
+            ".sidebar-pane toolbarview > stacksidebar.sidebar > scrolledwindow .navigation-sidebar .dim-label,\n"
+            "listview.view.navigation-sidebar .dim-label,\n"
+            "listview.view.navigation-sidebar row label.subtitle {\n"
+            "  color: rgba(255, 255, 255, 0.55);\n"
+            "}\n\n"
+            ".sidebar-pane placessidebar .navigation-sidebar > row button.sidebar-button,\n"
+            ".sidebar-pane toolbarview > scrolledwindow .navigation-sidebar > row button,\n"
+            ".sidebar-pane toolbarview > stacksidebar.sidebar > scrolledwindow .navigation-sidebar > row button,\n"
+            "listview.view.navigation-sidebar > row button,\n"
+            "placessidebar .navigation-sidebar > row:selected button.sidebar-button {\n"
+            "  color: rgba(255, 255, 255, 0.80);\n"
+            "}\n\n"
+            ".sidebar-pane placessidebar .navigation-sidebar > row button.sidebar-button:hover,\n"
+            ".sidebar-pane placessidebar .navigation-sidebar > row button.sidebar-button:focus,\n"
+            ".sidebar-pane placessidebar .navigation-sidebar > row button.sidebar-button:active,\n"
+            ".sidebar-pane placessidebar .navigation-sidebar > row button.sidebar-button:checked,\n"
+            ".sidebar-pane toolbarview > scrolledwindow .navigation-sidebar > row button:hover,\n"
+            ".sidebar-pane toolbarview > scrolledwindow .navigation-sidebar > row button:focus,\n"
+            ".sidebar-pane toolbarview > scrolledwindow .navigation-sidebar > row button:active,\n"
+            ".sidebar-pane toolbarview > scrolledwindow .navigation-sidebar > row button:checked,\n"
+            "listview.view.navigation-sidebar > row button:hover,\n"
+            "listview.view.navigation-sidebar > row button:focus,\n"
+            "listview.view.navigation-sidebar > row button:active,\n"
+            "listview.view.navigation-sidebar > row button:checked {\n"
+            "  color: #ffffff;\n"
+            "}\n\n"
+            ".sidebar-pane placessidebar .navigation-sidebar > row button.sidebar-button:disabled,\n"
+            ".sidebar-pane toolbarview > scrolledwindow .navigation-sidebar > row button:disabled,\n"
+            "listview.view.navigation-sidebar > row button:disabled {\n"
+            "  color: rgba(255, 255, 255, 0.35);\n"
+            "}\n\n"
+            ".sidebar-pane toolbarview > scrolledwindow .navigation-sidebar > row:selected,\n"
+            ".sidebar-pane toolbarview > placessidebar > scrolledwindow .navigation-sidebar > row:selected,\n"
+            ".sidebar-pane toolbarview > stacksidebar.sidebar > scrolledwindow .navigation-sidebar > row:selected,\n"
+            ".sidebar-pane placessidebar .navigation-sidebar > row:selected,\n"
+            ".sidebar-pane placessidebar .navigation-sidebar > row:selected label.sidebar-label,\n"
+            ".sidebar-pane placessidebar .navigation-sidebar > row:selected image.sidebar-icon,\n"
+            "listview.view.navigation-sidebar > row:selected {\n"
+            "  background-color: alpha(@wc_83b9b8, 0.22);\n"
+            "  color: @wc_83b9b8;\n"
+            "}\n\n"
+            ".sidebar-pane toolbarview > scrolledwindow .navigation-sidebar > row:selected:hover,\n"
+            ".sidebar-pane toolbarview > placessidebar > scrolledwindow .navigation-sidebar > row:selected:hover,\n"
+            ".sidebar-pane placessidebar .navigation-sidebar > row:selected:hover,\n"
+            "listview.view.navigation-sidebar > row:selected:hover {\n"
+            "  background-color: alpha(@wc_83b9b8, 0.30);\n"
+            "  color: @wc_83b9b8;\n"
+            "}\n\n"
+            ".sidebar-pane toolbarview > scrolledwindow scrollbar > range > trough,\n"
+            ".sidebar-pane toolbarview > placessidebar > scrolledwindow scrollbar > range > trough,\n"
+            ".sidebar-pane toolbarview > stacksidebar.sidebar > scrolledwindow scrollbar > range > trough {\n"
+            "  background-color: rgba(255, 255, 255, 0.08);\n"
+            "}\n\n"
+            ".sidebar-pane toolbarview > scrolledwindow scrollbar > range > trough > slider,\n"
+            ".sidebar-pane toolbarview > placessidebar > scrolledwindow scrollbar > range > trough > slider,\n"
+            ".sidebar-pane toolbarview > stacksidebar.sidebar > scrolledwindow scrollbar > range > trough > slider {\n"
+            "  background-color: rgba(255, 255, 255, 0.35);\n"
+            "}\n\n"
+            ".sidebar-pane toolbarview > scrolledwindow scrollbar > range > trough > slider:hover,\n"
+            ".sidebar-pane toolbarview > placessidebar > scrolledwindow scrollbar > range > trough > slider:hover,\n"
+            ".sidebar-pane toolbarview > stacksidebar.sidebar > scrolledwindow scrollbar > range > trough > slider:hover {\n"
+            "  background-color: rgba(255, 255, 255, 0.55);\n"
+            "}\n"
+        )
+    parts.append(_window_buttons_css(cfg["window_buttons"]))
+    return "".join(parts)
 
 
 def parameterize(css, palette_uri):

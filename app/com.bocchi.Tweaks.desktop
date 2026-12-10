@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Bocchi Tweaks
+GenericName=Personalização do GNOME
+Comment=Configure cores OKLCH, painel, Blur my Shell, botões de janela e favoritos do Bocchi Material
+Exec=bocchi-tweaks
+Icon=com.bocchi.Tweaks
+Terminal=false
+Categories=Settings;DesktopSettings;GTK;GNOME;
+Keywords=theme;tema;wallpaper;blur;shell;tweaks;bocchi;material;cores;
+StartupWMClass=com.bocchi.Tweaks
