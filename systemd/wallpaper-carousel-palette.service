@@ -1,0 +1,11 @@
+[Unit]
+Description=Update Graphite GTK and WhiteSur colors from the GNOME wallpaper
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python -B %h/.local/share/gnome-shell/extensions/wallpaper-carousel@alicerce.local/wallpaper_palette.py --watch
+Restart=on-failure
+
+[Install]
+WantedBy=graphical-session.target

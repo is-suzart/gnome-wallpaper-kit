@@ -1,0 +1,471 @@
+"""Publish Graphite's GTK/Shell palette, WhiteSur folders, and Tiling Shell border."""
+
+import argparse
+import fcntl
+import os
+from pathlib import Path
+import shutil
+import signal
+import sys
+import tempfile
+import time
+
+from gi.repository import Gio, GLib, GLibUnix
+
+from palette_colors import (
+    folder_colors, graphite_colors, gtk_overrides_css, load_style, palette_css, parameterize,
+    recolor_folder, recolor_shell_css, recolor_shell_svg, shell_colors, style_config_path,
+    wallpaper_seeds,
+)
+
+OWNER_FILE = ".wallpaper-carousel-owner"
+OWNER_ID = "wallpaper-carousel@alicerce.local/palette-v1\n"
+BASE_ICONS = "WhiteSur-Graphite-Teal"
+DYNAMIC_ICONS = "WhiteSur-Graphite-Wallpaper"
+BASE_SHELL = "Graphite-Multicolor-teal-Dark-nord"
+DYNAMIC_SHELL = "Graphite-Multicolor-Wallpaper"
+INTERFACE = "org.gnome.desktop.interface"
+BACKGROUND = "org.gnome.desktop.background"
+USER_THEME_EXT = (
+    "user-theme@gnome-shell-extensions.gcampax.github.com",
+    "org.gnome.shell.extensions.user-theme",
+)
+TILING_SHELL_EXT = (
+    "tilingshell@ferrarodomenico.com",
+    "org.gnome.shell.extensions.tilingshell",
+)
+GTK_STYLES = (
+    ("Graphite-Round-teal-Dark-nord", "gtk-3.0"),
+    ("Graphite-Round-teal-nord", "gtk-4.0"),
+)
+
+
+def extension_settings(data_home, uuid, schema_id):
+    for base in (data_home, Path("/usr/share")):
+        schema_dir = base / "gnome-shell/extensions" / uuid / "schemas"
+        if not schema_dir.is_dir():
+            continue
+        source = Gio.SettingsSchemaSource.new_from_directory(
+            str(schema_dir), Gio.SettingsSchemaSource.get_default(), False
+        )
+        schema = source.lookup(schema_id, True)
+        if schema is not None:
+            return Gio.Settings.new_full(schema, None, None)
+    return None
+
+
+def owned(directory):
+    marker = directory / OWNER_FILE
+    return (not directory.is_symlink() and directory.is_dir()
+            and not marker.is_symlink() and marker.is_file()
+            and marker.read_text() == OWNER_ID)
+
+
+def claim(directory):
+    if owned(directory):
+        return
+    directory.mkdir(mode=0o755)
+    (directory / OWNER_FILE).write_text(OWNER_ID)
+
+
+def replace_contents(path, text):
+    mode = path.stat().st_mode & 0o777
+    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as stream:
+        temp = Path(stream.name)
+        try:
+            stream.write(text)
+            stream.flush()
+            os.fchmod(stream.fileno(), mode)
+            temp.replace(path)
+        finally:
+            temp.unlink(missing_ok=True)
+
+
+def install_css(data_home, palette):
+    uri = palette.as_uri()
+    import_line = f'@import url("{uri}");\n'
+    changes = {}
+    for name, toolkit in GTK_STYLES:
+        for css_name in ("gtk.css", "gtk-dark.css"):
+            path = data_home / "themes" / name / toolkit / css_name
+            if path.is_symlink():
+                raise ValueError(f"CSS personalizado com link simbólico: {path}")
+            content = path.read_text()
+            if content.startswith(import_line):
+                continue
+            if "@wc_" in content:
+                # Portable rewrite when the base theme was installed from another home path.
+                first, _, rest = content.partition("\n")
+                if first.startswith('@import url("') and "wallpaper-carousel-palette/current/palette.css" in first:
+                    changes[path] = (content, import_line + rest)
+                    continue
+                raise ValueError(f"O CSS já aponta para outra paleta: {path}")
+            updated = parameterize(content, uri)
+            if "@wc_" not in updated:
+                raise ValueError(f"A paleta original não foi encontrada em {path}")
+            changes[path] = (content, updated)
+
+    updated_paths = []
+    try:
+        for path, (_, content) in changes.items():
+            replace_contents(path, content)
+            updated_paths.append(path)
+    except (OSError, ValueError):
+        for path in reversed(updated_paths):
+            replace_contents(path, changes[path][0])
+        raise
+
+
+def install_gtk4_loader(data_home, state):
+    config_home = Path(GLib.get_user_config_dir())
+    gtk4_dir = config_home / "gtk-4.0"
+    gtk4_dir.mkdir(parents=True, exist_ok=True)
+    gtk4_css = gtk4_dir / "gtk.css"
+    theme_dir = data_home / "themes" / GTK_STYLES[1][0] / "gtk-4.0"
+    light_uri = (theme_dir / "gtk.css").as_uri()
+    dark_uri = (theme_dir / "gtk-dark.css").as_uri()
+    overrides_uri = (state / "current/gtk-overrides.css").as_uri()
+    managed = (
+        "/* temas-gtk4: inicio */\n"
+        f'@media (prefers-color-scheme: light) {{ @import url("{light_uri}"); }}\n'
+        f'@media (prefers-color-scheme: dark) {{ @import url("{dark_uri}"); @import url("{overrides_uri}"); }}\n'
+        "/* temas-gtk4: fim */\n"
+    )
+    if gtk4_css.is_file():
+        existing = gtk4_css.read_text()
+        start = existing.find("/* temas-gtk4: inicio */")
+        end = existing.find("/* temas-gtk4: fim */")
+        if start != -1 and end != -1:
+            end += len("/* temas-gtk4: fim */")
+            if end < len(existing) and existing[end] == "\n":
+                end += 1
+            updated = existing[:start] + managed + existing[end:]
+            if updated != existing:
+                replace_contents(gtk4_css, updated)
+            return
+        if existing.strip():
+            replace_contents(gtk4_css, existing.rstrip() + "\n\n" + managed)
+            return
+    gtk4_css.write_text(managed)
+
+
+def install_icons(icon_dir, places):
+    target = icon_dir / "places"
+    if not owned(icon_dir):
+        if os.path.lexists(icon_dir):
+            raise FileExistsError(f"O tema de ícones não pertence ao carrossel: {icon_dir}")
+        with tempfile.TemporaryDirectory(prefix=".wallpaper-icon-", dir=icon_dir.parent) as temp:
+            prepared = Path(temp) / "theme"
+            claim(prepared)
+            (prepared / "index.theme").write_text(
+                "[Icon Theme]\nName=WhiteSur Graphite Wallpaper\n"
+                f"Inherits={BASE_ICONS},hicolor\nExample=folder\nDirectories=places/scalable\n\n"
+                "[places/scalable]\nSize=64\nContext=Places\nType=Scalable\nMinSize=16\nMaxSize=512\n"
+            )
+            (prepared / "places").symlink_to(places, target_is_directory=True)
+            prepared.rename(icon_dir)
+    if not target.is_symlink() or target.readlink() != places:
+        raise ValueError(f"O tema de ícones aponta para outro diretório: {target}")
+
+
+def install_shell_theme(theme_dir, shell_dir):
+    target = theme_dir / "gnome-shell"
+    if not owned(theme_dir):
+        if os.path.lexists(theme_dir):
+            raise FileExistsError(f"O tema do Shell não pertence ao carrossel: {theme_dir}")
+        with tempfile.TemporaryDirectory(prefix=".wallpaper-shell-", dir=theme_dir.parent) as temp:
+            prepared = Path(temp) / "theme"
+            claim(prepared)
+            (prepared / "gnome-shell").symlink_to(shell_dir, target_is_directory=True)
+            prepared.rename(theme_dir)
+    if not target.is_symlink() or target.readlink() != shell_dir:
+        raise ValueError(f"O tema do Shell aponta para outro diretório: {target}")
+
+
+def render_shell(source, target, colors, style=None):
+    target.mkdir(parents=True)
+    css_source = source / "gnome-shell.css"
+    (target / "gnome-shell.css").write_text(recolor_shell_css(css_source.read_text(), colors, style))
+    for entry in sorted(source.iterdir()):
+        if entry.name == "gnome-shell.css":
+            continue
+        if entry.name == "assets" and entry.is_dir():
+            assets_target = target / "assets"
+            assets_target.mkdir(parents=True)
+            for asset in sorted(entry.iterdir()):
+                if asset.suffix == ".svg" and not asset.is_symlink():
+                    svg = asset.read_text()
+                    recolored = recolor_shell_svg(svg, colors)
+                    if recolored != svg:
+                        (assets_target / asset.name).write_text(recolored)
+                        continue
+                (assets_target / asset.name).symlink_to(asset.resolve())
+        elif entry.is_symlink():
+            (target / entry.name).symlink_to(entry.readlink())
+        else:
+            (target / entry.name).symlink_to(entry.resolve())
+
+
+def sync_window_border(data_home, interface, colors, style=None):
+    tiling = extension_settings(data_home, *TILING_SHELL_EXT)
+    if tiling is None:
+        return
+    if style is not None and "border_width" in style:
+        width = int(style["border_width"])
+        if width <= 0:
+            if tiling.get_boolean("enable-window-border"):
+                tiling.set_boolean("enable-window-border", False)
+                Gio.Settings.sync()
+            return
+        if not tiling.get_boolean("enable-window-border"):
+            tiling.set_boolean("enable-window-border", True)
+        if tiling.get_uint("window-border-width") != width:
+            tiling.set_uint("window-border-width", width)
+    if not tiling.get_boolean("enable-window-border"):
+        return
+    if not tiling.get_boolean("window-use-custom-border-color"):
+        return
+    accent = colors["83b9b8"] if interface.get_string("color-scheme") == "prefer-dark" else colors["63a6a5"]
+    target = f"#{accent}"
+    if tiling.get_string("window-border-color").lower() != target.lower():
+        tiling.set_string("window-border-color", target)
+    Gio.Settings.sync()
+
+
+def selected_wallpaper(background, interface):
+    key = "picture-uri-dark" if interface.get_string("color-scheme") == "prefer-dark" else "picture-uri"
+    uri = background.get_string(key)
+    return Gio.File.new_for_uri(uri).get_path() if uri else None
+
+
+def render_icons(source, target, colors):
+    target.mkdir(parents=True)
+    for path in sorted(source.glob("*.svg")):
+        if path.is_symlink() or path.name.endswith("-symbolic.svg"):
+            continue
+        svg = path.read_text()
+        recolored = recolor_folder(svg, colors)
+        if recolored != svg:
+            (target / path.name).write_text(recolored)
+
+    # Aliases in WhiteSur must resolve to the recolored icon before inheritance.
+    for path in source.glob("*.svg"):
+        if not path.is_symlink() or path.name.endswith("-symbolic.svg"):
+            continue
+        resolved = path.resolve()
+        if resolved.parent == source.resolve() and (target / resolved.name).is_file():
+            (target / path.name).symlink_to(resolved.name)
+
+
+def generation_at(current):
+    if not os.path.lexists(current):
+        return None
+    if current.is_symlink():
+        target = current.readlink()
+        if len(target.parts) == 1 and target.name.startswith("generation-"):
+            generation = current.parent / target
+            if owned(generation):
+                return generation
+    raise ValueError(f"A paleta ativa não pertence ao carrossel: {current}")
+
+
+def same_generation(first, second):
+    if first is None or not (first / "palette.css").is_file():
+        return False
+    first_icons = first / "places/scalable"
+    second_icons = second / "places/scalable"
+    if (
+        (first / "palette.css").read_bytes() != (second / "palette.css").read_bytes()
+        or not first_icons.is_dir()
+        or {path.name for path in first_icons.iterdir()} != {path.name for path in second_icons.iterdir()}
+        or not all(
+            (first_icons / path.name).is_file() and (first_icons / path.name).read_bytes() == path.read_bytes()
+            for path in second_icons.iterdir()
+        )
+    ):
+        return False
+    second_shell = second / "gnome-shell/gnome-shell.css"
+    if second_shell.is_file():
+        first_shell = first / "gnome-shell/gnome-shell.css"
+        if not first_shell.is_file() or first_shell.read_bytes() != second_shell.read_bytes():
+            return False
+    second_ovr = second / "gtk-overrides.css"
+    if second_ovr.is_file():
+        first_ovr = first / "gtk-overrides.css"
+        if not first_ovr.is_file() or first_ovr.read_bytes() != second_ovr.read_bytes():
+            return False
+    return True
+
+
+def generate(image, data_home, state, *, current_wallpaper=None, interface=None):
+    claim(state)
+    with (state / "generate.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return publish(image, data_home, state, current_wallpaper, interface)
+
+
+def publish(image, data_home, state, current_wallpaper, interface):
+    style = load_style()
+    seeds = wallpaper_seeds(image)
+    colors = graphite_colors(seeds, style)
+    s_colors = shell_colors(seeds, style)
+    current = state / "current"
+    previous = generation_at(current)
+    icon_base = data_home / "icons"
+    icon_dir = icon_base / DYNAMIC_ICONS
+    source = icon_base / BASE_ICONS / "places/scalable"
+    if not source.is_dir():
+        raise FileNotFoundError(f"As pastas originais não foram encontradas: {source}")
+    shell_source = data_home / "themes" / BASE_SHELL / "gnome-shell"
+    shell_theme_dir = data_home / "themes" / DYNAMIC_SHELL
+    generation = Path(tempfile.mkdtemp(prefix="generation-", dir=state))
+    try:
+        (generation / OWNER_FILE).write_text(OWNER_ID)
+        (generation / "palette.css").write_text(palette_css(colors))
+        (generation / "gtk-overrides.css").write_text(gtk_overrides_css(style))
+        render_icons(source, generation / "places/scalable", folder_colors(seeds, style))
+        if (shell_source / "gnome-shell.css").is_file():
+            render_shell(shell_source, generation / "gnome-shell", s_colors, style)
+        if current_wallpaper is not None and current_wallpaper() != image:
+            return False
+        install_icons(icon_dir, current / "places")
+        if (generation / "gnome-shell/gnome-shell.css").is_file():
+            install_shell_theme(shell_theme_dir, current / "gnome-shell")
+        if interface is not None:
+            sync_window_border(data_home, interface, colors, style)
+        if same_generation(previous, generation):
+            return False
+        incoming = generation / "activate"
+        incoming.symlink_to(generation.name, target_is_directory=True)
+        incoming.replace(current)
+        os.utime(icon_dir)
+        for old in state.glob("generation-*"):
+            if old != generation and owned(old):
+                shutil.rmtree(old)
+    finally:
+        if generation.exists() and generation_at(current) != generation:
+            shutil.rmtree(generation)
+    print(f"Paleta aplicada a {Path(image).name}: fundo #{colors['313744']}, "
+          f"accent #{colors['83b9b8']}, secundária #{s_colors['c89dbf']} "
+          f"({style['panel']}/{style['colors']}/{style['surface']}).", flush=True)
+    return True
+
+
+def refresh_desktop(interface, data_home):
+    motion = Gio.Settings.new("org.gnome.desktop.a11y.interface")
+    temporary_motion = "no-preference" if motion.get_string("reduced-motion") == "reduce" else "reduce"
+    changes = [(motion, "reduced-motion", temporary_motion)]
+    # The trailing slash resolves to the same theme directory. GTK 3, the
+    # icon caches, and user-theme see a new setting and reload without loading another theme.
+    if interface.get_string("gtk-theme") == GTK_STYLES[0][0]:
+        changes.append((interface, "gtk-theme", GTK_STYLES[0][0] + "/"))
+    if interface.get_string("icon-theme") == DYNAMIC_ICONS:
+        changes.append((interface, "icon-theme", DYNAMIC_ICONS + "/"))
+    user_theme = extension_settings(data_home, *USER_THEME_EXT)
+    if user_theme is not None and user_theme.get_string("name") == DYNAMIC_SHELL:
+        changes.append((user_theme, "name", DYNAMIC_SHELL + "/"))
+    applied = []
+    try:
+        for settings, key, temporary in changes:
+            original = settings.get_user_value(key)
+            if settings.set_string(key, temporary):
+                applied.append((settings, key, original, temporary))
+        if applied:
+            Gio.Settings.sync()
+            time.sleep(0.18)
+    finally:
+        # Respect a setting changed outside this process during the refresh.
+        for settings, key, original, temporary in reversed(applied):
+            if settings.get_string(key) != temporary:
+                continue
+            if original is None:
+                settings.reset(key)
+            else:
+                settings.set_value(key, original)
+        Gio.Settings.sync()
+
+
+def watch(data_home, state):
+    background = Gio.Settings.new(BACKGROUND)
+    interface = Gio.Settings.new(INTERFACE)
+    loop = GLib.MainLoop()
+    pending = 0
+    latest = None
+
+    def read_wallpaper():
+        return selected_wallpaper(background, interface)
+
+    def apply():
+        nonlocal latest, pending
+        pending = 0
+        image = read_wallpaper()
+        if not image:
+            return GLib.SOURCE_REMOVE
+        try:
+            style_file = style_config_path()
+            style_mtime = style_file.stat().st_mtime_ns if style_file.is_file() else 0
+            revision = (image, Path(image).stat().st_mtime_ns, interface.get_string("color-scheme"), style_mtime)
+            if revision == latest:
+                return GLib.SOURCE_REMOVE
+            if generate(image, data_home, state, current_wallpaper=read_wallpaper, interface=interface):
+                refresh_desktop(interface, data_home)
+            latest = revision
+        except (OSError, ValueError, GLib.Error) as error:
+            print(f"Erro ao atualizar a paleta: {error}", file=sys.stderr, flush=True)
+        return GLib.SOURCE_REMOVE
+
+    def schedule(*_):
+        nonlocal pending
+        if pending:
+            GLib.source_remove(pending)
+        pending = GLib.timeout_add(180, apply)
+
+    def quit_loop():
+        loop.quit()
+        return GLib.SOURCE_REMOVE
+
+    for key in ("picture-uri", "picture-uri-dark"):
+        background.connect(f"changed::{key}", schedule)
+    interface.connect("changed::color-scheme", schedule)
+    style_dir = style_config_path().parent
+    style_dir.mkdir(parents=True, exist_ok=True)
+    style_monitor = Gio.File.new_for_path(str(style_dir)).monitor_directory(Gio.FileMonitorFlags.NONE, None)
+    style_monitor.connect("changed", schedule)
+    GLibUnix.signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, quit_loop)
+    schedule()
+    loop.run()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--install", action="store_true")
+    mode.add_argument("--watch", action="store_true")
+    parser.add_argument("--image", help="Imagem inicial, no lugar do wallpaper atual.")
+    args = parser.parse_args()
+    data_home = Path(GLib.get_user_data_dir())
+    state_home = Path(GLib.get_user_state_dir())
+    state_home.mkdir(parents=True, exist_ok=True)
+    state = state_home / "wallpaper-carousel-palette"
+    if args.watch:
+        watch(data_home, state)
+        return
+    interface = Gio.Settings.new(INTERFACE)
+    image = args.image or selected_wallpaper(Gio.Settings.new(BACKGROUND), interface)
+    if not image:
+        parser.error("Sem imagem de wallpaper local.")
+    generate(image, data_home, state, interface=interface)
+    install_css(data_home, state / "current/palette.css")
+    install_gtk4_loader(data_home, state)
+    if interface.get_string("icon-theme") == BASE_ICONS:
+        interface.set_string("icon-theme", DYNAMIC_ICONS)
+        Gio.Settings.sync()
+    user_theme = extension_settings(data_home, *USER_THEME_EXT)
+    if user_theme is not None and user_theme.get_string("name") == BASE_SHELL:
+        user_theme.set_string("name", DYNAMIC_SHELL)
+        Gio.Settings.sync()
+    refresh_desktop(interface, data_home)
+
+
+if __name__ == "__main__":
+    main()

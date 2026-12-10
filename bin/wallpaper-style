@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+"""Configure composable GNOME Shell & GTK dynamic wallpaper theme variations."""
+
+import argparse
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+EXT_DIR = Path.home() / ".local/share/gnome-shell/extensions/wallpaper-carousel@alicerce.local"
+sys.path.insert(0, str(EXT_DIR))
+
+from palette_colors import STYLE_CHOICES, load_style, save_style, style_config_path  # noqa: E402
+
+PRESETS = {
+    "desktop": {
+        "panel": "pills", "colors": "dual", "intensity": "balanced",
+        "polarity": "dark", "surface": "glass", "gtk_sidebar": "colorful", "border_width": 2,
+    },
+    "notebook": {
+        "panel": "glass-bar", "colors": "mono", "intensity": "balanced",
+        "polarity": "dark", "surface": "glass", "gtk_sidebar": "clean", "border_width": 1,
+    },
+    "island": {
+        "panel": "island", "colors": "dual-pure", "intensity": "balanced",
+        "polarity": "dark", "surface": "glass", "gtk_sidebar": "clean", "border_width": 1,
+    },
+    "oled": {
+        "panel": "ghost", "colors": "soft", "intensity": "vibrant",
+        "polarity": "oled", "surface": "oled", "gtk_sidebar": "clean", "border_width": 1,
+    },
+}
+
+
+def sync_gnome_settings(style):
+    scheme = "default" if style["polarity"] == "light" else "prefer-dark"
+    subprocess.run(
+        ["gsettings", "set", "org.gnome.desktop.interface", "color-scheme", scheme],
+        check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    # Sync Blur my Shell applications blur for glass/oled vs solid (battery-friendly).
+    app_blur = "false" if style["surface"] == "solid" else "true"
+    subprocess.run(
+        ["dconf", "write", "/org/gnome/shell/extensions/blur-my-shell/applications/blur", app_blur],
+        check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    panel_blur = "false" if style["panel"] == "ghost" else "true"
+    subprocess.run(
+        ["dconf", "write", "/org/gnome/shell/extensions/blur-my-shell/panel/blur", panel_blur],
+        check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+
+
+def apply_now(style):
+    clean = save_style(style)
+    sync_gnome_settings(clean)
+    palette_script = EXT_DIR / "wallpaper_palette.py"
+    if palette_script.is_file():
+        subprocess.run([sys.executable, "-B", str(palette_script), "--install"], check=False)
+    print(f"Estilo salvo em {style_config_path()}:")
+    print(json.dumps(clean, indent=2))
+
+
+def prompt_choice(label, key, current):
+    options = STYLE_CHOICES[key]
+    print(f"\n{label} (atual: {current}):")
+    for idx, val in enumerate(options, 1):
+        marker = " *" if val == current else ""
+        print(f"  {idx}) {val}{marker}")
+    raw = input("Escolha [Enter mantém atual]: ").strip()
+    if not raw:
+        return current
+    if raw.isdigit() and 1 <= int(raw) <= len(options):
+        return options[int(raw) - 1]
+    for opt in options:
+        if str(opt) == raw:
+            return opt
+    print("  Opção inválida, mantendo atual.")
+    return current
+
+
+def interactive():
+    current = load_style()
+    print("=== Wallpaper Style — Configurador ===")
+    print("Presets: 1) desktop  2) notebook  3) island  4) oled  5) personalizar eixo a eixo")
+    raw = input("Escolha [Enter=5]: ").strip() or "5"
+    preset_map = {"1": "desktop", "2": "notebook", "3": "island", "4": "oled"}
+    if raw in preset_map:
+        apply_now(PRESETS[preset_map[raw]])
+        return
+    if raw in PRESETS:
+        apply_now(PRESETS[raw])
+        return
+    updated = dict(current)
+    updated["panel"] = prompt_choice("1. Formato do painel superior", "panel", current["panel"])
+    updated["colors"] = prompt_choice("2. Cores no GNOME Shell", "colors", current["colors"])
+    updated["intensity"] = prompt_choice("3. Intensidade OKLCH", "intensity", current["intensity"])
+    updated["polarity"] = prompt_choice("4. Polaridade (dark / oled / light)", "polarity", current["polarity"])
+    if updated["polarity"] == "light":
+        print("   (ok, corajoso... separe os óculos escuros 🕶️)")
+    updated["surface"] = prompt_choice("5. Superfície / Blur my Shell", "surface", current["surface"])
+    updated["gtk_sidebar"] = prompt_choice("6. Sidebar GTK (colorful / clean)", "gtk_sidebar", current["gtk_sidebar"])
+    updated["border_width"] = prompt_choice("7. Borda das janelas Tiling Shell (px, 0=desliga)", "border_width", current["border_width"])
+    apply_now(updated)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="cmd")
+    sub.add_parser("show", help="Mostra a receita atual.")
+    p_preset = sub.add_parser("preset", help="Aplica um preset pronto.")
+    p_preset.add_argument("name", choices=sorted(PRESETS))
+    p_set = sub.add_parser("set", help="Define chaves no formato chave=valor.")
+    p_set.add_argument("pairs", nargs="+")
+    args = parser.parse_args()
+
+    if args.cmd == "show":
+        print(json.dumps(load_style(), indent=2))
+        return
+    if args.cmd == "preset":
+        apply_now(PRESETS[args.name])
+        return
+    if args.cmd == "set":
+        style = load_style()
+        for pair in args.pairs:
+            if "=" not in pair:
+                parser.error(f"Use chave=valor: {pair}")
+            key, val = pair.split("=", 1)
+            if key not in STYLE_CHOICES:
+                parser.error(f"Chave inválida '{key}'. Válidas: {', '.join(STYLE_CHOICES)}")
+            parsed = int(val) if key == "border_width" else val
+            if parsed not in STYLE_CHOICES[key]:
+                parser.error(f"Valor inválido '{val}' para '{key}'. Válidos: {STYLE_CHOICES[key]}")
+            style[key] = parsed
+        apply_now(style)
+        return
+    interactive()
+
+
+if __name__ == "__main__":
+    main()

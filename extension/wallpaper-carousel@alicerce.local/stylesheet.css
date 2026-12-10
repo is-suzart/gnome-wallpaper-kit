@@ -1,0 +1,18 @@
+.wc-dialog { background-color: #10171c; border: none; border-radius: 16px; padding: 18px; }
+.wc-dialog .modal-dialog-content-box { spacing: 12px; }
+.wc-toolbar { spacing: 12px; }
+.wc-title { font-size: 18px; font-weight: bold; }
+.wc-icon { padding: 8px; }
+.wc-icon StIcon { icon-size: 18px; }
+.wc-stage { background-color: #10171c; border-radius: 12px; }
+.wc-card { background-color: #243038; border: 2px solid transparent; padding: 0; }
+.wc-card:selected { border-color: #f3f6f8; }
+.wc-card:focus { border-color: #91c5ff; }
+.wc-caption { color: #f3f6f8; font-size: 16px; }
+.wc-caption-row { spacing: 8px; }
+.wc-star { padding: 6px; border-radius: 9999px; }
+.wc-star StIcon { icon-size: 16px; color: #c9d2da; }
+.wc-star.is-favorite StIcon { color: #f4d35e; }
+.wc-card-badge { background-color: rgba(16, 23, 28, 0.78); color: #f4d35e; border-radius: 9999px; padding: 4px; }
+.wc-hint { color: #c9d2da; font-size: 12px; }
+.wc-actions { spacing: 0; }

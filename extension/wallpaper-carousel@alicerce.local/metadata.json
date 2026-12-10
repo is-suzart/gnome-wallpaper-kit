@@ -1,0 +1,9 @@
+{
+  "uuid": "wallpaper-carousel@alicerce.local",
+  "name": "Wallpaper Carousel",
+  "description": "Escolha wallpapers pelas imagens, num carrossel inclinado.",
+  "shell-version": ["51"],
+  "version": 4,
+  "settings-schema": "org.gnome.shell.extensions.wallpaper-carousel",
+  "session-modes": ["user", "unlock-dialog"]
+}

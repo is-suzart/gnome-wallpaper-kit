@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.wallpaper-carousel" path="/org/gnome/shell/extensions/wallpaper-carousel/">
+    <key name="folder" type="s"><default>''</default><summary>Pasta de imagens locais</summary></key>
+    <key name="show-indicator" type="b"><default>true</default><summary>Mostrar na barra</summary></key>
+    <key name="toggle-carousel" type="as"><default>['&lt;Super&gt;&lt;Alt&gt;w']</default><summary>Abrir carrossel</summary></key>
+    <key name="sync-gdm" type="b"><default>false</default><summary>Publicar imagem para complemento GDM instalado</summary></key>
+    <key name="engine-enabled" type="b"><default>true</default><summary>Usar o Wallpaper Engine</summary></key>
+    <key name="favorites" type="as"><default>[]</default><summary>Wallpapers favoritos</summary></key>
+    <key name="random-on-boot" type="b"><default>false</default><summary>Sortear favorito ao iniciar a sessão</summary></key>
+    <key name="rotate-favorites" type="b"><default>false</default><summary>Trocar automaticamente entre favoritos</summary></key>
+    <key name="rotate-interval" type="i"><range min="1" max="1440"/><default>30</default><summary>Intervalo de troca em minutos</summary></key>
+  </schema>
+</schemalist>

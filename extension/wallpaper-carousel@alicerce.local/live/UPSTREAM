@@ -1,0 +1,5 @@
+Wayland Wallpaper Engine
+https://github.com/BhuwanJoshi-01/wayland-wallpaperengine
+GPL-3.0-or-later
+The GNOME background, input, monitor, renderer and pause modules are adapted
+from the locally installed version 4, including its first-frame size fix.
