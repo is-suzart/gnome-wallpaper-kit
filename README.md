@@ -13,6 +13,7 @@ Setup completo e modular de **tema dinâmico OKLCH (`Bocchi-Material` + `Bocchi-
 - **Motor OKLCH dinâmico (`wallpaper-carousel-palette.service`)**: extrai cor primária + secundária harmônica do wallpaper atual, gera superfícies neutras tingidas (sem puxar azulado em wallpapers quentes) e mantém contraste WCAG alto.
 - **Extensão `wallpaper-carousel@alicerce.local`**:
   - Carrossel animado (`Super+Alt+W`) para `Imagens`, `Workshop` (opcional) e `Favoritos`.
+  - Nas trocas do Carrossel, a paleta começa a atualizar quando o GNOME mostra o novo fundo. No Workshop, o quadro estático cobre a espera e a cena ou o vídeo entra com fade quando há um quadro pronto.
   - Favoritar com a estrela ou tecla `F`, selo dourado nos cards, sorteio no boot (sem disparar ao desbloquear a tela) e rotação automática entre favoritos (adiada durante tela cheia/jogos).
   - Captura PNG completa (sem faixa cinza) quando usado com Wallpaper Engine.
 - **Extensão `nandomo-clipboard@is-suzart` (Nandomo Clipboard)**:

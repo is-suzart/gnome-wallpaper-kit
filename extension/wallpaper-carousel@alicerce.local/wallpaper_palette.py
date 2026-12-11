@@ -2,6 +2,8 @@
 
 import argparse
 import fcntl
+import json
+import math
 import os
 import re
 from pathlib import Path
@@ -562,12 +564,25 @@ def refresh_desktop(interface, data_home, state=None):
             lock_stream.close()
 
 
+def palette_wait_ms(marker, image):
+    try:
+        fade = json.loads(marker.read_text())
+        if Gio.File.new_for_uri(fade["uri"]).get_path() == image:
+            return min(1500, max(0, math.ceil((fade["deadline"] - GLib.get_monotonic_time()) / 1000)))
+    except (OSError, ValueError, KeyError, TypeError, OverflowError):
+        pass
+    return 0
+
+
 def watch(data_home, state):
     background = Gio.Settings.new(BACKGROUND)
     interface = Gio.Settings.new(INTERFACE)
     loop = GLib.MainLoop()
     pending = 0
     latest = None
+    fades = Path(GLib.get_user_runtime_dir()) / "wallpaper-carousel"
+    fades.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fade_marker = fades / "wallpaper-fade.json"
 
     def read_wallpaper():
         return selected_wallpaper(background, interface)
@@ -585,6 +600,10 @@ def watch(data_home, state):
             revision = (image, Path(image).stat().st_mtime_ns, interface.get_string("color-scheme"),
                         style_mtime, icon_base_theme(data_home, icon_theme))
             if revision == latest and icon_theme == DYNAMIC_ICONS:
+                return GLib.SOURCE_REMOVE
+            wait = palette_wait_ms(fade_marker, image)
+            if wait:
+                pending = GLib.timeout_add(wait, apply)
                 return GLib.SOURCE_REMOVE
             if generate(image, data_home, state, current_wallpaper=read_wallpaper, interface=interface):
                 refresh_desktop(interface, data_home, state)
@@ -611,6 +630,13 @@ def watch(data_home, state):
     style_dir.mkdir(parents=True, exist_ok=True)
     style_monitor = Gio.File.new_for_path(str(style_dir)).monitor_directory(Gio.FileMonitorFlags.NONE, None)
     style_monitor.connect("changed", schedule)
+    fade_monitor = Gio.File.new_for_path(str(fades)).monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, None)
+
+    def fade_changed(_monitor, file, other, _event):
+        if fade_marker.name in (file.get_basename(), other.get_basename() if other else None):
+            schedule()
+
+    fade_monitor.connect("changed", fade_changed)
     GLibUnix.signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, quit_loop)
     schedule()
     loop.run()

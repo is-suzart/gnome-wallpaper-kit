@@ -8,6 +8,7 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import {ExtensionState} from 'resource:///org/gnome/shell/misc/extensionUtils.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
+import {setWallpaperFadeManager} from './background.js';
 import {Carousel} from './carousel.js';
 import {publishGreeter} from './greeter.js';
 import {LiveWallpaper} from './live/controller.js';
@@ -27,6 +28,10 @@ const LIVE_INTERFACE = '<node><interface name="org.alicerce.WallpaperCarousel">'
 export default class WallpaperCarousel extends Extension {
     enable() {
         this.settings = this.getSettings();
+        setWallpaperFadeManager(() => {
+            const {primaryIndex, _bgManagers} = Main.layoutManager;
+            return _bgManagers?.[primaryIndex];
+        });
         this.panelWindows = new WindowChanges(() => this._updateIsland());
         this.panelHeightChanged = Main.layoutManager.panelBox.connect('notify::height',
             () => this._updateIsland());
@@ -181,6 +186,7 @@ export default class WallpaperCarousel extends Extension {
     }
 
     disable() {
+        setWallpaperFadeManager(null);
         this.panelWindows.destroy();
         this.panelWindows = null;
         Main.layoutManager.panelBox.disconnect(this.panelHeightChanged);

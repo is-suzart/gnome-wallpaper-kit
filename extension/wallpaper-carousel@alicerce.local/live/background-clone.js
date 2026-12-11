@@ -4,6 +4,7 @@
 import Clutter from 'gi://Clutter';
 import GObject from 'gi://GObject';
 import Meta from 'gi://Meta';
+import St from 'gi://St';
 
 // A Clutter.Clone scales its source to its own allocation while painting, but
 // reports the source's unscaled paint volume. When the clone is bigger than
@@ -37,15 +38,29 @@ class CloneHolder extends Clutter.Actor {
         this.connect('destroy', () => this._untrackSource());
     }
 
-    setSource(source) {
-        if (this._clone.source !== source) {
-            this._untrackSource();
-            this._clone.source = source;
-            if (source)
-                this._trackSource(source);
+    setSource(source, animate = false) {
+        if (this._clone.source === source) {
+            this.visible = source !== null;
+            return;
         }
+        this.remove_transition('opacity');
+        this._untrackSource();
+        this._clone.source = source;
+        if (source)
+            this._trackSource(source);
+        const fadeIn = source && animate && St.Settings.get().reduced_motion !== St.ReducedMotion.REDUCE;
+        // The cached still underneath stays visible until the renderer is
+        // ready. Fresh background actors inherit the already visible source.
+        this.opacity = fadeIn ? 0 : 255;
         this.visible = source !== null;
         this.queue_relayout();
+        if (fadeIn) {
+            this.ease({
+                opacity: 255,
+                duration: 420,
+                mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+            });
+        }
     }
 
     _trackSource(source) {
@@ -133,6 +148,6 @@ export class BackgroundClones {
 
     refresh() {
         for (const holder of this._holders.keys())
-            holder.setSource(this._sourceFor(holder.monitorIndex));
+            holder.setSource(this._sourceFor(holder.monitorIndex), true);
     }
 }

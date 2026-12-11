@@ -627,6 +627,16 @@ def shell_colors(seeds, style=None):
     return colors
 
 
+def shell_center_color(colors, mode):
+    if mode in ("dual", "multicolor"):
+        return "eac985"
+    if mode == "soft":
+        return "f3f6f8"
+    if mode == "dual-pure":
+        return colors.get("c89dbf", colors["83b9b8"])
+    return colors["83b9b8"]
+
+
 def shell_variant_css(style, colors):
     """Composable GNOME Shell CSS layer for panel architecture and glass/soft overrides."""
     cfg = normalize_style(style)
@@ -635,12 +645,7 @@ def shell_variant_css(style, colors):
     surface = cfg["surface"]
 
     accent = "#" + colors["83b9b8"]
-    secondary = "#" + colors.get("c89dbf", colors["83b9b8"])
-    center = "#eac985" if color_mode in ("dual", "multicolor") else (
-        "#f3f6f8" if color_mode == "soft" else (
-            secondary if color_mode == "dual-pure" else accent
-        )
-    )
+    center = "#" + shell_center_color(colors, color_mode)
     ar, ag, ab = rgb_ints(colors["83b9b8"])
     br, bg, bb = rgb_ints(colors["292e38"])
     sr, sg, sb = rgb_ints(colors["313744"])

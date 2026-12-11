@@ -30,8 +30,8 @@ from appearance_themes import cursor_preview, discover_themes  # noqa: E402
 from flatpak_theme import set_flatpak_theme, state_file as flatpak_theme_state  # noqa: E402
 from wallpaper_palette import DYNAMIC_ICONS, DYNAMIC_THEME, icon_base_theme, install_gtk4_loader  # noqa: E402
 from palette_colors import (  # noqa: E402
-    folder_colors, graphite_colors, load_style, save_style, shell_colors, wallpaper_seeds,
-    style_config_path,
+    folder_colors, graphite_colors, load_style, rgb, rgb_to_oklch, save_style,
+    shell_center_color, shell_colors, style_config_path, wallpaper_seeds,
 )
 
 SETUP_EXTENSIONS = (
@@ -89,16 +89,16 @@ PANEL_ITEMS = [
     ("ghost", "Fantasma (ícones soltos, pílula no hover)"),
 ]
 COLOR_ITEMS = [
-    ("dual", "Dual + Centro Amarelo (#eac985)"),
-    ("dual-pure", "Dual Puro (100% cores do wallpaper)"),
-    ("mono", "Monocromático Clean (1 cor principal)"),
-    ("soft", "Soft Vidro (sem bordas fortes)"),
-    ("multicolor", "Multicolor Clássico (Graphite)"),
+    ("dual", "Dual + Centro Amarelo", "Duas cores do wallpaper com relógio dourado."),
+    ("dual-pure", "Dual Puro", "Relógio e controles nas cores do wallpaper."),
+    ("mono", "Monocromático Clean", "Uma cor de destaque em todo o painel."),
+    ("soft", "Soft Vidro", "Centro claro e contornos suaves."),
+    ("multicolor", "Multicolor Clássico", "Mantém os detalhes coloridos do Graphite."),
 ]
 INTENSITY_ITEMS = [
-    ("subtle", "Sutil (Nord discreto)"),
-    ("balanced", "Equilibrado (recomendado)"),
-    ("vibrant", "Vibrante (Material You vivo)"),
+    ("subtle", "Sutil"),
+    ("balanced", "Equilibrado"),
+    ("vibrant", "Vibrante"),
 ]
 POLARITY_ITEMS = [
     ("dark", "Escuro"),
@@ -213,6 +213,52 @@ def dconf_write(path, value):
     subprocess.run(["dconf", "write", path, str(value)], check=False)
 
 
+class PanelColorSample(Gtk.DrawingArea):
+    """A small panel with its background, main accent, clock and controls."""
+
+    __gtype_name__ = "BocchiPanelColorSample"
+
+    def __init__(self, compact=False):
+        super().__init__(content_width=88 if compact else 104,
+                         content_height=28 if compact else 38)
+        self.colors = None
+        self.set_draw_func(self._draw_sample)
+
+    def set_palette(self, colors, mode):
+        accent = colors["83b9b8"]
+        controls = colors.get("c89dbf", accent)
+        if mode == "mono":
+            controls = accent
+        self.colors = colors["292e38"], accent, shell_center_color(colors, mode), controls
+        _, chroma, _ = rgb_to_oklch(*rgb(accent))
+        readout = f"Croma {chroma:.3f}".replace(".", ",")
+        self.set_tooltip_text(
+            f"Painel #{self.colors[0]} · Principal #{accent} · Centro #{self.colors[2]} · Controles #{controls}"
+        )
+        self.queue_draw()
+        return readout
+
+    def _draw_sample(self, _area, cr, width, height):
+        if self.colors is None or width < 24 or height < 12:
+            return
+        bar, accent, clock, controls = self.colors
+        rounded_rect(cr, 0, 0, width, height, 9)
+        cr.set_source_rgb(*hex_to_rgb_f(bar))
+        cr.fill_preserve()
+        cr.set_source_rgba(1, 1, 1, 0.14)
+        cr.set_line_width(1)
+        cr.stroke()
+
+        for center, fraction, color in ((0.19, 0.16, accent), (0.50, 0.21, clock),
+                                        (0.81, 0.20, controls)):
+            chip_width = width * fraction
+            chip_height = height * 0.30
+            rounded_rect(cr, width * center - chip_width / 2, (height - chip_height) / 2,
+                         chip_width, chip_height, chip_height / 2)
+            cr.set_source_rgb(*hex_to_rgb_f(color))
+            cr.fill()
+
+
 class DesktopPreview(Gtk.DrawingArea):
     """Live Cairo miniature preview of GNOME Shell, Nautilus, Quick Settings & Window Buttons."""
 
@@ -230,19 +276,27 @@ class DesktopPreview(Gtk.DrawingArea):
 
     def reload_wallpaper(self):
         path = current_wallpaper_path()
+        self._pixbuf = None
+        self._seeds = None
         if path is not None:
             try:
                 self._pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(path), 760, 420, True)
                 self._seeds = wallpaper_seeds(path)
             except GLib.Error:
-                self._pixbuf = None
-                self._seeds = None
+                pass
         self.queue_draw()
+
+    @property
+    def has_wallpaper_palette(self):
+        return self._seeds is not None
+
+    def shell_palette(self, style):
+        return shell_colors(self._seeds, style)
 
     def current_palette(self):
         style, _ = self.get_state()
         g = graphite_colors(self._seeds, style)
-        s = shell_colors(self._seeds, style)
+        s = self.shell_palette(style)
         f = folder_colors(self._seeds, style)
         return g, s, f
 
@@ -257,11 +311,7 @@ class DesktopPreview(Gtk.DrawingArea):
         elev_hex = g["404859"]
         acc_hex = g["83b9b8"]
         sec_hex = s.get("c89dbf", acc_hex)
-        center_hex = "eac985" if style["colors"] in ("dual", "multicolor") else (
-            "f3f6f8" if style["colors"] == "soft" else (
-                sec_hex if style["colors"] == "dual-pure" else acc_hex
-            )
-        )
+        center_hex = shell_center_color(s, style["colors"])
 
         # Clip to rounded outer frame
         rounded_rect(cr, 0, 0, width, height, 14)
@@ -607,6 +657,7 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
         self.preview = DesktopPreview(lambda: (self.style, self.buttons))
         self.swatch_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8, homogeneous=True)
         self._controls = {}
+        self._palette_choices = {}
         self.setup_marker = style_config_path().with_name("welcome-complete")
 
         self.stack.add_named(self._build_overview_page(), "overview")
@@ -838,12 +889,65 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
 
     def _build_colors_page(self):
         page = Adw.PreferencesPage()
-        group = Adw.PreferencesGroup(title="Motor OKLCH", description="As cores são extraídas automaticamente do wallpaper atual.")
-        group.add(self._make_combo("Polaridade", "Escuro padrão, OLED profundo ou Claro.", POLARITY_ITEMS, "polarity"))
-        group.add(self._make_combo("Personalidade no GNOME Shell", "Como as cores primária e secundária pintam a barra e Quick Settings.", COLOR_ITEMS, "colors"))
-        group.add(self._make_combo("Intensidade OKLCH", "Controla a vibração dos accents e o tint das superfícies.", INTENSITY_ITEMS, "intensity"))
-        page.add(group)
+        intensity = Adw.PreferencesGroup(title="Intensidade OKLCH")
+        self.intensity_group = intensity
+        swatches = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True,
+                               min_children_per_line=1, max_children_per_line=3,
+                               column_spacing=8, row_spacing=8)
+        for value, name in INTENSITY_ITEMS:
+            button, sample = self._palette_option("intensity", value, name, compact=False)
+            button.add_css_class("card")
+            button.add_css_class("bocchi-intensity-tile")
+            details = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, hexpand=True,
+                              margin_top=10, margin_bottom=10, margin_start=6, margin_end=9)
+            name_label = Gtk.Label(label=name, xalign=0)
+            name_label.add_css_class("heading")
+            measure = Gtk.Label(xalign=0)
+            measure.add_css_class("caption")
+            measure.add_css_class("dim-label")
+            details.append(sample)
+            details.append(name_label)
+            details.append(measure)
+            button.set_child(details)
+            button.set_hexpand(True)
+            swatches.append(button)
+            self._palette_choices["intensity"][value] = button, sample, measure
+        intensity.add(swatches)
+        page.add(intensity)
+
+        styles = Adw.PreferencesGroup(title="Estilo de cor no GNOME Shell",
+                                      description="Compare as cores de destaque, do relógio e dos controles.")
+        for value, name, description in COLOR_ITEMS:
+            button, sample = self._palette_option("colors", value, name, compact=True)
+            row = Adw.ActionRow(title=name, subtitle=description)
+            row.add_prefix(button)
+            row.add_suffix(sample)
+            row.set_activatable_widget(button)
+            styles.add(row)
+        page.add(styles)
+
+        appearance = Adw.PreferencesGroup(title="Aparência")
+        appearance.add(self._make_combo("Polaridade", "Escuro, OLED ou claro.", POLARITY_ITEMS, "polarity"))
+        page.add(appearance)
         return page
+
+    def _palette_option(self, key, value, name, compact):
+        choices = self._palette_choices.setdefault(key, {})
+        button = Gtk.CheckButton(valign=Gtk.Align.CENTER)
+        button.update_property([Gtk.AccessibleProperty.LABEL], [name])
+        if choices:
+            button.set_group(next(iter(choices.values()))[0])
+        button.set_active(self.style[key] == value)
+        button.connect("toggled", self._on_palette_choice, key, value)
+        sample = PanelColorSample(compact)
+        sample.set_valign(Gtk.Align.CENTER)
+        choices[value] = button, sample, None
+        return button, sample
+
+    def _on_palette_choice(self, button, key, value):
+        if button.get_active() and not self._updating_ui and self.style[key] != value:
+            self.style[key] = value
+            self._schedule_apply()
 
     def _build_panel_page(self):
         page = Adw.PreferencesPage()
@@ -1164,6 +1268,8 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
                 val = self.buttons["side"] if key == "_button_side" else self.style.get(key)
                 if val in keys:
                     row.set_selected(keys.index(val))
+            for key, choices in self._palette_choices.items():
+                choices[self.style[key]][0].set_active(True)
             self.spin_border.set_value(int(self.style["border_width"]))
             self.sw_btn_min.set_active(self.buttons["minimize"])
             self.sw_btn_max.set_active(self.buttons["maximize"])
@@ -1173,6 +1279,18 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
         self.preview.queue_draw()
 
     def _refresh_swatches(self):
+        self.intensity_group.set_description(
+            "Compare o croma OKLCH da cor principal usando o wallpaper atual."
+            if self.preview.has_wallpaper_palette else
+            "Amostras de referência até que um wallpaper esteja disponível."
+        )
+        for key, choices in self._palette_choices.items():
+            for value, (button, sample, measure) in choices.items():
+                variant = {**self.style, key: value}
+                readout = sample.set_palette(self.preview.shell_palette(variant), variant["colors"])
+                if measure is not None:
+                    measure.set_label(readout)
+                    button.update_property([Gtk.AccessibleProperty.DESCRIPTION], [readout])
         child = self.swatch_box.get_first_child()
         while child is not None:
             nxt = child.get_next_sibling()
@@ -1268,6 +1386,14 @@ class BocchiTweaksApp(Adw.Application):
     def __init__(self, smoke_test=False):
         super().__init__(application_id="com.bocchi.Tweaks", flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
         self._smoke_test = smoke_test
+
+    def do_startup(self):
+        Adw.Application.do_startup(self)
+        css = Gtk.CssProvider.new()
+        css.load_from_string(".bocchi-intensity-tile { border-radius: 12px; }")
+        Gtk.StyleContext.add_provider_for_display(
+            Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_USER + 1,
+        )
 
     def do_activate(self):
         win = self.props.active_window
