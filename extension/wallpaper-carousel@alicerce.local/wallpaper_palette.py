@@ -15,7 +15,9 @@ import time
 
 from gi.repository import Gio, GLib, GLibUnix
 
+from app_integrations import sync_integrations
 from appearance_themes import discover_themes, index_theme, inherited_themes
+from day_night import apply_period_wallpaper, current_period, effective_style, normalize_schedule
 from palette_colors import (
     folder_colors, graphite_colors, gtk_overrides_css, load_style, palette_css, parameterize,
     oklch_to_hex, recolor_folder, recolor_shell_css, recolor_shell_svg, rgb, rgb_to_oklch,
@@ -450,7 +452,7 @@ def generate(image, data_home, state, *, current_wallpaper=None, interface=None)
 
 
 def publish(image, data_home, state, current_wallpaper, interface):
-    style = load_style()
+    style = effective_style(load_style())
     seeds = wallpaper_seeds(image)
     colors = graphite_colors(seeds, style)
     s_colors = shell_colors(seeds, style)
@@ -491,6 +493,7 @@ def publish(image, data_home, state, current_wallpaper, interface):
         if interface is not None:
             sync_window_border(data_home, interface, colors, style)
             sync_blur_panel(data_home, style)
+        sync_integrations(colors, s_colors, style)
         changed = not same_generation(previous, generation)
         if changed:
             incoming = generation / "activate"
@@ -583,9 +586,30 @@ def watch(data_home, state):
     fades = Path(GLib.get_user_runtime_dir()) / "wallpaper-carousel"
     fades.mkdir(mode=0o700, parents=True, exist_ok=True)
     fade_marker = fades / "wallpaper-fade.json"
+    last_period = None
+    ext_dir = Path(__file__).resolve().parent
 
     def read_wallpaper():
         return selected_wallpaper(background, interface)
+
+    def check_schedule():
+        nonlocal last_period
+        try:
+            sched = normalize_schedule(load_style().get("schedule"))
+            if not sched["enabled"]:
+                last_period = None
+                return GLib.SOURCE_CONTINUE
+            period = current_period(sched)
+            if period != last_period:
+                previous_period = last_period
+                last_period = period
+                if previous_period is not None:
+                    wp_key = "night_wallpaper" if period == "night" else "day_wallpaper"
+                    apply_period_wallpaper(sched.get(wp_key, ""), ext_dir)
+                schedule()
+        except Exception as error:
+            print(f"Erro no agendador Dia/Noite: {error}", file=sys.stderr, flush=True)
+        return GLib.SOURCE_CONTINUE
 
     def apply():
         nonlocal latest, pending
@@ -596,9 +620,11 @@ def watch(data_home, state):
         try:
             style_file = style_config_path()
             style_mtime = style_file.stat().st_mtime_ns if style_file.is_file() else 0
+            sched = normalize_schedule(load_style().get("schedule"))
+            period = current_period(sched) if sched["enabled"] else "off"
             icon_theme = interface.get_string("icon-theme").rstrip("/")
             revision = (image, Path(image).stat().st_mtime_ns, interface.get_string("color-scheme"),
-                        style_mtime, icon_base_theme(data_home, icon_theme))
+                        style_mtime, period, icon_base_theme(data_home, icon_theme))
             if revision == latest and icon_theme == DYNAMIC_ICONS:
                 return GLib.SOURCE_REMOVE
             wait = palette_wait_ms(fade_marker, image)
@@ -637,6 +663,8 @@ def watch(data_home, state):
             schedule()
 
     fade_monitor.connect("changed", fade_changed)
+    GLib.timeout_add_seconds(60, check_schedule)
+    check_schedule()
     GLibUnix.signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, quit_loop)
     schedule()
     loop.run()

@@ -64,11 +64,19 @@ def style_config_path():
 
 
 def normalize_style(raw=None):
+    from app_integrations import normalize_integrations
+    from day_night import normalize_schedule
+
     merged = dict(DEFAULT_STYLE)
     if isinstance(raw, dict):
         for key, valid in STYLE_CHOICES.items():
             if key in raw and raw[key] in valid:
                 merged[key] = raw[key]
+        merged["schedule"] = normalize_schedule(raw.get("schedule"))
+        merged["integrations"] = normalize_integrations(raw.get("integrations"))
+    else:
+        merged["schedule"] = normalize_schedule(None)
+        merged["integrations"] = normalize_integrations(None)
     return merged
 
 

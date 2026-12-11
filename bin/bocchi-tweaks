@@ -26,7 +26,11 @@ SOURCE_EXT = Path(__file__).resolve().parents[1] / "extension" / EXT_DIR.name
 if SOURCE_EXT.is_dir():
     sys.path.insert(0, str(SOURCE_EXT))
 
+from app_integrations import detect_apps, normalize_integrations  # noqa: E402
 from appearance_themes import cursor_preview, discover_themes  # noqa: E402
+from day_night import (  # noqa: E402
+    apply_period_wallpaper, current_period, effective_style, night_light_hours, normalize_schedule,
+)
 from flatpak_theme import set_flatpak_theme, state_file as flatpak_theme_state  # noqa: E402
 from wallpaper_palette import DYNAMIC_ICONS, DYNAMIC_THEME, icon_base_theme, install_gtk4_loader  # noqa: E402
 from palette_colors import (  # noqa: E402
@@ -291,13 +295,14 @@ class DesktopPreview(Gtk.DrawingArea):
         return self._seeds is not None
 
     def shell_palette(self, style):
-        return shell_colors(self._seeds, style)
+        return shell_colors(self._seeds, effective_style(style))
 
     def current_palette(self):
         style, _ = self.get_state()
-        g = graphite_colors(self._seeds, style)
-        s = self.shell_palette(style)
-        f = folder_colors(self._seeds, style)
+        eff = effective_style(style)
+        g = graphite_colors(self._seeds, eff)
+        s = self.shell_palette(eff)
+        f = folder_colors(self._seeds, eff)
         return g, s, f
 
     def _draw(self, _area, cr, width, height):
@@ -583,6 +588,42 @@ class DesktopPreview(Gtk.DrawingArea):
             cr.fill()
 
 
+class DottedTimeConnector(Gtk.DrawingArea):
+    """Dotted sun-to-moon connector between the Day and Night time inputs."""
+
+    __gtype_name__ = "BocchiDottedTimeConnector"
+
+    def __init__(self):
+        super().__init__()
+        self.set_content_height(24)
+        self.set_content_width(64)
+        self.set_hexpand(True)
+        self.set_valign(Gtk.Align.CENTER)
+        self.set_draw_func(self._draw)
+
+    def _draw(self, _area, cr, width, height):
+        if width < 16:
+            return
+        cy = height / 2.0
+        step = 11.0
+        pad = 6.0
+        span = max(1.0, width - 2 * pad)
+        count = max(3, int(span // step) + 1)
+        actual_step = span / max(1, count - 1)
+        r_sun, g_sun, b_sun = (0.957, 0.827, 0.369)
+        r_moon, g_moon, b_moon = (0.510, 0.737, 0.906)
+        for i in range(count):
+            t = i / max(1, count - 1)
+            x = pad + i * actual_step
+            r = r_sun + (r_moon - r_sun) * t
+            g = g_sun + (g_moon - g_sun) * t
+            b = b_sun + (b_moon - b_sun) * t
+            radius = 2.6 if i in (0, count - 1) else 2.0
+            cr.arc(x, cy, radius, 0, math.tau)
+            cr.set_source_rgba(r, g, b, 0.82)
+            cr.fill()
+
+
 class BocchiTweaksWindow(Adw.ApplicationWindow):
     __gtype_name__ = "BocchiTweaksWindow"
 
@@ -623,9 +664,11 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
             ("overview", "Visão Geral", "preferences-desktop-appearance-symbolic"),
             ("setup", "Configuração inicial", "emblem-system-symbolic"),
             ("colors", "Cores (OKLCH)", "color-select-symbolic"),
+            ("daynight", "Dia e Noite", "weather-clear-night-symbolic"),
             ("panel", "Painel e Blur", "view-grid-symbolic"),
             ("themes", "Temas", "applications-graphics-symbolic"),
             ("windows", "Janelas e Botões", "preferences-system-windows-symbolic"),
+            ("integrations", "Integrações", "applications-utilities-symbolic"),
             ("carousel", "Carrossel e GDM", "preferences-desktop-wallpaper-symbolic"),
         ]
         self._page_keys = []
@@ -663,9 +706,11 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
         self.stack.add_named(self._build_overview_page(), "overview")
         self.stack.add_named(self._build_setup_page(), "setup")
         self.stack.add_named(self._build_colors_page(), "colors")
+        self.stack.add_named(self._build_daynight_page(), "daynight")
         self.stack.add_named(self._build_panel_page(), "panel")
         self.stack.add_named(self._build_themes_page(), "themes")
         self.stack.add_named(self._build_windows_page(), "windows")
+        self.stack.add_named(self._build_integrations_page(), "integrations")
         self.stack.add_named(self._build_carousel_page(), "carousel")
 
         content_toolbar.set_content(self.stack)
@@ -703,9 +748,11 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
             "overview": ("Visão Geral", "Prévia ao vivo e presets rápidos"),
             "setup": ("Configuração inicial", ""),
             "colors": ("Cores (OKLCH)", "Polaridade, personalidade e intensidade"),
+            "daynight": ("Dia e Noite", "Alternância automática Escuro ↔ OLED e wallpapers por turno"),
             "panel": ("Painel e Blur", "Formato da barra superior e Blur my Shell"),
             "themes": ("Temas", "Cursores, ícones, GTK e GNOME Shell"),
             "windows": ("Janelas e Botões", "Sidebar GTK, borda Tiling Shell e controles da janela"),
+            "integrations": ("Integrações", "Terminais, Discord/Vencord, btop e Editor em OKLCH"),
             "carousel": ("Carrossel e GDM", "Favoritos, rotação automática e saúde do setup"),
         }
         title, sub = titles[key]
@@ -930,6 +977,281 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
         appearance.add(self._make_combo("Polaridade", "Escuro, OLED ou claro.", POLARITY_ITEMS, "polarity"))
         page.add(appearance)
         return page
+
+    def _list_carousel_wallpapers(self):
+        items = [("", "Manter atual (não trocar)")]
+        seen = {""}
+        folder = ""
+        if self.carousel_settings is not None:
+            folder = self.carousel_settings.get_string("folder") or ""
+            for fav in self.carousel_settings.get_strv("favorites"):
+                if fav in seen:
+                    continue
+                if fav.startswith("local:"):
+                    p = Path(fav[len("local:"):])
+                    if p.is_file():
+                        items.append((fav, f"★ {p.name}"))
+                        seen.add(fav)
+                elif fav.startswith("workshop:"):
+                    wid = fav[len("workshop:"):]
+                    items.append((fav, f"★ Workshop #{wid}"))
+                    seen.add(fav)
+        if not folder:
+            for cand in (Path.home() / "Imagens/Wallpapers", Path.home() / "Pictures/Wallpapers"):
+                if cand.is_dir():
+                    folder = str(cand)
+                    break
+        if folder and Path(folder).is_dir():
+            exts = {".png", ".jpg", ".jpeg", ".webp"}
+            for p in sorted(Path(folder).iterdir(), key=lambda x: x.name.lower()):
+                if p.is_file() and p.suffix.lower() in exts:
+                    key = f"local:{p}"
+                    if key not in seen:
+                        items.append((key, p.name))
+                        seen.add(key)
+        return items
+
+    def _make_time_spin(self, upper, value, on_change):
+        spin = Gtk.SpinButton(
+            adjustment=Gtk.Adjustment(lower=0, upper=upper, value=value, step_increment=1, page_increment=5),
+            numeric=True,
+            wrap=True,
+            valign=Gtk.Align.CENTER,
+        )
+        spin.add_css_class("bocchi-time-spin")
+        spin.connect("output", lambda s: (s.set_text(f"{int(s.get_value()):02d}"), True)[1])
+        spin.connect("value-changed", on_change)
+        return spin
+
+    def _build_daynight_page(self):
+        page = Adw.PreferencesPage()
+        sched = normalize_schedule(self.style.get("schedule"))
+        self.style["schedule"] = sched
+
+        main_group = Adw.PreferencesGroup(
+            title="Escuro de dia · OLED à noite",
+            description="Mantém o modo Escuro durante o dia e aprofunda para OLED à noite (modo claro continua proibido 🕶️).",
+        )
+        self.daynight_group = main_group
+        self.sw_schedule_enabled = Adw.SwitchRow(
+            title="Alternância automática Dia / Noite",
+            subtitle="Atualiza automaticamente o estilo a cada virada de turno.",
+            active=sched["enabled"],
+        )
+        self.sw_schedule_enabled.connect("notify::active", self._on_schedule_changed)
+        main_group.add(self.sw_schedule_enabled)
+
+        self._schedule_modes = [("custom", "Horário personalizado"), ("night-light", "Seguir Luz Noturna do GNOME")]
+        self.combo_schedule_mode = Adw.ComboRow(
+            title="Gatilho da troca",
+            subtitle="Defina a hora exata abaixo ou acompanhe a Luz Noturna do GNOME.",
+            model=Gtk.StringList.new([lbl for _, lbl in self._schedule_modes]),
+        )
+        self.combo_schedule_mode.connect("notify::selected", self._on_schedule_changed)
+        main_group.add(self.combo_schedule_mode)
+
+        # Sun [HH:MM] · · · · · · · [HH:MM] Moon visual row
+        time_card = Gtk.Box(
+            orientation=Gtk.Orientation.HORIZONTAL, spacing=10,
+            margin_top=14, margin_bottom=14, margin_start=14, margin_end=14,
+            hexpand=True,
+        )
+        time_card.add_css_class("card")
+
+        sun_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6, valign=Gtk.Align.CENTER)
+        sun_icon = Gtk.Image.new_from_icon_name("weather-clear-symbolic")
+        sun_icon.set_pixel_size(22)
+        sun_icon.add_css_class("bocchi-sun-icon")
+        sun_box.append(sun_icon)
+        self.spin_day_h = self._make_time_spin(23, sched["day_hour"], self._on_schedule_changed)
+        self.spin_day_m = self._make_time_spin(59, sched["day_minute"], self._on_schedule_changed)
+        sun_box.append(self.spin_day_h)
+        sun_box.append(Gtk.Label(label=":"))
+        sun_box.append(self.spin_day_m)
+
+        connector = DottedTimeConnector()
+
+        moon_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6, valign=Gtk.Align.CENTER)
+        self.spin_night_h = self._make_time_spin(23, sched["night_hour"], self._on_schedule_changed)
+        self.spin_night_m = self._make_time_spin(59, sched["night_minute"], self._on_schedule_changed)
+        moon_icon = Gtk.Image.new_from_icon_name("weather-clear-night-symbolic")
+        moon_icon.set_pixel_size(22)
+        moon_icon.add_css_class("bocchi-moon-icon")
+        moon_box.append(self.spin_night_h)
+        moon_box.append(Gtk.Label(label=":"))
+        moon_box.append(self.spin_night_m)
+        moon_box.append(moon_icon)
+
+        time_card.append(sun_box)
+        time_card.append(connector)
+        time_card.append(moon_box)
+        self.schedule_time_card = time_card
+        main_group.add(time_card)
+
+        self.schedule_status_row = Adw.ActionRow(title="Status atual", subtitle="")
+        main_group.add(self.schedule_status_row)
+        page.add(main_group)
+
+        # Optional Day / Night Wallpapers (from Wallpaper Carousel folder & favorites)
+        wp_group = Adw.PreferencesGroup(
+            title="Wallpapers por turno (opcional)",
+            description="Consulta a pasta e favoritos do Wallpaper Carousel. Deixe em 'Manter atual' para alterar apenas Escuro ↔ OLED.",
+        )
+        self._wp_choices = self._list_carousel_wallpapers()
+        wp_labels = [lbl for _, lbl in self._wp_choices]
+
+        self.combo_day_wp = Adw.ComboRow(title="Wallpaper do Dia (☀)", model=Gtk.StringList.new(wp_labels))
+        self.combo_day_wp.connect("notify::selected", self._on_schedule_changed)
+        day_test_btn = Gtk.Button(label="Testar", valign=Gtk.Align.CENTER)
+        day_test_btn.connect("clicked", lambda *_: self._test_period_wallpaper("day"))
+        self.combo_day_wp.add_suffix(day_test_btn)
+        wp_group.add(self.combo_day_wp)
+
+        self.combo_night_wp = Adw.ComboRow(title="Wallpaper da Noite (☾)", model=Gtk.StringList.new(wp_labels))
+        self.combo_night_wp.connect("notify::selected", self._on_schedule_changed)
+        night_test_btn = Gtk.Button(label="Testar", valign=Gtk.Align.CENTER)
+        night_test_btn.connect("clicked", lambda *_: self._test_period_wallpaper("night"))
+        self.combo_night_wp.add_suffix(night_test_btn)
+        wp_group.add(self.combo_night_wp)
+
+        self.schedule_wp_group = wp_group
+        page.add(wp_group)
+        return page
+
+    def _on_schedule_changed(self, *_args):
+        if self._updating_ui:
+            return
+        sched = normalize_schedule(self.style.get("schedule"))
+        sched["enabled"] = self.sw_schedule_enabled.get_active()
+        sched["mode"] = self._schedule_modes[self.combo_schedule_mode.get_selected()][0]
+        sched["day_hour"] = int(self.spin_day_h.get_value())
+        sched["day_minute"] = int(self.spin_day_m.get_value())
+        sched["night_hour"] = int(self.spin_night_h.get_value())
+        sched["night_minute"] = int(self.spin_night_m.get_value())
+        sched["day_wallpaper"] = self._wp_choices[self.combo_day_wp.get_selected()][0]
+        sched["night_wallpaper"] = self._wp_choices[self.combo_night_wp.get_selected()][0]
+        self.style["schedule"] = sched
+        self._refresh_schedule_widgets()
+        self._schedule_apply()
+
+    def _refresh_schedule_widgets(self):
+        sched = normalize_schedule(self.style.get("schedule"))
+        enabled = sched["enabled"]
+        is_custom = sched["mode"] == "custom"
+        self.combo_schedule_mode.set_sensitive(enabled)
+        self.schedule_time_card.set_sensitive(enabled and is_custom)
+        self.schedule_wp_group.set_sensitive(enabled)
+        if not enabled:
+            self.schedule_status_row.set_subtitle("Desativado — usando a polaridade manual escolhida em Cores.")
+            return
+        period = current_period(sched)
+        label = "☀ Dia (Escuro)" if period == "day" else "☾ Noite (OLED)"
+        if is_custom:
+            span = f"{sched['day_hour']:02d}:{sched['day_minute']:02d} → {sched['night_hour']:02d}:{sched['night_minute']:02d}"
+        else:
+            dh, nh = night_light_hours()
+            span = f"Luz Noturna ({int(dh):02d}:{int((dh % 1)*60):02d} → {int(nh):02d}:{int((nh % 1)*60):02d})"
+        self.schedule_status_row.set_subtitle(f"Período ativo agora: {label} · {span}")
+
+    def _test_period_wallpaper(self, period):
+        sched = normalize_schedule(self.style.get("schedule"))
+        target = sched["day_wallpaper"] if period == "day" else sched["night_wallpaper"]
+        if not target:
+            self._toast("Nenhum wallpaper escolhido para este turno.")
+            return
+        self._toast("Aplicando wallpaper do turno…")
+        threading.Thread(
+            target=lambda: apply_period_wallpaper(target, EXT_DIR),
+            daemon=True,
+        ).start()
+
+    def _build_integrations_page(self):
+        page = Adw.PreferencesPage()
+        apps = detect_apps()
+        integ = normalize_integrations(self.style.get("integrations"))
+        self.style["integrations"] = integ
+        self._integ_switches = {}
+
+        term_group = Adw.PreferencesGroup(
+            title="Terminais",
+            description="Gera paletas ANSI 16 cores em OKLCH harmonizadas com o wallpaper atual.",
+        )
+        sw_ptyxis = Adw.SwitchRow(
+            title="Ptyxis",
+            subtitle="Detectado · gera bocchi-material.palette e aplica no perfil padrão." if apps["ptyxis"]
+            else "Não detectado · gerará ~/.local/share/org.gnome.Ptyxis/palettes/bocchi-material.palette.",
+            active=integ["ptyxis"],
+        )
+        sw_alacritty = Adw.SwitchRow(
+            title="Alacritty",
+            subtitle="Detectado · gera bocchi-material.toml com live reload." if apps["alacritty"]
+            else "Não detectado · gerará ~/.config/alacritty/bocchi-material.toml.",
+            active=integ["alacritty"],
+        )
+        term_group.add(sw_ptyxis)
+        term_group.add(sw_alacritty)
+        page.add(term_group)
+
+        apps_group = Adw.PreferencesGroup(
+            title="Apps e Editor",
+            description="Cada integração pode ser ligada ou desligada independentemente sem afetar o restante.",
+        )
+        sw_discord = Adw.SwitchRow(
+            title="Discord / Vesktop (Vencord)",
+            subtitle=(
+                f"Detectado ({apps['discord_count']} perfil) · gera bocchi-material.theme.css (ative em Vencord → Themes)."
+                if apps["discord"]
+                else "Pasta Vencord/Vesktop não encontrada."
+            ),
+            active=integ["discord"],
+        )
+        sw_btop = Adw.SwitchRow(
+            title="btop",
+            subtitle="Detectado · gera bocchi-material.theme e configura btop.conf." if apps["btop"]
+            else "btop não encontrado no PATH.",
+            active=integ["btop"],
+        )
+        editor_sub = (
+            f"Detectado ({', '.join(apps['editor_names'])}) · atualiza workbench.colorCustomizations com live reload."
+            if apps["editor"]
+            else "Nenhum perfil VS Code / Antigravity IDE / VSCodium encontrado em ~/.config/*/User."
+        )
+        sw_editor = Adw.SwitchRow(
+            title="Editor (VS Code / Antigravity IDE / VSCodium)",
+            subtitle=editor_sub,
+            active=integ["editor"],
+        )
+        for key, sw in (
+            ("ptyxis", sw_ptyxis),
+            ("alacritty", sw_alacritty),
+            ("discord", sw_discord),
+            ("btop", sw_btop),
+            ("editor", sw_editor),
+        ):
+            sw.connect("notify::active", self._on_integration_toggled, key)
+            self._integ_switches[key] = sw
+        for sw in (sw_discord, sw_btop, sw_editor):
+            apps_group.add(sw)
+
+        sync_row = Adw.ActionRow(
+            title="Sincronizar integrações agora",
+            subtitle="Regera imediatamente os arquivos dos apps ativados acima.",
+        )
+        sync_btn = Gtk.Button(label="Sincronizar", valign=Gtk.Align.CENTER)
+        sync_btn.add_css_class("suggested-action")
+        sync_btn.connect("clicked", lambda *_: self._apply_now(force_toast=True, custom_msg="Integrações sincronizadas", force_install=True))
+        sync_row.add_suffix(sync_btn)
+        apps_group.add(sync_row)
+        page.add(apps_group)
+        return page
+
+    def _on_integration_toggled(self, row, _pspec, key):
+        if self._updating_ui:
+            return
+        integ = normalize_integrations(self.style.get("integrations"))
+        integ[key] = row.get_active()
+        self.style["integrations"] = integ
+        self._apply_now(force_toast=True, custom_msg=f"Integração '{key}' {'ativada' if integ[key] else 'desativada'}", force_install=True)
 
     def _palette_option(self, key, value, name, compact):
         choices = self._palette_choices.setdefault(key, {})
@@ -1257,7 +1579,13 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
         self._toast("Serviço OKLCH reiniciado")
 
     def _apply_preset(self, name):
+        keep_sched = self.style.get("schedule")
+        keep_integ = self.style.get("integrations")
         self.style = dict(PRESETS[name]["style"])
+        if keep_sched is not None:
+            self.style["schedule"] = keep_sched
+        if keep_integ is not None:
+            self.style["integrations"] = keep_integ
         self._sync_ui_from_state()
         self._apply_now(force_toast=True, custom_msg=f"Preset '{PRESETS[name]['title']}' aplicado")
 
@@ -1273,8 +1601,26 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
             self.spin_border.set_value(int(self.style["border_width"]))
             self.sw_btn_min.set_active(self.buttons["minimize"])
             self.sw_btn_max.set_active(self.buttons["maximize"])
+
+            sched = normalize_schedule(self.style.get("schedule"))
+            self.sw_schedule_enabled.set_active(sched["enabled"])
+            mode_keys = [k for k, _ in self._schedule_modes]
+            if sched["mode"] in mode_keys:
+                self.combo_schedule_mode.set_selected(mode_keys.index(sched["mode"]))
+            self.spin_day_h.set_value(sched["day_hour"])
+            self.spin_day_m.set_value(sched["day_minute"])
+            self.spin_night_h.set_value(sched["night_hour"])
+            self.spin_night_m.set_value(sched["night_minute"])
+            wp_keys = [k for k, _ in self._wp_choices]
+            self.combo_day_wp.set_selected(wp_keys.index(sched["day_wallpaper"]) if sched["day_wallpaper"] in wp_keys else 0)
+            self.combo_night_wp.set_selected(wp_keys.index(sched["night_wallpaper"]) if sched["night_wallpaper"] in wp_keys else 0)
+
+            integ = normalize_integrations(self.style.get("integrations"))
+            for key, sw in self._integ_switches.items():
+                sw.set_active(integ[key])
         finally:
             self._updating_ui = False
+        self._refresh_schedule_widgets()
         self._refresh_swatches()
         self.preview.queue_draw()
 
@@ -1347,13 +1693,14 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
         def worker():
             try:
                 clean = save_style(snapshot)
-                scheme = "default" if clean["polarity"] == "light" else "prefer-dark"
+                eff = effective_style(clean)
+                scheme = "default" if eff["polarity"] == "light" else "prefer-dark"
                 iface = Gio.Settings.new("org.gnome.desktop.interface")
                 if iface.get_string("color-scheme") != scheme:
                     iface.set_string("color-scheme", scheme)
                     Gio.Settings.sync()
-                app_blur = "false" if clean["surface"] == "solid" else "true"
-                panel_blur = "false" if clean["panel"] == "ghost" else "true"
+                app_blur = "false" if eff["surface"] == "solid" else "true"
+                panel_blur = "false" if eff["panel"] == "ghost" else "true"
                 dconf_write("/org/gnome/shell/extensions/blur-my-shell/applications/blur", app_blur)
                 dconf_write("/org/gnome/shell/extensions/blur-my-shell/panel/blur", panel_blur)
                 svc_active = subprocess.run(
@@ -1370,8 +1717,9 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
 
     def _on_apply_done(self, force_toast, custom_msg):
         self._applying = False
-        self.sw_blur_apps.set_active(self.style["surface"] != "solid")
-        self.sw_blur_panel.set_active(self.style["panel"] != "ghost")
+        eff = effective_style(self.style)
+        self.sw_blur_apps.set_active(eff["surface"] != "solid")
+        self.sw_blur_panel.set_active(eff["panel"] != "ghost")
         if force_toast or custom_msg:
             self._toast(custom_msg or "Bocchi Material atualizado")
         if self._dirty:
@@ -1390,7 +1738,12 @@ class BocchiTweaksApp(Adw.Application):
     def do_startup(self):
         Adw.Application.do_startup(self)
         css = Gtk.CssProvider.new()
-        css.load_from_string(".bocchi-intensity-tile { border-radius: 12px; }")
+        css.load_from_string(
+            ".bocchi-intensity-tile { border-radius: 12px; }\n"
+            ".bocchi-sun-icon { color: #f4d35e; }\n"
+            ".bocchi-moon-icon { color: #82bce7; }\n"
+            ".bocchi-time-spin { min-width: 54px; }\n"
+        )
         Gtk.StyleContext.add_provider_for_display(
             Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_USER + 1,
         )

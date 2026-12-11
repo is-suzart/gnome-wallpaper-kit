@@ -7,7 +7,7 @@ Setup completo e modular de **tema dinâmico OKLCH (`Bocchi-Material` + `Bocchi-
 - **App nativo `Bocchi Tweaks`** (GTK 4 + Libadwaita, aparece direto no menu de apps do GNOME):
   - **Prévia ao vivo** do painel, janela, Quick Settings e paleta extraída do wallpaper atual.
   - Presets de 1 clique (*Desktop*, *Notebook Clean*, *Ilha Vidro*, *OLED Fantasma*).
-  - Controle visual de cores OKLCH, formato do painel, **Blur my Shell**, sidebar GTK, borda do Tiling Shell, **botões de janela** (direita/esquerda, minimizar/maximizar, estilos Graphite/macOS/OKLCH/minimalista), Favoritos, GDM e saúde do setup.
+  - Controle visual de cores OKLCH, **Dia e Noite** (Escuro de dia ↔ OLED à noite por horário ou Luz Noturna do GNOME, com wallpapers opcionais por turno), formato do painel, **Blur my Shell**, sidebar GTK, borda do Tiling Shell, **botões de janela** (direita/esquerda, minimizar/maximizar, estilos Graphite/macOS/OKLCH/minimalista), **Integrações** (Ptyxis, Alacritty, Discord/Vencord, btop e Editor VS Code/Antigravity IDE), Favoritos, GDM e saúde do setup.
 - **Tema unificado `Bocchi-Material` + `Bocchi-Icons`**: GTK 3, GTK 4, GNOME Shell e pastas dinâmicas sob um único tema limpo.
 
 - **Motor OKLCH dinâmico (`wallpaper-carousel-palette.service`)**: extrai cor primária + secundária harmônica do wallpaper atual, gera superfícies neutras tingidas (sem puxar azulado em wallpapers quentes) e mantém contraste WCAG alto.
