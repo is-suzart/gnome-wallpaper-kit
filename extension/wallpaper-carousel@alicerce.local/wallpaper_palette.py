@@ -37,6 +37,10 @@ TILING_SHELL_EXT = (
     "tilingshell@ferrarodomenico.com",
     "org.gnome.shell.extensions.tilingshell",
 )
+BLUR_PANEL_EXT = (
+    "blur-my-shell@aunetx",
+    "org.gnome.shell.extensions.blur-my-shell.panel",
+)
 GTK_STYLES = (
     ("Graphite-Round-teal-Dark-nord", "gtk-3.0"),
     ("Graphite-Round-teal-nord", "gtk-4.0"),
@@ -228,6 +232,24 @@ def render_shell(source, target, colors, style=None):
             (target / entry.name).symlink_to(entry.resolve())
 
 
+def sync_blur_panel(data_home, style):
+    bms = extension_settings(data_home, *BLUR_PANEL_EXT)
+    if bms is None or style is None:
+        return
+    panel = style.get("panel", "pills")
+    target_radius = 18 if panel == "island" else 0
+    if bms.get_int("corner-radius") != target_radius:
+        bms.set_int("corner-radius", target_radius)
+    if bms.get_int("rounded-corners") != 0:
+        bms.set_int("rounded-corners", 0)
+    if panel == "island":
+        if not bms.get_boolean("override-background"):
+            bms.set_boolean("override-background", True)
+        if bms.get_int("style-panel") != 0:
+            bms.set_int("style-panel", 0)
+    Gio.Settings.sync()
+
+
 def sync_window_border(data_home, interface, colors, style=None):
     tiling = extension_settings(data_home, *TILING_SHELL_EXT)
     if tiling is None:
@@ -355,6 +377,7 @@ def publish(image, data_home, state, current_wallpaper, interface):
             install_shell_theme(shell_theme_dir, current / "gnome-shell", data_home)
         if interface is not None:
             sync_window_border(data_home, interface, colors, style)
+            sync_blur_panel(data_home, style)
         if same_generation(previous, generation):
             return False
         incoming = generation / "activate"

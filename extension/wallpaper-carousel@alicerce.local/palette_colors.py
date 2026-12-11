@@ -333,57 +333,104 @@ def palette_css(colors, secondary=None):
 def _window_buttons_css(mode):
     if mode == "macos":
         return (
-            "\n/* window buttons: macOS traffic lights */\n"
-            "windowcontrols > button:not(.suggested-action):not(.destructive-action) {\n"
-            "  min-width: 14px; min-height: 14px; padding: 0; margin: 0 4px;\n"
-            "  border-radius: 9999px; color: transparent;\n"
-            "  transition: all 140ms ease;\n"
+            "\n/* window buttons: crisp 14x14 macOS traffic-light circles */\n"
+            "windowcontrols > button:not(.suggested-action):not(.destructive-action),\n"
+            "headerbar windowcontrols > button:not(.suggested-action):not(.destructive-action) {\n"
+            "  background-color: transparent;\n"
+            "  background-image: none;\n"
+            "  box-shadow: none;\n"
+            "  border: none;\n"
+            "  padding: 0;\n"
+            "  margin: 0 3px;\n"
+            "  min-width: 18px;\n"
+            "  min-height: 18px;\n"
             "}\n"
-            "windowcontrols > button:not(.suggested-action):not(.destructive-action) image {\n"
-            "  -gtk-icon-size: 10px;\n"
+            "windowcontrols > button:not(.suggested-action):not(.destructive-action):hover,\n"
+            "windowcontrols > button:not(.suggested-action):not(.destructive-action):active,\n"
+            "headerbar windowcontrols > button:not(.suggested-action):not(.destructive-action):hover,\n"
+            "headerbar windowcontrols > button:not(.suggested-action):not(.destructive-action):active {\n"
+            "  background-color: transparent;\n"
+            "  box-shadow: none;\n"
             "}\n"
-            "windowcontrols > button.close:not(.suggested-action):not(.destructive-action) {\n"
+            "windowcontrols > button:not(.suggested-action):not(.destructive-action) > image {\n"
+            "  min-width: 14px;\n"
+            "  min-height: 14px;\n"
+            "  padding: 0;\n"
+            "  margin: 0;\n"
+            "  border-radius: 9999px;\n"
+            "  -gtk-icon-size: 9px;\n"
+            "  color: transparent;\n"
+            "  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.16);\n"
+            "  transition: all 120ms ease;\n"
+            "}\n"
+            "windowcontrols > button.close:not(.suggested-action):not(.destructive-action) > image {\n"
             "  background-color: #ff5f57;\n"
             "}\n"
-            "windowcontrols > button.minimize:not(.suggested-action):not(.destructive-action) {\n"
+            "windowcontrols > button.minimize:not(.suggested-action):not(.destructive-action) > image {\n"
             "  background-color: #febc2e;\n"
             "}\n"
-            "windowcontrols > button.maximize:not(.suggested-action):not(.destructive-action) {\n"
+            "windowcontrols > button.maximize:not(.suggested-action):not(.destructive-action) > image {\n"
             "  background-color: #28c840;\n"
             "}\n"
-            "windowcontrols:hover > button:not(.suggested-action):not(.destructive-action) {\n"
-            "  color: rgba(0, 0, 0, 0.72);\n"
+            "windowcontrols:hover > button:not(.suggested-action):not(.destructive-action) > image {\n"
+            "  color: rgba(0, 0, 0, 0.68);\n"
             "}\n"
-            "windowcontrols > button:not(.suggested-action):not(.destructive-action):backdrop {\n"
+            "windowcontrols > button:not(.suggested-action):not(.destructive-action):active > image {\n"
+            "  filter: brightness(0.85);\n"
+            "}\n"
+            "windowcontrols > button:not(.suggested-action):not(.destructive-action):backdrop > image {\n"
             "  background-color: rgba(255, 255, 255, 0.22);\n"
+            "  box-shadow: none;\n"
             "  color: transparent;\n"
             "}\n"
         )
     if mode == "accent":
         return (
-            "\n/* window buttons: dynamic OKLCH palette dots */\n"
-            "windowcontrols > button:not(.suggested-action):not(.destructive-action) {\n"
-            "  min-width: 15px; min-height: 15px; padding: 0; margin: 0 4px;\n"
-            "  border-radius: 9999px; color: transparent;\n"
-            "  transition: all 140ms ease;\n"
+            "\n/* window buttons: crisp 14x14 dynamic OKLCH palette circles */\n"
+            "windowcontrols > button:not(.suggested-action):not(.destructive-action),\n"
+            "headerbar windowcontrols > button:not(.suggested-action):not(.destructive-action) {\n"
+            "  background-color: transparent;\n"
+            "  background-image: none;\n"
+            "  box-shadow: none;\n"
+            "  border: none;\n"
+            "  padding: 0;\n"
+            "  margin: 0 3px;\n"
+            "  min-width: 18px;\n"
+            "  min-height: 18px;\n"
             "}\n"
-            "windowcontrols > button:not(.suggested-action):not(.destructive-action) image {\n"
-            "  -gtk-icon-size: 10px;\n"
+            "windowcontrols > button:not(.suggested-action):not(.destructive-action):hover,\n"
+            "windowcontrols > button:not(.suggested-action):not(.destructive-action):active,\n"
+            "headerbar windowcontrols > button:not(.suggested-action):not(.destructive-action):hover,\n"
+            "headerbar windowcontrols > button:not(.suggested-action):not(.destructive-action):active {\n"
+            "  background-color: transparent;\n"
+            "  box-shadow: none;\n"
             "}\n"
-            "windowcontrols > button.close:not(.suggested-action):not(.destructive-action) {\n"
+            "windowcontrols > button:not(.suggested-action):not(.destructive-action) > image {\n"
+            "  min-width: 14px;\n"
+            "  min-height: 14px;\n"
+            "  padding: 0;\n"
+            "  margin: 0;\n"
+            "  border-radius: 9999px;\n"
+            "  -gtk-icon-size: 9px;\n"
+            "  color: transparent;\n"
+            "  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.14);\n"
+            "  transition: all 120ms ease;\n"
+            "}\n"
+            "windowcontrols > button.close:not(.suggested-action):not(.destructive-action) > image {\n"
             "  background-color: @wc_secondary;\n"
             "}\n"
-            "windowcontrols > button.maximize:not(.suggested-action):not(.destructive-action) {\n"
+            "windowcontrols > button.maximize:not(.suggested-action):not(.destructive-action) > image {\n"
             "  background-color: @wc_83b9b8;\n"
             "}\n"
-            "windowcontrols > button.minimize:not(.suggested-action):not(.destructive-action) {\n"
-            "  background-color: alpha(@wc_83b9b8, 0.55);\n"
+            "windowcontrols > button.minimize:not(.suggested-action):not(.destructive-action) > image {\n"
+            "  background-color: alpha(@wc_83b9b8, 0.58);\n"
             "}\n"
-            "windowcontrols:hover > button:not(.suggested-action):not(.destructive-action) {\n"
-            "  color: rgba(0, 0, 0, 0.78);\n"
+            "windowcontrols:hover > button:not(.suggested-action):not(.destructive-action) > image {\n"
+            "  color: rgba(0, 0, 0, 0.72);\n"
             "}\n"
-            "windowcontrols > button:not(.suggested-action):not(.destructive-action):backdrop {\n"
+            "windowcontrols > button:not(.suggested-action):not(.destructive-action):backdrop > image {\n"
             "  background-color: rgba(255, 255, 255, 0.20);\n"
+            "  box-shadow: none;\n"
             "  color: transparent;\n"
             "}\n"
         )
@@ -688,13 +735,17 @@ def shell_variant_css(style, colors):
 
     if panel == "island":
         blocks.append(f"""
-#panel {{
+#panel,
+#panel.transparent-panel,
+#panel.dark-panel,
+#panel.light-panel,
+#panel.contrasted-panel {{
   margin: 6px 12px 0 12px;
-  border-radius: 9999px;
+  border-radius: 18px !important;
   height: 36px;
-  background-color: {bar_rgba};
+  background-color: {bar_rgba} !important;
   box-shadow: inset 0 0 0 1.5px {accent_border} !important;
-  padding: 0 4px;
+  padding: 0 6px;
 }}
 
 #panel .panel-button,
@@ -726,8 +777,8 @@ def shell_variant_css(style, colors):
 
 #panel:overview, #panel.unlock-screen, #panel.lock-screen {{
   margin: 0;
-  border-radius: 0;
-  background-color: transparent;
+  border-radius: 0 !important;
+  background-color: transparent !important;
   box-shadow: none !important;
 }}
 """)
