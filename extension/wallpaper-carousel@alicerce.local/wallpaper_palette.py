@@ -3,6 +3,7 @@
 import argparse
 import fcntl
 import os
+import re
 from pathlib import Path
 import shutil
 import signal
@@ -12,9 +13,11 @@ import time
 
 from gi.repository import Gio, GLib, GLibUnix
 
+from appearance_themes import discover_themes, index_theme, inherited_themes
 from palette_colors import (
     folder_colors, graphite_colors, gtk_overrides_css, load_style, palette_css, parameterize,
-    recolor_folder, recolor_shell_css, recolor_shell_svg, shell_colors, style_config_path,
+    oklch_to_hex, recolor_folder, recolor_shell_css, recolor_shell_svg, rgb, rgb_to_oklch,
+    shell_colors, style_config_path,
     wallpaper_seeds,
 )
 
@@ -123,11 +126,22 @@ def install_css(data_home, palette):
         raise
 
 
-def install_gtk4_loader(data_home, state):
+def install_gtk4_loader(data_home, state, enabled=True):
     config_home = Path(GLib.get_user_config_dir())
     gtk4_dir = config_home / "gtk-4.0"
-    gtk4_dir.mkdir(parents=True, exist_ok=True)
     gtk4_css = gtk4_dir / "gtk.css"
+    if not enabled:
+        if gtk4_css.is_file():
+            existing = gtk4_css.read_text()
+            begin = existing.find("/* temas-gtk4: inicio */")
+            end = existing.find("/* temas-gtk4: fim */", max(begin, 0))
+            if begin >= 0 and end > begin:
+                end += len("/* temas-gtk4: fim */")
+                if existing[end:end + 1] == "\n":
+                    end += 1
+                replace_contents(gtk4_css, existing[:begin] + existing[end:])
+        return
+    gtk4_dir.mkdir(parents=True, exist_ok=True)
     theme_dir = data_home / "themes" / GTK_STYLES[1][0] / "gtk-4.0"
     light_uri = (theme_dir / "gtk.css").as_uri()
     dark_uri = (theme_dir / "gtk-dark.css").as_uri()
@@ -156,7 +170,23 @@ def install_gtk4_loader(data_home, state):
     gtk4_css.write_text(managed)
 
 
-def install_icons(icon_dir, places):
+def icon_base_theme(data_home, active):
+    name = active.rstrip("/")
+    if name == DYNAMIC_ICONS:
+        parents = inherited_themes(data_home / "icons" / DYNAMIC_ICONS)
+        name = next((parent for parent in parents if parent != DYNAMIC_ICONS), BASE_ICONS)
+    if not name or name in LEGACY_DYNAMIC_ICONS or any(char in name for char in ",;\n\r/"):
+        return BASE_ICONS
+    return name
+
+
+def install_icons(icon_dir, places, base):
+    inherited = ",".join(dict.fromkeys((base, "hicolor")))
+    index = (
+        "[Icon Theme]\nName=Bocchi Material Icons\n"
+        f"Inherits={inherited}\nExample=folder\nDirectories=places/scalable\n\n"
+        "[places/scalable]\nSize=64\nContext=Places\nType=Scalable\nMinSize=16\nMaxSize=512\n"
+    )
     target = icon_dir / "places"
     if not owned(icon_dir):
         if os.path.lexists(icon_dir):
@@ -164,15 +194,17 @@ def install_icons(icon_dir, places):
         with tempfile.TemporaryDirectory(prefix=".wallpaper-icon-", dir=icon_dir.parent) as temp:
             prepared = Path(temp) / "theme"
             claim(prepared)
-            (prepared / "index.theme").write_text(
-                "[Icon Theme]\nName=Bocchi Material Icons\n"
-                f"Inherits={BASE_ICONS},hicolor\nExample=folder\nDirectories=places/scalable\n\n"
-                "[places/scalable]\nSize=64\nContext=Places\nType=Scalable\nMinSize=16\nMaxSize=512\n"
-            )
+            (prepared / "index.theme").write_text(index)
             (prepared / "places").symlink_to(places, target_is_directory=True)
             prepared.rename(icon_dir)
     if not target.is_symlink() or target.readlink() != places:
         raise ValueError(f"O tema de ícones aponta para outro diretório: {target}")
+
+    index_file = icon_dir / "index.theme"
+    if index_file.read_text() == index:
+        return False
+    replace_contents(index_file, index)
+    return True
 
 
 def install_shell_theme(theme_dir, shell_dir, data_home):
@@ -301,6 +333,73 @@ def render_icons(source, target, colors):
             (target / path.name).symlink_to(resolved.name)
 
 
+# Match SVG paint literals without touching path data, fragment IDs, or URL references.
+FOLDER_PAINT = re.compile(
+    r"""((?:\b(?:fill|stroke|stop-color)\s*(?:=|:)\s*['"]?)#)([0-9a-f]{6}|[0-9a-f]{3})(?![0-9a-f])""",
+    re.IGNORECASE,
+)
+
+
+def folder_paint(color):
+    if len(color) == 3:
+        color = "".join(channel * 2 for channel in color)
+    return rgb_to_oklch(*rgb(color))
+
+
+def folder_directories(base):
+    index = index_theme(base)
+    places = []
+    for key in ("Directories", "ScaledDirectories"):
+        for name in index.get("Icon Theme", key, fallback="").split(","):
+            name = name.strip()
+            if Path(name).is_absolute() or ".." in Path(name).parts:
+                continue
+            if index.get(name, "Context", fallback="") == "Places" and (base / name).is_dir():
+                places.append(name)
+    return sorted(dict.fromkeys(places), key=lambda name: (
+        index.get(name, "Type", fallback="") != "Scalable",
+        abs(index.getint(name, "Size", fallback=64) - 48),
+    ))
+
+
+def render_theme_folders(base, target, colors):
+    target.mkdir(parents=True)
+    target_l, target_c, target_h = folder_paint(colors["74aeac"])
+    for directory in folder_directories(base):
+        source = base / directory
+        sample = source / "folder.svg"
+        if not sample.is_file():
+            continue
+        paints = [folder_paint(match[2]) for match in FOLDER_PAINT.finditer(sample.read_text())]
+        if not paints:
+            continue
+        base_l, base_c, base_h = max(paints, key=lambda paint: paint[1])
+        if base_c < 0.025:
+            continue
+
+        def tint(match):
+            light, chroma, hue = folder_paint(match[2])
+            hue_distance = abs((hue - base_h + 180) % 360 - 180)
+            if chroma < 0.025 or hue_distance > 40:
+                return match[0]
+            color = oklch_to_hex(target_l + light - base_l, target_c * chroma / base_c, target_h)
+            return match[1] + color
+
+        for path in sorted(source.glob("*.svg")):
+            name = path.name
+            if (name.endswith("-symbolic.svg") or not name.startswith(("folder", "user-"))
+                    or (target / name).exists() or not path.is_file()):
+                continue
+            # Store rendered aliases by value so the generated theme is self-contained.
+            svg = path.read_text()
+            recolored = FOLDER_PAINT.sub(tint, svg)
+            if recolored != svg:
+                (target / name).write_text(recolored)
+        if (target / "folder.svg").is_file():
+            return True
+    return False
+
+
 def generation_at(current):
     if not os.path.lexists(current):
         return None
@@ -357,6 +456,11 @@ def publish(image, data_home, state, current_wallpaper, interface):
     previous = generation_at(current)
     icon_base = data_home / "icons"
     icon_dir = icon_base / DYNAMIC_ICONS
+    active_icons = interface.get_string("icon-theme") if interface is not None else DYNAMIC_ICONS
+    base = icon_base_theme(data_home, active_icons)
+    selected_path = None
+    if base != BASE_ICONS:
+        selected_path = discover_themes()["icon-theme"].get(base)
     source = icon_base / BASE_ICONS / "places/scalable"
     if not source.is_dir():
         raise FileNotFoundError(f"As pastas originais não foram encontradas: {source}")
@@ -367,26 +471,40 @@ def publish(image, data_home, state, current_wallpaper, interface):
         (generation / OWNER_FILE).write_text(OWNER_ID)
         (generation / "palette.css").write_text(palette_css(colors, secondary=s_colors.get("c89dbf")))
         (generation / "gtk-overrides.css").write_text(gtk_overrides_css(style))
-        render_icons(source, generation / "places/scalable", folder_colors(seeds, style))
+        icon_output = generation / "places/scalable"
+        folder_palette = folder_colors(seeds, style)
+        if selected_path is None or not render_theme_folders(selected_path, icon_output, folder_palette):
+            if icon_output.exists():
+                shutil.rmtree(icon_output)
+            render_icons(source, icon_output, folder_palette)
         if (shell_source / "gnome-shell.css").is_file():
             render_shell(shell_source, generation / "gnome-shell", s_colors, style)
         if current_wallpaper is not None and current_wallpaper() != image:
             return False
-        install_icons(icon_dir, current / "places")
+        if interface is not None and icon_base_theme(data_home, interface.get_string("icon-theme")) != base:
+            return False
+        inheritance_changed = install_icons(icon_dir, current / "places", base)
         if (generation / "gnome-shell/gnome-shell.css").is_file():
             install_shell_theme(shell_theme_dir, current / "gnome-shell", data_home)
         if interface is not None:
             sync_window_border(data_home, interface, colors, style)
             sync_blur_panel(data_home, style)
-        if same_generation(previous, generation):
-            return False
-        incoming = generation / "activate"
-        incoming.symlink_to(generation.name, target_is_directory=True)
-        incoming.replace(current)
-        os.utime(icon_dir)
-        for old in state.glob("generation-*"):
-            if old != generation and owned(old):
-                shutil.rmtree(old)
+        changed = not same_generation(previous, generation)
+        if changed:
+            incoming = generation / "activate"
+            incoming.symlink_to(generation.name, target_is_directory=True)
+            incoming.replace(current)
+            os.utime(icon_dir)
+            for old in state.glob("generation-*"):
+                if old != generation and owned(old):
+                    shutil.rmtree(old)
+        activated = False
+        if interface is not None and active_icons.rstrip("/") != DYNAMIC_ICONS:
+            if interface.get_string("icon-theme") == active_icons:
+                activated = interface.set_string("icon-theme", DYNAMIC_ICONS)
+                Gio.Settings.sync()
+        if not changed:
+            return inheritance_changed or activated
     finally:
         if generation.exists() and generation_at(current) != generation:
             shutil.rmtree(generation)
@@ -463,8 +581,10 @@ def watch(data_home, state):
         try:
             style_file = style_config_path()
             style_mtime = style_file.stat().st_mtime_ns if style_file.is_file() else 0
-            revision = (image, Path(image).stat().st_mtime_ns, interface.get_string("color-scheme"), style_mtime)
-            if revision == latest:
+            icon_theme = interface.get_string("icon-theme").rstrip("/")
+            revision = (image, Path(image).stat().st_mtime_ns, interface.get_string("color-scheme"),
+                        style_mtime, icon_base_theme(data_home, icon_theme))
+            if revision == latest and icon_theme == DYNAMIC_ICONS:
                 return GLib.SOURCE_REMOVE
             if generate(image, data_home, state, current_wallpaper=read_wallpaper, interface=interface):
                 refresh_desktop(interface, data_home, state)
@@ -486,6 +606,7 @@ def watch(data_home, state):
     for key in ("picture-uri", "picture-uri-dark"):
         background.connect(f"changed::{key}", schedule)
     interface.connect("changed::color-scheme", schedule)
+    interface.connect("changed::icon-theme", schedule)
     style_dir = style_config_path().parent
     style_dir.mkdir(parents=True, exist_ok=True)
     style_monitor = Gio.File.new_for_path(str(style_dir)).monitor_directory(Gio.FileMonitorFlags.NONE, None)
@@ -499,9 +620,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--install", action="store_true")
+    mode.add_argument("--activate", action="store_true",
+                      help="Gera e seleciona o tema GTK do Bocchi na sessão.")
     mode.add_argument("--watch", action="store_true")
+    parser.add_argument("--activate-shell", action="store_true")
     parser.add_argument("--image", help="Imagem inicial, no lugar do wallpaper atual.")
     args = parser.parse_args()
+    if args.activate_shell and not args.activate:
+        parser.error("--activate-shell requer --activate.")
     data_home = Path(GLib.get_user_data_dir())
     state_home = Path(GLib.get_user_state_dir())
     state_home.mkdir(parents=True, exist_ok=True)
@@ -515,15 +641,14 @@ def main():
         parser.error("Sem imagem de wallpaper local.")
     generate(image, data_home, state, interface=interface)
     install_css(data_home, state / "current/palette.css")
-    install_gtk4_loader(data_home, state)
-    if interface.get_string("gtk-theme").rstrip("/") in (GTK_STYLES[0][0], *LEGACY_DYNAMIC_THEMES):
+    if args.activate or interface.get_string("gtk-theme").rstrip("/") in (GTK_STYLES[0][0], *LEGACY_DYNAMIC_THEMES):
         interface.set_string("gtk-theme", DYNAMIC_THEME)
         Gio.Settings.sync()
-    if interface.get_string("icon-theme").rstrip("/") in (BASE_ICONS, *LEGACY_DYNAMIC_ICONS):
-        interface.set_string("icon-theme", DYNAMIC_ICONS)
-        Gio.Settings.sync()
+    install_gtk4_loader(data_home, state,
+                        enabled=interface.get_string("gtk-theme").rstrip("/") == DYNAMIC_THEME)
     user_theme = extension_settings(data_home, *USER_THEME_EXT)
-    if user_theme is not None and user_theme.get_string("name").rstrip("/") in (BASE_SHELL, *LEGACY_DYNAMIC_THEMES):
+    if user_theme is not None and (args.activate_shell or user_theme.get_string("name").rstrip("/")
+                                   in (BASE_SHELL, *LEGACY_DYNAMIC_THEMES)):
         user_theme.set_string("name", DYNAMIC_SHELL)
         Gio.Settings.sync()
     refresh_desktop(interface, data_home, state)

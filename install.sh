@@ -41,7 +41,10 @@ INSTALL_GDM="ask"
 GDM_ONLY=false
 PRESET_ARG=""
 ASSUME_YES=false
+NONINTERACTIVE_CONFIGURE=false
 SKIP_EXTENSIONS=false
+INSTALL_MODE=""
+QUESTION_FD=""
 
 # Colors for terminal output
 if [[ -t 1 ]]; then
@@ -60,7 +63,9 @@ usage() {
 Uso: ./install.sh [opções]
 
 Opções:
-  --preset <desktop|notebook|island|oled>  Aplica um preset pronto
+  --install-only                           Instala o app e as extensões para configurar pelo Bocchi Tweaks
+  --configure                              Instala e abre o configurador no terminal
+  --preset <desktop|notebook|island|oled>  Instala e aplica um preset pronto
   --yes                                    Sem prompts interativos (usa defaults ou o preset)
   --skip-extensions                        Não baixa extensões extras do extensions.gnome.org
   --gdm                                    Instala também o complemento de wallpaper do GDM (pede sudo)
@@ -96,8 +101,15 @@ apply_preset() {
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --preset) PRESET_ARG="${2:-}"; shift 2 ;;
-    --yes|-y) ASSUME_YES=true; shift ;;
+    --install-only) INSTALL_MODE="instalar"; shift ;;
+    --configure) INSTALL_MODE="cli"; shift ;;
+    --preset)
+      if [[ $# -lt 2 || "$2" == --* || -z "$2" ]]; then
+        err "Informe um preset após --preset."
+        exit 1
+      fi
+      PRESET_ARG="$2"; shift 2 ;;
+    --yes|-y) ASSUME_YES=true; NONINTERACTIVE_CONFIGURE=true; shift ;;
     --skip-extensions) SKIP_EXTENSIONS=true; shift ;;
     --gdm) INSTALL_GDM="yes"; shift ;;
     --gdm-only) INSTALL_GDM="yes"; GDM_ONLY=true; ASSUME_YES=true; shift ;;
@@ -125,11 +137,7 @@ ask_choice() {
     ((i++))
   done
   local reply=""
-  if [[ -r /dev/tty ]]; then
-    read -r -p "Escolha [Enter=$default_val]: " reply </dev/tty || true
-  else
-    read -r -p "Escolha [Enter=$default_val]: " reply || true
-  fi
+  read -r -u "$QUESTION_FD" -p "Escolha [Enter=$default_val]: " reply || true
   if [[ -z "$reply" ]]; then
     echo "$default_val"
     return
@@ -211,11 +219,7 @@ run_wizard() {
   if [[ "$SKIP_EXTENSIONS" == false ]]; then
     local extras_reply=""
     printf "\n"
-    if [[ -r /dev/tty ]]; then
-      read -r -p "Instalar também extensões opcionais (Now Playing, Just Perfection, Quick Settings Avatar)? [s/N]: " extras_reply </dev/tty || true
-    else
-      read -r -p "Instalar também extensões opcionais (Now Playing, Just Perfection, Quick Settings Avatar)? [s/N]: " extras_reply || true
-    fi
+    read -r -u "$QUESTION_FD" -p "Instalar também extensões opcionais (Now Playing, Just Perfection, Quick Settings Avatar)? [s/N]: " extras_reply || true
     if [[ "$extras_reply" =~ ^[sSyY]$ ]]; then
       INSTALL_EXTRAS="yes"
     else
@@ -225,11 +229,7 @@ run_wizard() {
 
   if [[ "$INSTALL_GDM" == "ask" ]]; then
     local gdm_reply=""
-    if [[ -r /dev/tty ]]; then
-      read -r -p "Sincronizar o wallpaper também na tela de login (GDM)? (usa sudo) [S/n]: " gdm_reply </dev/tty || true
-    else
-      read -r -p "Sincronizar o wallpaper também na tela de login (GDM)? (usa sudo) [S/n]: " gdm_reply || true
-    fi
+    read -r -u "$QUESTION_FD" -p "Sincronizar o wallpaper também na tela de login (GDM)? (usa sudo) [S/n]: " gdm_reply || true
     if [[ -z "$gdm_reply" || "$gdm_reply" =~ ^[sSyY]$ ]]; then
       INSTALL_GDM="yes"
     else
@@ -238,17 +238,47 @@ run_wizard() {
   fi
 }
 
-if [[ "$ASSUME_YES" == false ]]; then
-  run_wizard
-else
-  INSTALL_EXTRAS="no"
-  [[ "$INSTALL_GDM" == "ask" ]] && INSTALL_GDM="no"
-fi
+if [[ "$GDM_ONLY" == false ]]; then
+  if [[ "$ASSUME_YES" == false ]]; then
+    # With curl | bash, stdin belongs to the script. Prompts use the terminal.
+    if { exec {QUESTION_FD}<>/dev/tty; } 2>/dev/null; then
+      :
+    else
+      ASSUME_YES=true
+    fi
+  fi
+  if [[ -z "$INSTALL_MODE" ]]; then
+    if [[ -n "$PRESET_ARG" || "$INSTALL_GDM" == "yes" ]]; then
+      INSTALL_MODE="cli"
+    elif [[ -n "$QUESTION_FD" ]]; then
+      INSTALL_MODE="$(ask_choice "Como você quer instalar o GNOME Wallpaper Kit?" "instalar" \
+        "instalar|Instalar o app e as extensões; configurar pelo Bocchi Tweaks depois" \
+        "cli|Instalar e configurar agora pelo terminal")"
+    elif [[ "${NONINTERACTIVE_CONFIGURE:-false}" == true ]]; then
+      INSTALL_MODE="cli"
+    else
+      INSTALL_MODE="instalar"
+    fi
+  fi
 
-echo ""
-info "Receita selecionada:"
-printf "  panel=%s | colors=%s | intensity=%s | polarity=%s | surface=%s | gtk_sidebar=%s | border=%spx\n" \
-  "$PANEL" "$COLORS" "$INTENSITY" "$POLARITY" "$SURFACE" "$GTK_SIDEBAR" "$BORDER_WIDTH"
+  if [[ "$INSTALL_MODE" == "instalar" && ( -n "$PRESET_ARG" || "$INSTALL_GDM" == "yes" ) ]]; then
+    err "Use --preset e --gdm com --configure, ou rode --gdm-only separadamente."
+    exit 1
+  fi
+  if [[ "$INSTALL_MODE" == "cli" && "$ASSUME_YES" == false ]]; then
+    run_wizard
+  else
+    INSTALL_EXTRAS="no"
+    [[ "$INSTALL_GDM" != "ask" ]] || INSTALL_GDM="no"
+  fi
+
+  if [[ "$INSTALL_MODE" == "cli" ]]; then
+    printf '\n'
+    info "Receita selecionada:"
+    printf '  panel=%s | colors=%s | intensity=%s | polarity=%s | surface=%s | gtk_sidebar=%s | border=%spx\n' \
+      "$PANEL" "$COLORS" "$INTENSITY" "$POLARITY" "$SURFACE" "$GTK_SIDEBAR" "$BORDER_WIDTH"
+  fi
+fi
 
 # 1. Check Arch / CachyOS dependencies
 check_dependencies() {
@@ -449,7 +479,6 @@ EOF
   [[ "$POLARITY" == "light" ]] && scheme="default"
   gsettings set org.gnome.desktop.interface color-scheme "$scheme"
   gsettings set org.gnome.desktop.interface gtk-theme "Bocchi-Material"
-  gsettings set org.gnome.desktop.interface icon-theme "Bocchi-Icons"
   dconf write /org/gnome/shell/extensions/user-theme/name "'Bocchi-Material'"
 
   # Configure default wallpaper folder if empty
@@ -514,7 +543,13 @@ install_gdm_sync() {
   fi
   info "Configurando sincronização de wallpaper na tela de login (GDM)..."
   if [[ -f /var/lib/wallpaper-carousel/installed ]]; then
-    ok "Complemento GDM já instalado."
+    if ! cmp -s "$ROOT/scripts/gdm_setup.py" /usr/lib/wallpaper-carousel/gdm_setup.py ||
+       ! cmp -s "$ROOT/greeter/extension.js" "/usr/share/gnome-shell/extensions/wallpaper-carousel-greeter@alicerce.local/extension.js"; then
+      sudo python3 "$ROOT/scripts/gdm_setup.py" update --user "$USER"
+      ok "Complemento GDM atualizado."
+    else
+      ok "Complemento GDM já instalado."
+    fi
   else
     if [[ -r /dev/tty ]]; then
       sudo python3 "$ROOT/scripts/gdm_setup.py" install --user "$USER" </dev/tty
@@ -560,6 +595,11 @@ if [[ "$GDM_ONLY" == true ]]; then
 fi
 install_local_assets
 install_gnome_extensions
+if [[ "$INSTALL_MODE" == "instalar" ]]; then
+  systemctl --user daemon-reload || warn "O serviço de paleta ficará disponível na próxima sessão."
+  ok "App e extensões instalados. Abra o Bocchi Tweaks pelo menu para configurar."
+  exit 0
+fi
 configure_desktop
 install_gdm_sync
 

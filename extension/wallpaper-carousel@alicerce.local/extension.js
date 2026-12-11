@@ -11,10 +11,14 @@ import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import {Carousel} from './carousel.js';
 import {publishGreeter} from './greeter.js';
 import {LiveWallpaper} from './live/controller.js';
+import {coversDesktop, WindowChanges} from './live/monitors.js';
 import {FavoriteRotation} from './rotation.js';
 import {hasEngine, setEngineService} from './workshop.js';
 
 const LEGACY = 'wayland-wallpaperengine@bhuwanjoshi-01.github.io';
+const ATTACHED_PANEL = 'bocchi-island-attached';
+const BLUR_MY_SHELL = 'blur-my-shell@aunetx';
+const SQUARE_PANEL_STYLE = 'border-radius: 0px !important;';
 const LIVE_INTERFACE = '<node><interface name="org.alicerce.WallpaperCarousel">' +
     '<method name="RendererReady"><arg type="b" direction="out"/></method>' +
     '<method name="RotateNow"/>' +
@@ -23,6 +27,11 @@ const LIVE_INTERFACE = '<node><interface name="org.alicerce.WallpaperCarousel">'
 export default class WallpaperCarousel extends Extension {
     enable() {
         this.settings = this.getSettings();
+        this.panelWindows = new WindowChanges(() => this._updateIsland());
+        this.panelHeightChanged = Main.layoutManager.panelBox.connect('notify::height',
+            () => this._updateIsland());
+        this.panelStyleChanged = Main.panel.connect('style-changed', () => this._queueIslandCorners());
+        this._updateIsland();
         this.rotation = new FavoriteRotation(this.settings, publishGreeter, {
             isWorkshopEnabled: () => this.settings.get_boolean('engine-enabled') && hasEngine(),
             isCarouselOpen: () => !this.carousel?.closed,
@@ -38,6 +47,7 @@ export default class WallpaperCarousel extends Extension {
         this.engineChanged = this.settings.connect('changed::engine-enabled', () => this._queueLive());
         this.extensionChanged = Main.extensionManager.connect('extension-state-changed', (_manager, extension) => {
             if (extension.uuid === LEGACY) this._queueLive();
+            if (extension.uuid === BLUR_MY_SHELL) this._queueIslandCorners();
         });
         this.sessionChanged = Main.sessionMode.connect('updated', () => {
             if (Main.sessionMode.isLocked && !this.carousel.closed) this.carousel.close();
@@ -55,6 +65,64 @@ export default class WallpaperCarousel extends Extension {
         this._indicator();
         this._queueLive();
         this.rotation.enable();
+    }
+
+    _updateIsland() {
+        const {primaryMonitor: monitor, panelBox} = Main.layoutManager;
+        const bottom = panelBox.y + panelBox.height;
+        const workspace = global.workspace_manager.get_active_workspace();
+        const attached = monitor && panelBox.height > 0 &&
+            global.display.list_all_windows().some(win => {
+                if (!coversDesktop(win, workspace))
+                    return false;
+                const frame = win.get_frame_rect();
+                return frame.x < monitor.x + monitor.width && frame.x + frame.width > monitor.x &&
+                    frame.y <= bottom + 1 && frame.y + frame.height > bottom;
+            });
+        if (attached)
+            Main.panel.add_style_class_name(ATTACHED_PANEL);
+        else
+            Main.panel.remove_style_class_name(ATTACHED_PANEL);
+        this._queueIslandCorners();
+    }
+
+    _queueIslandCorners() {
+        if (this.islandCornersIdle)
+            return;
+        this.islandCornersIdle = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+            this.islandCornersIdle = 0;
+            const [square] = Main.panel.get_theme_node().lookup_length('-bocchi-square-panel', false);
+            this._syncIslandCorners(square);
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _syncIslandCorners(square) {
+        const panel = Main.panel;
+        const inline = panel.get_style() ?? '';
+        if (square && !inline.trimEnd().endsWith(SQUARE_PANEL_STYLE)) {
+            // Blur my Shell can also draw a radius through the panel's inline style.
+            const otherStyles = inline.replace(SQUARE_PANEL_STYLE, '').trim();
+            const prefix = otherStyles ? otherStyles.replace(/;?$/, '; ') : '';
+            panel.set_style(prefix + SQUARE_PANEL_STYLE);
+            this.ownsSquareStyle = true;
+        } else if (!square && this.ownsSquareStyle) {
+            panel.set_style(inline.replace(SQUARE_PANEL_STYLE, '').trim() || null);
+            this.ownsSquareStyle = false;
+        }
+
+        const actors = square && global.blur_my_shell?._panel_blur?.actors_list
+            ?.find(entry => entry.widgets.panel === panel);
+        const rounded = actors && (actors.rounded_pipeline ?? actors.pipeline?.roundedPipeline);
+        if (this.squareBlur && this.squareBlur !== rounded) {
+            this.squareBlur.setStraightCorners(this.previousStraightCorners);
+            this.squareBlur = null;
+        }
+        if (rounded?.setStraightCorners && this.squareBlur !== rounded) {
+            this.previousStraightCorners = Boolean(rounded.straightCorners);
+            this.squareBlur = rounded;
+            rounded.setStraightCorners(true);
+        }
     }
 
     _queueLive() {
@@ -113,6 +181,15 @@ export default class WallpaperCarousel extends Extension {
     }
 
     disable() {
+        this.panelWindows.destroy();
+        this.panelWindows = null;
+        Main.layoutManager.panelBox.disconnect(this.panelHeightChanged);
+        Main.panel.disconnect(this.panelStyleChanged);
+        if (this.islandCornersIdle)
+            GLib.Source.remove(this.islandCornersIdle);
+        this.islandCornersIdle = 0;
+        this._syncIslandCorners(false);
+        Main.panel.remove_style_class_name(ATTACHED_PANEL);
         Main.wm.removeKeybinding('toggle-carousel');
         if (this.liveIdle) GLib.Source.remove(this.liveIdle);
         this.liveIdle = 0;

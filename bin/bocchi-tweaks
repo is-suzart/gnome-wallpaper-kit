@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Bocchi Tweaks — Native GTK 4 + Libadwaita control center for Bocchi Material."""
 
+import json
 import math
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import threading
@@ -16,12 +18,29 @@ gi.require_version("GdkPixbuf", "2.0")
 import cairo  # noqa: E402
 from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, GObject, Gtk  # noqa: E402
 
-EXT_DIR = Path.home() / ".local/share/gnome-shell/extensions/wallpaper-carousel@alicerce.local"
+EXT_DIR = Path(GLib.get_user_data_dir()) / "gnome-shell/extensions/wallpaper-carousel@alicerce.local"
 if str(EXT_DIR) not in sys.path:
     sys.path.insert(0, str(EXT_DIR))
 
+SOURCE_EXT = Path(__file__).resolve().parents[1] / "extension" / EXT_DIR.name
+if SOURCE_EXT.is_dir():
+    sys.path.insert(0, str(SOURCE_EXT))
+
+from appearance_themes import cursor_preview, discover_themes  # noqa: E402
+from flatpak_theme import set_flatpak_theme, state_file as flatpak_theme_state  # noqa: E402
+from wallpaper_palette import DYNAMIC_ICONS, DYNAMIC_THEME, icon_base_theme, install_gtk4_loader  # noqa: E402
 from palette_colors import (  # noqa: E402
     folder_colors, graphite_colors, load_style, save_style, shell_colors, wallpaper_seeds,
+    style_config_path,
+)
+
+SETUP_EXTENSIONS = (
+    ("Wallpaper Carousel", "wallpaper-carousel@alicerce.local", True),
+    ("User Themes", "user-theme@gnome-shell-extensions.gcampax.github.com", True),
+    ("Blur my Shell", "blur-my-shell@aunetx", True),
+    ("Tiling Shell", "tilingshell@ferrarodomenico.com", True),
+    ("AppIndicator", "appindicatorsupport@rgcjonas.gmail.com", True),
+    ("Nandomo Clipboard", "nandomo-clipboard@is-suzart", False),
 )
 
 PRESETS = {
@@ -552,8 +571,10 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
 
         pages_meta = [
             ("overview", "Visão Geral", "preferences-desktop-appearance-symbolic"),
+            ("setup", "Configuração inicial", "emblem-system-symbolic"),
             ("colors", "Cores (OKLCH)", "color-select-symbolic"),
             ("panel", "Painel e Blur", "view-grid-symbolic"),
+            ("themes", "Temas", "applications-graphics-symbolic"),
             ("windows", "Janelas e Botões", "preferences-system-windows-symbolic"),
             ("carousel", "Carrossel e GDM", "preferences-desktop-wallpaper-symbolic"),
         ]
@@ -586,10 +607,13 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
         self.preview = DesktopPreview(lambda: (self.style, self.buttons))
         self.swatch_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8, homogeneous=True)
         self._controls = {}
+        self.setup_marker = style_config_path().with_name("welcome-complete")
 
         self.stack.add_named(self._build_overview_page(), "overview")
+        self.stack.add_named(self._build_setup_page(), "setup")
         self.stack.add_named(self._build_colors_page(), "colors")
         self.stack.add_named(self._build_panel_page(), "panel")
+        self.stack.add_named(self._build_themes_page(), "themes")
         self.stack.add_named(self._build_windows_page(), "windows")
         self.stack.add_named(self._build_carousel_page(), "carousel")
 
@@ -597,7 +621,8 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
         self.split.set_content(Adw.NavigationPage.new(content_toolbar, "Configurações"))
 
         self._sync_ui_from_state()
-        self.nav_list.select_row(self.nav_list.get_row_at_index(0))
+        initial_page = "overview" if style_config_path().exists() or self.setup_marker.exists() else "setup"
+        self._select_page(initial_page)
 
         # Watch live wallpaper & color-scheme changes so preview & swatches stay in sync.
         self._bg_settings = Gio.Settings.new("org.gnome.desktop.background")
@@ -625,8 +650,10 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
         key = self._page_keys[idx]
         titles = {
             "overview": ("Visão Geral", "Prévia ao vivo e presets rápidos"),
+            "setup": ("Configuração inicial", ""),
             "colors": ("Cores (OKLCH)", "Polaridade, personalidade e intensidade"),
             "panel": ("Painel e Blur", "Formato da barra superior e Blur my Shell"),
+            "themes": ("Temas", "Cursores, ícones, GTK e GNOME Shell"),
             "windows": ("Janelas e Botões", "Sidebar GTK, borda Tiling Shell e controles da janela"),
             "carousel": ("Carrossel e GDM", "Favoritos, rotação automática e saúde do setup"),
         }
@@ -634,6 +661,125 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
         self.content_title.set_title(title)
         self.content_title.set_subtitle(sub)
         self.stack.set_visible_child_name(key)
+
+    def _select_page(self, name):
+        self.nav_list.select_row(self.nav_list.get_row_at_index(self._page_keys.index(name)))
+
+    def _build_setup_page(self):
+        page = Adw.PreferencesPage()
+        extensions = Adw.PreferencesGroup(
+            title="Boas-vindas ao Bocchi Tweaks",
+            description="Escolha as extensões que quer ativar para personalizar o GNOME.",
+        )
+        self.setup_shell = Gio.Settings.new("org.gnome.shell")
+        enabled = set(self.setup_shell.get_strv("enabled-extensions"))
+        roots = (GLib.get_user_data_dir(), *GLib.get_system_data_dirs())
+        self.setup_choices = {}
+        self.setup_extension_rows = {}
+        for title, uuid, recommended in SETUP_EXTENSIONS:
+            installed = any((Path(root) / "gnome-shell/extensions" / uuid / "metadata.json").is_file()
+                            for root in roots)
+            row = Adw.ActionRow(title=title)
+            check = Gtk.CheckButton(
+                active=installed and (uuid in enabled or recommended),
+                sensitive=installed,
+                valign=Gtk.Align.CENTER,
+            )
+            if not installed:
+                row.set_subtitle("Não instalada")
+            elif uuid in enabled:
+                row.set_subtitle("Já selecionada no GNOME")
+            row.add_prefix(check)
+            row.set_activatable_widget(check)
+            extensions.add(row)
+            self.setup_extension_rows[uuid] = row
+            self.setup_choices[uuid] = check
+        page.add(extensions)
+
+        options = Adw.PreferencesGroup()
+        self.setup_palette = Adw.SwitchRow(
+            title="Ativar tema e paleta do wallpaper",
+            subtitle="Aplica Bocchi Material e atualiza as cores quando o wallpaper muda.",
+            active=not style_config_path().exists(),
+        )
+        options.add(self.setup_palette)
+        if self.setup_shell.get_boolean("disable-user-extensions"):
+            options.set_description("As extensões do GNOME estão pausadas. Ativar uma seleção retoma as extensões da sessão.")
+        self.setup_apply = Gtk.Button(label="Aplicar configuração")
+        self.setup_apply.add_css_class("suggested-action")
+        self.setup_apply.connect("clicked", self._apply_setup)
+        skip = Gtk.Button(label="Agora não")
+        skip.connect("clicked", self._finish_setup)
+        buttons = Gtk.Box(spacing=8, halign=Gtk.Align.END, margin_top=8)
+        buttons.append(skip)
+        buttons.append(self.setup_apply)
+        options.add(buttons)
+        page.add(options)
+        return page
+
+    def _finish_setup(self, *_):
+        try:
+            self.setup_marker.parent.mkdir(parents=True, exist_ok=True)
+            self.setup_marker.touch()
+        except OSError as error:
+            print(f"Boas-vindas: {error}", file=sys.stderr)
+        self._select_page("overview")
+
+    def _apply_setup(self, _button):
+        selected = [uuid for uuid, check in self.setup_choices.items() if check.get_active()]
+        if selected:
+            settings = Gio.Settings.new("org.gnome.shell")
+            enabled = list(dict.fromkeys([*settings.get_strv("enabled-extensions"), *selected]))
+            disabled = [uuid for uuid in settings.get_strv("disabled-extensions") if uuid not in selected]
+            settings.delay()
+            if not (settings.set_strv("enabled-extensions", enabled)
+                    and settings.set_strv("disabled-extensions", disabled)
+                    and settings.set_boolean("disable-user-extensions", False)):
+                settings.revert()
+                self._toast("O GNOME bloqueou a ativação das extensões.")
+                return
+            settings.apply()
+            Gio.Settings.sync()
+            for uuid in selected:
+                self.setup_extension_rows[uuid].set_subtitle("Selecionada no GNOME")
+        if not self.setup_palette.get_active():
+            self._finish_setup()
+            self._toast("Configuração salva. Extensões recém-instaladas podem exigir novo login.")
+            return
+
+        self.setup_apply.set_sensitive(False)
+        style = dict(self.style)
+        command = [sys.executable, "-B", str(EXT_DIR / "wallpaper_palette.py"), "--activate"]
+        if "user-theme@gnome-shell-extensions.gcampax.github.com" in self.setup_shell.get_strv("enabled-extensions"):
+            command.append("--activate-shell")
+
+        def activate():
+            try:
+                scheme = "default" if style["polarity"] == "light" else "prefer-dark"
+                interface = Gio.Settings.new("org.gnome.desktop.interface")
+                interface.set_string("color-scheme", scheme)
+                Gio.Settings.sync()
+                subprocess.run(command, check=True)
+                subprocess.run(["systemctl", "--user", "enable", "--now",
+                                "wallpaper-carousel-palette.service"], check=True)
+                save_style(style)
+            except (OSError, subprocess.CalledProcessError) as error:
+                print(f"Configuração inicial: {error}", file=sys.stderr)
+                GLib.idle_add(finish, False)
+            else:
+                GLib.idle_add(finish, True)
+
+        def finish(success):
+            self.setup_apply.set_sensitive(True)
+            if success:
+                self.setup_palette.set_active(False)
+                self._finish_setup()
+                self._toast("Configuração salva. Extensões recém-instaladas podem exigir novo login.")
+            else:
+                self._toast("A paleta não pôde ser iniciada. Confira o wallpaper e tente novamente.")
+            return GLib.SOURCE_REMOVE
+
+        threading.Thread(target=activate, daemon=True).start()
 
     def _make_combo(self, title, subtitle, items, key):
         row = Adw.ComboRow(title=title, subtitle=subtitle)
@@ -702,7 +848,7 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
     def _build_panel_page(self):
         page = Adw.PreferencesPage()
         panel_group = Adw.PreferencesGroup(title="Painel Superior (GNOME Shell)")
-        panel_group.add(self._make_combo("Formato do painel", "Escolha entre pílulas, ilha flutuante, barra de vidro ou fantasma.", PANEL_ITEMS, "panel"))
+        panel_group.add(self._make_combo("Formato do painel", "A Ilha Flutuante vira uma barra reta quando uma janela encosta no topo.", PANEL_ITEMS, "panel"))
         panel_group.add(self._make_combo("Superfície e Transparência", "Define a opacidade da barra e dos popups.", SURFACE_ITEMS, "surface"))
         page.add(panel_group)
 
@@ -725,6 +871,164 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
             blur_group.add(w)
         page.add(blur_group)
         return page
+
+    def _build_themes_page(self):
+        page = Adw.PreferencesPage()
+        group = Adw.PreferencesGroup(title="Temas instalados")
+        self.theme_interface = Gio.Settings.new("org.gnome.desktop.interface")
+        self.theme_shell = extension_settings(
+            "user-theme@gnome-shell-extensions.gcampax.github.com",
+            "org.gnome.shell.extensions.user-theme",
+        )
+        self.installed_themes = discover_themes()
+        self.theme_rows = {}
+        for key, title in (
+            ("cursor-theme", "Cursor"), ("icon-theme", "Ícones"),
+            ("gtk-theme", "Aplicativos GTK"), ("shell", "GNOME Shell"),
+        ):
+            settings, setting_key = self._theme_setting(key)
+            if settings is None:
+                group.add(Adw.ActionRow(title=title, subtitle="Instale a extensão User Themes."))
+                continue
+            current = settings.get_string(setting_key).rstrip("/")
+            default = settings.get_default_value(setting_key).unpack()
+            if key == "icon-theme":
+                current = icon_base_theme(Path(GLib.get_user_data_dir()), current)
+                self.installed_themes[key].pop(DYNAMIC_ICONS, None)
+            names = sorted({*self.installed_themes[key], current, default}, key=str.casefold)
+            row = Adw.ComboRow(title=title, model=Gtk.StringList.new(
+                [name or "Padrão do sistema" for name in names]))
+            if key == "icon-theme":
+                row.set_subtitle("As pastas acompanham as cores do papel de parede.")
+            row.set_selected(names.index(current))
+            group.add(row)
+            self.theme_rows[key] = row, names
+
+        page.add(group)
+        preview_group = Adw.PreferencesGroup(title="Prévia do cursor")
+        self.cursor_sample = Adw.ActionRow(title="Área de teste")
+        self.cursor_picture = Gtk.Image(pixel_size=32, valign=Gtk.Align.CENTER)
+        self.cursor_sample.add_suffix(self.cursor_picture)
+        preview_group.add(self.cursor_sample)
+        page.add(preview_group)
+        self.theme_rows["cursor-theme"][0].connect("notify::selected", self._update_cursor_preview)
+        self._update_cursor_preview()
+
+        actions = Adw.PreferencesGroup()
+        helper = Path("/usr/lib/wallpaper-carousel/gdm_setup.py")
+        gdm_available = helper.is_file() and Path("/var/lib/wallpaper-carousel/installed").is_file()
+        self.theme_gdm = Adw.SwitchRow(
+            title="Aplicar também à tela de login (GDM)",
+            subtitle=("Solicita autorização de administrador." if gdm_available
+                      else "Atualize o complemento com install.sh --gdm-only."),
+            sensitive=gdm_available, active=gdm_available,
+        )
+        actions.add(self.theme_gdm)
+        apply_row = Adw.ActionRow(title="Salvar temas selecionados")
+        button = Gtk.Button(label="Aplicar", valign=Gtk.Align.CENTER)
+        button.add_css_class("suggested-action")
+        button.connect("clicked", self._apply_themes, helper)
+        apply_row.add_suffix(button)
+        apply_row.set_activatable_widget(button)
+        actions.add(apply_row)
+        page.add(actions)
+
+        flatpak = Adw.PreferencesGroup(title="Flatpak")
+        self.flatpak_theme_row = Adw.SwitchRow(
+            title="Usar Bocchi Material nos Flatpaks GTK",
+            subtitle="Dá aos Flatpaks da sua conta acesso de leitura à configuração GTK 4 e aos arquivos do tema.",
+            active=flatpak_theme_state().is_file(),
+            sensitive=shutil.which("flatpak") is not None or flatpak_theme_state().is_file(),
+        )
+        self.flatpak_toggle_id = self.flatpak_theme_row.connect("notify::active", self._toggle_flatpak_theme)
+        flatpak.add(self.flatpak_theme_row)
+        page.add(flatpak)
+        return page
+
+    def _toggle_flatpak_theme(self, row, _):
+        enabled = row.get_active()
+        try:
+            if enabled and self.theme_interface.get_string("gtk-theme").rstrip("/") != DYNAMIC_THEME:
+                raise RuntimeError("Selecione e aplique o tema GTK Bocchi-Material primeiro.")
+            set_flatpak_theme(enabled)
+        except (OSError, ValueError, RuntimeError, GLib.Error) as error:
+            row.handler_block(self.flatpak_toggle_id)
+            row.set_active(not enabled)
+            row.handler_unblock(self.flatpak_toggle_id)
+            self._toast(str(error))
+            return
+        self._toast("Tema ativado nos Flatpaks. Reabra os aplicativos GTK."
+                    if enabled else "Acesso do Bocchi removido. Reabra os aplicativos GTK.")
+
+    def _theme_setting(self, key):
+        return (self.theme_shell, "name") if key == "shell" else (self.theme_interface, key)
+
+    def _update_cursor_preview(self, *_):
+        row, names = self.theme_rows["cursor-theme"]
+        themes = self.installed_themes["cursor-theme"]
+        theme = themes.get(names[row.get_selected()])
+        size = self.theme_interface.get_int("cursor-size")
+        texture, cursor = cursor_preview(theme, size, themes)
+        self.cursor_picture.set_from_paintable(texture)
+        self.cursor_sample.set_cursor(cursor)
+        self.cursor_sample.set_subtitle(
+            "Passe o ponteiro aqui." if cursor else "Prévia indisponível para este tema."
+        )
+
+    def _apply_themes(self, button, helper):
+        selections = {}
+        pending = []
+        for key, (row, names) in self.theme_rows.items():
+            name = names[row.get_selected()]
+            settings, setting_key = self._theme_setting(key)
+            current = settings.get_string(setting_key)
+            if key == "icon-theme":
+                current = icon_base_theme(Path(GLib.get_user_data_dir()), current)
+            if current != name:
+                if not settings.is_writable(setting_key):
+                    self._toast(f"A configuração de {row.get_title()} está bloqueada.")
+                    return
+                pending.append((settings, setting_key, name))
+            path = self.installed_themes[key].get(name)
+            selections[key] = {"name": name, "path": str(path) if path is not None else None}
+        try:
+            install_gtk4_loader(
+                Path(GLib.get_user_data_dir()),
+                Path(GLib.get_user_state_dir()) / "wallpaper-carousel-palette",
+                enabled=selections["gtk-theme"]["name"] == DYNAMIC_THEME,
+            )
+        except OSError as error:
+            print(f"GTK: {error}", file=sys.stderr)
+            self._toast("Não foi possível atualizar a configuração local do GTK 4.")
+            return
+        for settings, key, name in pending:
+            if not settings.set_string(key, name):
+                self._toast("Não foi possível salvar todos os temas da sessão.")
+                return
+        Gio.Settings.sync()
+        if not self.theme_gdm.get_active():
+            self._toast("Temas aplicados à sessão.")
+            return
+
+        button.set_sensitive(False)
+        payload = json.dumps({"themes": selections, "cursor-size": self.theme_interface.get_int("cursor-size")})
+
+        def sync_gdm():
+            try:
+                subprocess.run(["pkexec", "/usr/bin/python3", "-I", str(helper),
+                                "appearance", "--settings", payload], check=True)
+                message = "Temas aplicados. O GDM usa as escolhas no próximo início."
+            except (OSError, subprocess.CalledProcessError) as error:
+                print(f"GDM: {error}", file=sys.stderr)
+                message = "Temas aplicados à sessão. A sincronização com o GDM falhou."
+            GLib.idle_add(finish, message)
+
+        def finish(message):
+            button.set_sensitive(True)
+            self._toast(message)
+            return GLib.SOURCE_REMOVE
+
+        threading.Thread(target=sync_gdm, daemon=True).start()
 
     def _build_windows_page(self):
         page = Adw.PreferencesPage()

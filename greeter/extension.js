@@ -10,6 +10,7 @@ export default class GreeterBackground extends Extension {
     enable() {
         if (!Main.sessionMode.isGreeter) return;
         this.generation = 0;
+        this._loadAppearance();
         const parent = Main.screenShield.actor.get_children()
             .find(actor => actor.name === 'lockDialogGroup');
         // Version-specific actor lookup fails closed: normal GDM stays untouched.
@@ -31,6 +32,23 @@ export default class GreeterBackground extends Extension {
             });
         });
         this._reload();
+    }
+
+    _loadAppearance() {
+        try {
+            const [found, bytes] = GLib.file_get_contents(this.dir.get_child('appearance.json').get_path());
+            if (!found) return;
+            const {stylesheet} = JSON.parse(new TextDecoder().decode(bytes));
+            if (!stylesheet) return;
+            const file = Gio.File.new_for_path(stylesheet);
+            const theme = St.ThemeContext.get_for_stage(global.stage).get_theme();
+            theme.load_stylesheet(file);
+            this.appearanceStylesheet = file;
+            this.appearanceTheme = theme;
+        } catch (error) {
+            if (!error.matches?.(GLib.FileError, GLib.FileError.NOENT))
+                console.warn(`Bocchi Tweaks GDM: ${error.message}`);
+        }
     }
 
     async _reload() {
@@ -61,6 +79,10 @@ export default class GreeterBackground extends Extension {
     }
 
     disable() {
+        if (this.appearanceStylesheet)
+            this.appearanceTheme.unload_stylesheet(this.appearanceStylesheet);
+        this.appearanceStylesheet = null;
+        this.appearanceTheme = null;
         this.generation++;
         this.cancel?.cancel();
         this.cancel = null;

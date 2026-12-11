@@ -1,7 +1,7 @@
 {
   "uuid": "wallpaper-carousel-greeter@alicerce.local",
-  "name": "Wallpaper Carousel · GDM background",
-  "description": "Somente fundo do GDM; não altera autenticação.",
+  "name": "Wallpaper Carousel · Aparência do GDM",
+  "description": "Fundo e tema da tela de login do GNOME.",
   "shell-version": ["47", "48", "49", "50", "51"],
   "version": 2,
   "session-modes": ["gdm"]

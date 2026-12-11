@@ -34,6 +34,10 @@ Setup completo e modular de **tema dinâmico OKLCH (`Bocchi-Material` + `Bocchi-
 curl -fsSL https://raw.githubusercontent.com/is-suzart/gnome-wallpaper-kit/main/install.sh | bash
 ```
 
+O instalador pergunta primeiro se você prefere **só instalar** ou **instalar e configurar pelo terminal**. No primeiro modo, o Bocchi Tweaks abre na configuração inicial. Ali você pode escolher as extensões e ativar o tema dinâmico. A tela também fica disponível na barra lateral.
+
+Use `--install-only` para escolher diretamente a instalação, ou `--configure` para abrir o configurador no terminal. Sem um terminal interativo, a instalação simples é o padrão. `--preset` e `--yes` continuam selecionando a configuração via CLI, a menos que você peça explicitamente a instalação simples.
+
 Ou já passando um preset direto:
 
 ```bash
@@ -41,11 +45,17 @@ curl -fsSL https://raw.githubusercontent.com/is-suzart/gnome-wallpaper-kit/main/
 curl -fsSL https://raw.githubusercontent.com/is-suzart/gnome-wallpaper-kit/main/install.sh | bash -s -- --preset island --yes
 ```
 
-### Ativar apenas o wallpaper na tela de login (GDM) depois de instalado:
+### Instalar ou atualizar o complemento da tela de login (GDM)
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/is-suzart/gnome-wallpaper-kit/main/install.sh | bash -s -- --gdm-only
 ```
+
+Em **Bocchi Tweaks → Temas**, escolha separadamente o cursor, os ícones, o tema GTK e o tema do GNOME Shell. A prévia permite experimentar o ponteiro antes de clicar em **Aplicar**. A opção **Aplicar também à tela de login (GDM)** pede autorização administrativa e entra em vigor no próximo início do greeter. Temas instalados só na sua conta recebem uma cópia para uso do GDM.
+
+Na sessão, as pastas acompanham as cores do wallpaper com qualquer tema de ícones, inclusive nas trocas do Carrossel. O Bocchi recolore SVGs de pasta compatíveis do tema escolhido e usa as pastas dinâmicas do Bocchi como alternativa. Os ícones de aplicativos e os ícones simbólicos continuam vindo do tema escolhido.
+
+Em **Temas → Flatpak**, é possível ativar o Bocchi Material para os Flatpaks GTK da conta de uma vez. A opção é desligada por padrão. Ela compartilha em modo somente leitura a configuração do GTK 4 e os arquivos do tema e da paleta. A integração GTK 3 usa a seleção de tema da sessão. Feche e reabra os aplicativos para carregar as permissões e as cores. Ao desativar, o Bocchi retira as permissões que adicionou e preserva os demais overrides.
 
 ### Ou clonando o repositório:
 

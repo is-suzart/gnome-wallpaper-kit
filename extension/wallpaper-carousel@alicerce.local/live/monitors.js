@@ -21,7 +21,7 @@ const APP_WINDOW_TYPES = new Set([
     Meta.WindowType.UTILITY,
 ]);
 
-function coversDesktop(win, workspace) {
+export function coversDesktop(win, workspace) {
     return APP_WINDOW_TYPES.has(win.get_window_type()) &&
         !win.minimized && win.showing_on_its_workspace() && win.located_on_workspace(workspace) &&
         !isRenderer(win) && !isDesktopWindow(win);
@@ -32,10 +32,9 @@ function overlaps(a, b) {
         a.y < b.y + b.height && b.y < a.y + a.height;
 }
 
-export class EmptyMonitors {
+export class WindowChanges {
     constructor(onChanged) {
         this._onChanged = onChanged;
-        this._last = '';
         this._idleId = 0;
         this._windowSignals = new Map();
 
@@ -49,7 +48,6 @@ export class EmptyMonitors {
             [Main.layoutManager, Main.layoutManager.connect('monitors-changed', changed)],
         ];
         global.display.list_all_windows().forEach(win => this._watch(win));
-        this._last = this.indices.join();
     }
 
     destroy() {
@@ -62,21 +60,6 @@ export class EmptyMonitors {
         this._signals = [];
         for (const win of [...this._windowSignals.keys()])
             this._unwatch(win);
-    }
-
-    // Indices of the monitors that no window covers on the active workspace.
-    get indices() {
-        const workspace = global.workspace_manager.get_active_workspace();
-        const frames = global.display.list_all_windows()
-            .filter(win => coversDesktop(win, workspace))
-            .map(win => win.get_frame_rect());
-        const empty = [];
-        for (let i = 0; i < global.display.get_n_monitors(); i++) {
-            const monitor = global.display.get_monitor_geometry(i);
-            if (!frames.some(frame => overlaps(frame, monitor)))
-                empty.push(i);
-        }
-        return empty;
     }
 
     _watch(win) {
@@ -102,19 +85,46 @@ export class EmptyMonitors {
         this._windowSignals.delete(win);
     }
 
-    // Windows move every frame while dragged: check once per main loop
-    // iteration, and report only real changes.
+    // Windows move every frame while dragged: coalesce signals into one check.
     _queueCheck() {
         if (this._idleId)
             return;
         this._idleId = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
             this._idleId = 0;
+            this._onChanged();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+}
+
+export class EmptyMonitors {
+    constructor(onChanged) {
+        this._last = this.indices.join();
+        this._changes = new WindowChanges(() => {
             const indices = this.indices.join();
             if (indices !== this._last) {
                 this._last = indices;
-                this._onChanged();
+                onChanged();
             }
-            return GLib.SOURCE_REMOVE;
         });
+    }
+
+    destroy() {
+        this._changes.destroy();
+    }
+
+    // Indices of the monitors that no window covers on the active workspace.
+    get indices() {
+        const workspace = global.workspace_manager.get_active_workspace();
+        const frames = global.display.list_all_windows()
+            .filter(win => coversDesktop(win, workspace))
+            .map(win => win.get_frame_rect());
+        const empty = [];
+        for (let i = 0; i < global.display.get_n_monitors(); i++) {
+            const monitor = global.display.get_monitor_geometry(i);
+            if (!frames.some(frame => overlaps(frame, monitor)))
+                empty.push(i);
+        }
+        return empty;
     }
 }
