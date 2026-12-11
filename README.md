@@ -15,6 +15,8 @@ Setup completo e modular de **tema dinâmico OKLCH (`Bocchi-Material` + `Bocchi-
   - Carrossel animado (`Super+Alt+W`) para `Imagens`, `Workshop` (opcional) e `Favoritos`.
   - Favoritar com a estrela ou tecla `F`, selo dourado nos cards, sorteio no boot (sem disparar ao desbloquear a tela) e rotação automática entre favoritos (adiada durante tela cheia/jogos).
   - Captura PNG completa (sem faixa cinza) quando usado com Wallpaper Engine.
+- **Extensão `nandomo-clipboard@is-suzart` (Nandomo Clipboard)**:
+  - Painel centralizado de área de transferência com histórico de textos, imagens, fixados, emojis, kaomojis e GIFs do Klipy.
 - **Temas base portáveis**: `Graphite` (GTK 3/4 + GNOME Shell com padronização `#panelCenter` e legibilidade para `Blur my Shell`) + pastas `WhiteSur-Graphite-Teal`.
 - **Extensões essenciais instaladas automaticamente** (se faltarem) via API oficial do `extensions.gnome.org` para a versão exata do seu GNOME Shell:
   - `user-theme` (User Themes)

@@ -58,8 +58,12 @@ def sync_gnome_settings(style):
 def apply_now(style):
     clean = save_style(style)
     sync_gnome_settings(clean)
+    svc_active = subprocess.run(
+        ["systemctl", "--user", "is-active", "wallpaper-carousel-palette.service"],
+        capture_output=True, text=True, check=False,
+    ).stdout.strip() == "active"
     palette_script = EXT_DIR / "wallpaper_palette.py"
-    if palette_script.is_file():
+    if palette_script.is_file() and not svc_active:
         subprocess.run([sys.executable, "-B", str(palette_script), "--install"], check=False)
     print(f"Estilo salvo em {style_config_path()}:")
     print(json.dumps(clean, indent=2))

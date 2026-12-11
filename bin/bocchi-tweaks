@@ -578,7 +578,7 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
         self.content_title = Adw.WindowTitle(title="Visão Geral", subtitle="Prévia ao vivo e presets rápidos")
         content_header.set_title_widget(self.content_title)
         refresh_btn = Gtk.Button(icon_name="view-refresh-symbolic", tooltip_text="Reaplicar tema agora")
-        refresh_btn.connect("clicked", lambda *_: self._apply_now(force_toast=True))
+        refresh_btn.connect("clicked", lambda *_: (self.preview.reload_wallpaper(), self._refresh_swatches(), self._apply_now(force_toast=True, force_install=True)))
         content_header.pack_end(refresh_btn)
         content_toolbar.add_top_bar(content_header)
 
@@ -598,6 +598,25 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
 
         self._sync_ui_from_state()
         self.nav_list.select_row(self.nav_list.get_row_at_index(0))
+
+        # Watch live wallpaper & color-scheme changes so preview & swatches stay in sync.
+        self._bg_settings = Gio.Settings.new("org.gnome.desktop.background")
+        self._iface_settings = Gio.Settings.new("org.gnome.desktop.interface")
+        self._wp_reload_timer = 0
+        for key in ("picture-uri", "picture-uri-dark"):
+            self._bg_settings.connect(f"changed::{key}", self._on_wallpaper_changed)
+        self._iface_settings.connect("changed::color-scheme", self._on_wallpaper_changed)
+
+    def _on_wallpaper_changed(self, *_args):
+        if self._wp_reload_timer:
+            GLib.source_remove(self._wp_reload_timer)
+        self._wp_reload_timer = GLib.timeout_add(160, self._reload_wallpaper_preview)
+
+    def _reload_wallpaper_preview(self):
+        self._wp_reload_timer = 0
+        self.preview.reload_wallpaper()
+        self._refresh_swatches()
+        return GLib.SOURCE_REMOVE
 
     def _on_nav_selected(self, _lb, row):
         if row is None:
@@ -785,6 +804,7 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
             ("User Themes", "user-theme@gnome-shell-extensions.gcampax.github.com"),
             ("Tiling Shell", "tilingshell@ferrarodomenico.com"),
             ("Wallpaper Carousel", "wallpaper-carousel@alicerce.local"),
+            ("Nandomo Clipboard", "nandomo-clipboard@is-suzart"),
         ):
             present = (ext_root / uuid).is_dir() or (Path("/usr/share/gnome-shell/extensions") / uuid).is_dir()
             row = Adw.ActionRow(title=label, subtitle="Instalada" if present else "Não instalada")
@@ -895,7 +915,7 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
         self._apply_now(force_toast=False)
         return GLib.SOURCE_REMOVE
 
-    def _apply_now(self, force_toast=False, custom_msg=None):
+    def _apply_now(self, force_toast=False, custom_msg=None, force_install=False):
         if self._applying:
             self._dirty = True
             return
@@ -906,13 +926,20 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
             try:
                 clean = save_style(snapshot)
                 scheme = "default" if clean["polarity"] == "light" else "prefer-dark"
-                subprocess.run(["gsettings", "set", "org.gnome.desktop.interface", "color-scheme", scheme], check=False)
+                iface = Gio.Settings.new("org.gnome.desktop.interface")
+                if iface.get_string("color-scheme") != scheme:
+                    iface.set_string("color-scheme", scheme)
+                    Gio.Settings.sync()
                 app_blur = "false" if clean["surface"] == "solid" else "true"
                 panel_blur = "false" if clean["panel"] == "ghost" else "true"
                 dconf_write("/org/gnome/shell/extensions/blur-my-shell/applications/blur", app_blur)
                 dconf_write("/org/gnome/shell/extensions/blur-my-shell/panel/blur", panel_blur)
+                svc_active = subprocess.run(
+                    ["systemctl", "--user", "is-active", "wallpaper-carousel-palette.service"],
+                    capture_output=True, text=True, check=False,
+                ).stdout.strip() == "active"
                 script = EXT_DIR / "wallpaper_palette.py"
-                if script.is_file():
+                if script.is_file() and (force_install or not svc_active):
                     subprocess.run([sys.executable, "-B", str(script), "--install"], check=False)
             finally:
                 GLib.idle_add(self._on_apply_done, force_toast, custom_msg)

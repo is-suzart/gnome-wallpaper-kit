@@ -20,6 +20,7 @@ CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 BIN_HOME="$HOME/.local/bin"
 
 EXT_UUID="wallpaper-carousel@alicerce.local"
+CLIPBOARD_UUID="nandomo-clipboard@is-suzart"
 EXT_DIR="$DATA_HOME/gnome-shell/extensions"
 THEMES_DIR="$DATA_HOME/themes"
 ICONS_DIR="$DATA_HOME/icons"
@@ -307,6 +308,15 @@ install_local_assets() {
   glib-compile-schemas --strict "$EXT_DIR/$EXT_UUID/schemas"
   ok "Extensão $EXT_UUID instalada e schema compilado."
 
+  if [[ -d "$ROOT/extension/$CLIPBOARD_UUID" ]]; then
+    rm -rf "${EXT_DIR:?}/$CLIPBOARD_UUID"
+    cp -a "$ROOT/extension/$CLIPBOARD_UUID" "$EXT_DIR/$CLIPBOARD_UUID"
+    if [[ -d "$EXT_DIR/$CLIPBOARD_UUID/schemas" ]]; then
+      glib-compile-schemas --strict "$EXT_DIR/$CLIPBOARD_UUID/schemas"
+    fi
+    ok "Extensão $CLIPBOARD_UUID instalada e schema compilado."
+  fi
+
   install -m 0755 "$ROOT/bin/wallpaper-style" "$BIN_HOME/wallpaper-style"
   install -m 0755 "$ROOT/bin/bocchi-tweaks" "$BIN_HOME/bocchi-tweaks"
   mkdir -p "$DATA_HOME/applications" "$DATA_HOME/icons/hicolor/scalable/apps"
@@ -457,6 +467,7 @@ EOF
   # Enable extensions (will activate immediately if already known, or on next login)
   for uuid in \
     "$EXT_UUID" \
+    "$CLIPBOARD_UUID" \
     "user-theme@gnome-shell-extensions.gcampax.github.com" \
     "blur-my-shell@aunetx" \
     "tilingshell@ferrarodomenico.com" \

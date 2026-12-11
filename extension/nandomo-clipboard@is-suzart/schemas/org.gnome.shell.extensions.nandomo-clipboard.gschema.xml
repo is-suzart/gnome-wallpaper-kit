@@ -1,0 +1,11 @@
+<schemalist>
+  <schema id="org.gnome.shell.extensions.nandomo-clipboard" path="/org/gnome/shell/extensions/nandomo-clipboard/">
+    <key name="pinned" type="as"><default>[]</default></key>
+    <key name="pinned-images" type="a(ss)"><default>[]</default></key>
+    <key name="klipy-key" type="s"><default>''</default></key>
+    <key name="open-clipboard" type="as"><default>['&lt;Super&gt;v']</default></key>
+    <key name="show-indicator" type="b"><default>true</default></key>
+    <key name="recent-emojis" type="as"><default>[]</default></key>
+    <key name="recent-kaomojis" type="as"><default>[]</default></key>
+  </schema>
+</schemalist>

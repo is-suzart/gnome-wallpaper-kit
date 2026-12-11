@@ -86,7 +86,9 @@ def save_style(style, path=None):
     target = Path(path) if path else style_config_path()
     target.parent.mkdir(parents=True, exist_ok=True)
     clean = normalize_style(style)
-    target.write_text(json.dumps(clean, indent=2) + "\n")
+    tmp = target.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(clean, indent=2) + "\n")
+    tmp.replace(target)
     return clean
 
 

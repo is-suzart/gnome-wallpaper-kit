@@ -1,0 +1,9 @@
+{
+  "uuid": "nandomo-clipboard@is-suzart",
+  "name": "Nandomo Clipboard",
+  "description": "Painel centralizado de área de transferência com textos, imagens, fixados, emojis, kaomojis e GIFs do Klipy.",
+  "shell-version": ["51"],
+  "settings-schema": "org.gnome.shell.extensions.nandomo-clipboard",
+  "url": "https://github.com/is-suzart/nandomo-clipboard",
+  "version": 2
+}

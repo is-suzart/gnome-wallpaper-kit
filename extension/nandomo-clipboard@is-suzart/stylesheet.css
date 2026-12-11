@@ -1,0 +1,454 @@
+/* Windows 11 Fluent-inspired centered dark glass modal for GNOME 51 */
+
+.nd-dialog {
+    background-color: rgba(25, 27, 33, 0.96);
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    border-radius: 18px;
+    padding: 0;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.62);
+}
+
+.nd-dialog .modal-dialog-content-box {
+    padding: 16px;
+    spacing: 0;
+}
+
+.nd-root {
+    width: 444px;
+    spacing: 12px;
+}
+
+/* Row 1: Search bar + top icon buttons */
+.nd-topbar {
+    spacing: 8px;
+}
+
+.nd-search {
+    background-color: rgba(255, 255, 255, 0.075);
+    border: 1.5px solid rgba(255, 255, 255, 0.1);
+    border-radius: 10px;
+    padding: 7px 12px;
+    color: #f3f5f9;
+    font-size: 13px;
+    caret-color: #f3f5f9;
+    selection-background-color: -st-accent-color;
+    selected-color: -st-accent-fg-color;
+}
+
+.nd-search:focus {
+    background-color: rgba(255, 255, 255, 0.11);
+    border-color: -st-accent-color;
+    box-shadow: none;
+}
+
+.nd-search-icon {
+    icon-size: 15px;
+    color: rgba(235, 240, 248, 0.6);
+    padding-right: 6px;
+}
+
+.nd-icon-btn {
+    border-radius: 9px;
+    padding: 7px;
+    color: rgba(235, 240, 248, 0.8);
+    transition-duration: 120ms;
+}
+
+.nd-icon-btn:hover {
+    background-color: rgba(255, 255, 255, 0.11);
+    color: #ffffff;
+}
+
+.nd-icon-btn:focus {
+    box-shadow: inset 0 0 0 2px -st-accent-color;
+}
+
+.nd-top-btn {
+    background-color: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    min-width: 34px;
+    min-height: 34px;
+}
+
+.nd-paused-btn {
+    background-color: rgba(245, 194, 17, 0.22);
+    border-color: rgba(245, 194, 17, 0.45);
+    color: #f9d85b;
+}
+
+.nd-btn-icon {
+    icon-size: 16px;
+}
+
+/* Row 2: Segmented Pill Tab Bar */
+.nd-tabbar {
+    background-color: rgba(255, 255, 255, 0.055);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 11px;
+    padding: 4px;
+}
+
+.nd-tab {
+    border-radius: 8px;
+    padding: 7px 6px;
+    color: rgba(230, 235, 245, 0.72);
+    transition-duration: 120ms;
+}
+
+.nd-tab:hover {
+    background-color: rgba(255, 255, 255, 0.07);
+    color: #ffffff;
+}
+
+.nd-tab:checked {
+    background-color: rgba(255, 255, 255, 0.16);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    color: #ffffff;
+    font-weight: 700;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
+}
+
+.nd-tab:focus {
+    box-shadow: inset 0 0 0 2px -st-accent-color;
+}
+
+.nd-tab-inner {
+    spacing: 6px;
+}
+
+.nd-tab-icon {
+    icon-size: 15px;
+}
+
+.nd-tab-glyph {
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.nd-tab-label {
+    font-size: 12.5px;
+}
+
+/* Row 3: Section sub-header */
+.nd-section-bar {
+    spacing: 8px;
+    padding: 0 2px;
+}
+
+.nd-section-title {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #edf1f7;
+}
+
+.nd-filter-pills {
+    spacing: 4px;
+    padding-left: 4px;
+}
+
+.nd-mini-pill {
+    padding: 3px 9px;
+    border-radius: 99px;
+    font-size: 11.5px;
+    color: rgba(226, 232, 242, 0.72);
+    background-color: rgba(255, 255, 255, 0.05);
+}
+
+.nd-mini-pill:hover {
+    background-color: rgba(255, 255, 255, 0.11);
+    color: #ffffff;
+}
+
+.nd-mini-pill:checked {
+    background-color: rgba(53, 132, 228, 0.26);
+    color: #8cc2ff;
+    font-weight: 700;
+}
+
+.nd-clear-btn {
+    padding: 4px 11px;
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 600;
+    color: rgba(235, 240, 248, 0.85);
+    background-color: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.nd-clear-btn:hover {
+    background-color: rgba(224, 27, 36, 0.24);
+    border-color: rgba(246, 97, 81, 0.45);
+    color: #ffb3aa;
+}
+
+/* Row 4: Scroll area & Group labels */
+.nd-scroll {
+    height: 360px;
+}
+
+.nd-rows {
+    spacing: 8px;
+    padding-right: 12px;
+}
+
+.nd-group-label {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: rgba(210, 220, 235, 0.56);
+    padding: 4px 2px 0 2px;
+}
+
+/* Clipboard Cards (Windows 11 style) */
+.nd-card {
+    background-color: rgba(255, 255, 255, 0.068);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
+    padding: 6px 6px 6px 8px;
+    spacing: 6px;
+    transition-duration: 120ms;
+}
+
+.nd-card:hover {
+    background-color: rgba(255, 255, 255, 0.105);
+    border-color: rgba(255, 255, 255, 0.15);
+}
+
+.nd-card-pinned {
+    background-color: rgba(53, 132, 228, 0.1);
+    border-color: rgba(98, 160, 234, 0.28);
+}
+
+.nd-card-pinned:hover {
+    background-color: rgba(53, 132, 228, 0.15);
+    border-color: rgba(98, 160, 234, 0.42);
+}
+
+.nd-card-main {
+    border-radius: 8px;
+    padding: 6px 8px;
+    text-align: left;
+}
+
+.nd-card-main:focus {
+    box-shadow: inset 0 0 0 2px -st-accent-color;
+}
+
+.nd-card-text {
+    font-size: 13px;
+    color: #eef2f8;
+    line-height: 1.38;
+}
+
+.nd-card-image-body {
+    spacing: 12px;
+}
+
+.nd-thumb-frame {
+    background-color: rgba(0, 0, 0, 0.28);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 8px;
+}
+
+.nd-card-image-meta {
+    spacing: 3px;
+}
+
+.nd-card-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: #f3f6fb;
+}
+
+.nd-card-sub {
+    font-size: 11.5px;
+    color: rgba(215, 224, 238, 0.62);
+}
+
+.nd-card-actions {
+    spacing: 2px;
+}
+
+.nd-card-action {
+    padding: 6px;
+    border-radius: 7px;
+    color: rgba(220, 228, 240, 0.56);
+}
+
+.nd-card-action:hover {
+    background-color: rgba(255, 255, 255, 0.12);
+    color: #ffffff;
+}
+
+.nd-pin-active {
+    color: #78b7ff;
+    background-color: rgba(53, 132, 228, 0.2);
+}
+
+.nd-pin-active:hover {
+    color: #a8d2ff;
+    background-color: rgba(53, 132, 228, 0.32);
+}
+
+.nd-delete-btn:hover {
+    background-color: rgba(224, 27, 36, 0.24);
+    color: #ff9c92;
+}
+
+/* Emoji Grid */
+.nd-emoji-tile {
+    font-size: 21px;
+    min-height: 40px;
+    border-radius: 9px;
+    background-color: rgba(255, 255, 255, 0.035);
+    transition-duration: 100ms;
+}
+
+.nd-emoji-tile:hover {
+    background-color: rgba(255, 255, 255, 0.13);
+}
+
+.nd-emoji-tile:focus {
+    box-shadow: inset 0 0 0 2px -st-accent-color;
+}
+
+/* Kaomoji Grid (Windows 11 3-column rounded cards) */
+.nd-kaomoji-tile {
+    min-height: 42px;
+    padding: 6px 8px;
+    border-radius: 10px;
+    background-color: rgba(255, 255, 255, 0.062);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    color: #eff3fa;
+    transition-duration: 100ms;
+}
+
+.nd-kaomoji-tile:hover {
+    background-color: rgba(255, 255, 255, 0.13);
+    border-color: rgba(255, 255, 255, 0.16);
+}
+
+.nd-kaomoji-tile:focus {
+    background-color: rgba(53, 132, 228, 0.2);
+    border-color: -st-accent-color;
+    box-shadow: inset 0 0 0 1px -st-accent-color;
+}
+
+.nd-kaomoji-label {
+    font-size: 12.5px;
+    color: #f0f4fa;
+}
+
+/* Kaomoji Bottom Category Bar */
+.nd-catbar {
+    spacing: 4px;
+    padding-top: 4px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.nd-cat-pill {
+    padding: 5px 4px;
+    border-radius: 8px;
+    font-size: 11.5px;
+    color: rgba(220, 228, 240, 0.68);
+}
+
+.nd-cat-pill:hover {
+    background-color: rgba(255, 255, 255, 0.09);
+    color: #ffffff;
+}
+
+.nd-cat-pill:checked {
+    background-color: rgba(53, 132, 228, 0.25);
+    color: #8cc2ff;
+    font-weight: 700;
+}
+
+/* GIF Grid */
+.nd-gif-tile {
+    padding: 4px;
+    border-radius: 11px;
+    background-color: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.nd-gif-tile:hover {
+    background-color: rgba(255, 255, 255, 0.13);
+    border-color: rgba(255, 255, 255, 0.2);
+}
+
+.nd-gif-tile:focus {
+    box-shadow: inset 0 0 0 2px -st-accent-color;
+}
+
+.nd-gif-placeholder {
+    font-size: 11.5px;
+    color: rgba(225, 232, 244, 0.72);
+    padding: 4px;
+}
+
+/* Empty State */
+.nd-empty-box {
+    spacing: 8px;
+    padding: 56px 24px;
+}
+
+.nd-empty-icon {
+    icon-size: 36px;
+    color: rgba(215, 224, 238, 0.34);
+    padding-bottom: 4px;
+}
+
+.nd-empty-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: rgba(235, 240, 248, 0.86);
+}
+
+.nd-empty-sub {
+    font-size: 12px;
+    color: rgba(210, 220, 235, 0.58);
+}
+
+.nd-accent-btn {
+    margin-top: 8px;
+    padding: 7px 16px;
+    border-radius: 9px;
+    background-color: -st-accent-color;
+    color: -st-accent-fg-color;
+    font-weight: 700;
+    font-size: 12.5px;
+}
+
+/* Footer */
+.nd-footer {
+    spacing: 8px;
+    padding-top: 6px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.nd-status {
+    font-size: 11.5px;
+    color: rgba(210, 220, 235, 0.58);
+}
+
+.nd-hint {
+    font-size: 11px;
+    color: rgba(210, 220, 235, 0.42);
+}
+
+.nd-pagination {
+    spacing: 4px;
+}
+
+.nd-page-btn {
+    padding: 4px 6px;
+    border-radius: 7px;
+    background-color: rgba(255, 255, 255, 0.06);
+}
+
+.nd-page-counter {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: rgba(230, 236, 246, 0.8);
+    padding: 0 6px;
+}

@@ -396,40 +396,52 @@ def publish(image, data_home, state, current_wallpaper, interface):
     return True
 
 
-def refresh_desktop(interface, data_home):
-    motion = Gio.Settings.new("org.gnome.desktop.a11y.interface")
-    temporary_motion = "no-preference" if motion.get_string("reduced-motion") == "reduce" else "reduce"
-    changes = [(motion, "reduced-motion", temporary_motion)]
-    # The trailing slash resolves to the same theme directory. GTK 3, the
-    # icon caches, and user-theme see a new setting and reload without loading another theme.
-    gtk_theme = interface.get_string("gtk-theme")
-    if gtk_theme in (DYNAMIC_THEME, GTK_STYLES[0][0]):
-        changes.append((interface, "gtk-theme", gtk_theme + "/"))
-    icon_theme = interface.get_string("icon-theme")
-    if icon_theme in (DYNAMIC_ICONS, *LEGACY_DYNAMIC_ICONS):
-        changes.append((interface, "icon-theme", icon_theme + "/"))
-    user_theme = extension_settings(data_home, *USER_THEME_EXT)
-    if user_theme is not None and user_theme.get_string("name") in (DYNAMIC_SHELL, *LEGACY_DYNAMIC_THEMES):
-        changes.append((user_theme, "name", user_theme.get_string("name") + "/"))
-    applied = []
+def refresh_desktop(interface, data_home, state=None):
+    lock_file = (state / "refresh.lock") if state is not None else None
+    lock_stream = lock_file.open("a") if lock_file is not None else None
     try:
-        for settings, key, temporary in changes:
-            original = settings.get_user_value(key)
-            if settings.set_string(key, temporary):
-                applied.append((settings, key, original, temporary))
-        if applied:
+        if lock_stream is not None:
+            fcntl.flock(lock_stream, fcntl.LOCK_EX)
+        motion = Gio.Settings.new("org.gnome.desktop.a11y.interface")
+        temporary_motion = "no-preference" if motion.get_string("reduced-motion") == "reduce" else "reduce"
+        changes = [(motion, "reduced-motion", temporary_motion, None)]
+        # The trailing slash resolves to the same theme directory. GTK 3, the
+        # icon caches, and user-theme see a new setting and reload without loading another theme.
+        gtk_clean = interface.get_string("gtk-theme").rstrip("/")
+        if gtk_clean in (DYNAMIC_THEME, GTK_STYLES[0][0]):
+            changes.append((interface, "gtk-theme", gtk_clean + "/", gtk_clean))
+        icon_clean = interface.get_string("icon-theme").rstrip("/")
+        if icon_clean in (DYNAMIC_ICONS, *LEGACY_DYNAMIC_ICONS):
+            changes.append((interface, "icon-theme", icon_clean + "/", icon_clean))
+        user_theme = extension_settings(data_home, *USER_THEME_EXT)
+        if user_theme is not None:
+            shell_clean = user_theme.get_string("name").rstrip("/")
+            if shell_clean in (DYNAMIC_SHELL, *LEGACY_DYNAMIC_THEMES):
+                changes.append((user_theme, "name", shell_clean + "/", shell_clean))
+        applied = []
+        try:
+            for settings, key, temporary, clean_restore in changes:
+                original = settings.get_user_value(key)
+                if settings.set_string(key, temporary):
+                    applied.append((settings, key, original, temporary, clean_restore))
+            if applied:
+                Gio.Settings.sync()
+                time.sleep(0.18)
+        finally:
+            # Always restore to a clean (non-slashed) name; respect external changes.
+            for settings, key, original, temporary, clean_restore in reversed(applied):
+                if settings.get_string(key) != temporary:
+                    continue
+                if clean_restore is not None:
+                    settings.set_string(key, clean_restore)
+                elif original is None:
+                    settings.reset(key)
+                else:
+                    settings.set_value(key, original)
             Gio.Settings.sync()
-            time.sleep(0.18)
     finally:
-        # Respect a setting changed outside this process during the refresh.
-        for settings, key, original, temporary in reversed(applied):
-            if settings.get_string(key) != temporary:
-                continue
-            if original is None:
-                settings.reset(key)
-            else:
-                settings.set_value(key, original)
-        Gio.Settings.sync()
+        if lock_stream is not None:
+            lock_stream.close()
 
 
 def watch(data_home, state):
@@ -455,7 +467,7 @@ def watch(data_home, state):
             if revision == latest:
                 return GLib.SOURCE_REMOVE
             if generate(image, data_home, state, current_wallpaper=read_wallpaper, interface=interface):
-                refresh_desktop(interface, data_home)
+                refresh_desktop(interface, data_home, state)
             latest = revision
         except (OSError, ValueError, GLib.Error) as error:
             print(f"Erro ao atualizar a paleta: {error}", file=sys.stderr, flush=True)
@@ -504,17 +516,17 @@ def main():
     generate(image, data_home, state, interface=interface)
     install_css(data_home, state / "current/palette.css")
     install_gtk4_loader(data_home, state)
-    if interface.get_string("gtk-theme") in (GTK_STYLES[0][0], *LEGACY_DYNAMIC_THEMES):
+    if interface.get_string("gtk-theme").rstrip("/") in (GTK_STYLES[0][0], *LEGACY_DYNAMIC_THEMES):
         interface.set_string("gtk-theme", DYNAMIC_THEME)
         Gio.Settings.sync()
-    if interface.get_string("icon-theme") in (BASE_ICONS, *LEGACY_DYNAMIC_ICONS):
+    if interface.get_string("icon-theme").rstrip("/") in (BASE_ICONS, *LEGACY_DYNAMIC_ICONS):
         interface.set_string("icon-theme", DYNAMIC_ICONS)
         Gio.Settings.sync()
     user_theme = extension_settings(data_home, *USER_THEME_EXT)
-    if user_theme is not None and user_theme.get_string("name") in (BASE_SHELL, *LEGACY_DYNAMIC_THEMES):
+    if user_theme is not None and user_theme.get_string("name").rstrip("/") in (BASE_SHELL, *LEGACY_DYNAMIC_THEMES):
         user_theme.set_string("name", DYNAMIC_SHELL)
         Gio.Settings.sync()
-    refresh_desktop(interface, data_home)
+    refresh_desktop(interface, data_home, state)
 
 
 if __name__ == "__main__":
