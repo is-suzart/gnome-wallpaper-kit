@@ -645,7 +645,7 @@ def shell_center_color(colors, mode):
     return colors["83b9b8"]
 
 
-def shell_variant_css(style, colors):
+def shell_variant_css(style, colors, workspace_thumb=None):
     """Composable GNOME Shell CSS layer for panel architecture and glass/soft overrides."""
     cfg = normalize_style(style)
     panel = cfg["panel"]
@@ -845,10 +845,22 @@ def shell_variant_css(style, colors):
 }}
 """)
 
+    if workspace_thumb:
+        blocks.append(f"""
+.workspace-thumbnails .workspace-thumbnail,
+.overview-components-dark #overviewGroup .workspace-thumbnail,
+.overview-components-light #overviewGroup .workspace-thumbnail,
+.overview-components-transparent #overviewGroup .workspace-thumbnail {{
+  background-image: url("{workspace_thumb}");
+  background-size: cover;
+  border-radius: 12px;
+}}
+""")
+
     return "".join(blocks)
 
 
-def recolor_shell_css(css, colors, style=None):
+def recolor_shell_css(css, colors, style=None, workspace_thumb=None):
     def substitute(match):
         literal, rgba, red, green, blue, opacity = match.groups()
         if literal:
@@ -865,7 +877,7 @@ def recolor_shell_css(css, colors, style=None):
         return f"rgba({nr}, {ng}, {nb}, {opacity})" if rgba and opacity else f"rgb({nr}, {ng}, {nb})"
 
     recolored = CSS_COLOR.sub(substitute, css)
-    return recolored + shell_variant_css(style, colors)
+    return recolored + shell_variant_css(style, colors, workspace_thumb=workspace_thumb)
 
 
 def recolor_shell_svg(svg, colors):

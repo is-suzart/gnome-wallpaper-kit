@@ -2,6 +2,7 @@
 
 import argparse
 import fcntl
+import hashlib
 import json
 import math
 import os
@@ -13,7 +14,10 @@ import sys
 import tempfile
 import time
 
-from gi.repository import Gio, GLib, GLibUnix
+import gi
+
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import GdkPixbuf, Gio, GLib, GLibUnix
 
 from app_integrations import sync_integrations
 from appearance_themes import discover_themes, index_theme, inherited_themes
@@ -244,16 +248,41 @@ def install_shell_theme(theme_dir, shell_dir, data_home):
         (theme_dir / "gtk-4.0").symlink_to(gtk4_src, target_is_directory=True)
 
 
-def render_shell(source, target, colors, style=None):
+def render_workspace_thumb(image, assets_dir):
+    if not image:
+        return None
+    try:
+        pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(image), 640, 640, True)
+        if pixbuf.get_has_alpha():
+            ok, data = pixbuf.save_to_bufferv("png", [], [])
+            ext = "png"
+        else:
+            ok, data = pixbuf.save_to_bufferv("jpeg", ["quality"], ["88"])
+            ext = "jpg"
+        if not ok or not data:
+            return None
+        digest = hashlib.sha256(data).hexdigest()[:12]
+        name = f"workspace-thumb-{digest}.{ext}"
+        assets_dir.mkdir(parents=True, exist_ok=True)
+        (assets_dir / name).write_bytes(data)
+        return f"assets/{name}"
+    except Exception:
+        return None
+
+
+def render_shell(source, target, colors, style=None, wallpaper_image=None):
     target.mkdir(parents=True)
+    assets_target = target / "assets"
+    assets_target.mkdir(parents=True, exist_ok=True)
+    thumb_rel = render_workspace_thumb(wallpaper_image, assets_target)
     css_source = source / "gnome-shell.css"
-    (target / "gnome-shell.css").write_text(recolor_shell_css(css_source.read_text(), colors, style))
+    (target / "gnome-shell.css").write_text(
+        recolor_shell_css(css_source.read_text(), colors, style, workspace_thumb=thumb_rel)
+    )
     for entry in sorted(source.iterdir()):
         if entry.name == "gnome-shell.css":
             continue
         if entry.name == "assets" and entry.is_dir():
-            assets_target = target / "assets"
-            assets_target.mkdir(parents=True)
             for asset in sorted(entry.iterdir()):
                 if asset.suffix == ".svg" and not asset.is_symlink():
                     svg = asset.read_text()
@@ -482,7 +511,7 @@ def publish(image, data_home, state, current_wallpaper, interface):
                 shutil.rmtree(icon_output)
             render_icons(source, icon_output, folder_palette)
         if (shell_source / "gnome-shell.css").is_file():
-            render_shell(shell_source, generation / "gnome-shell", s_colors, style)
+            render_shell(shell_source, generation / "gnome-shell", s_colors, style, wallpaper_image=image)
         if current_wallpaper is not None and current_wallpaper() != image:
             return False
         if interface is not None and icon_base_theme(data_home, interface.get_string("icon-theme")) != base:
