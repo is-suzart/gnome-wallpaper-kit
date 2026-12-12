@@ -71,5 +71,19 @@ export default class ClipboardPreferences extends ExtensionPreferences {
         const keyRow = new Adw.PasswordEntryRow({title: 'Chave de API do Klipy'});
         settings.bind('klipy-key', keyRow, 'text', Gio.SettingsBindFlags.DEFAULT);
         klipyGroup.add(keyRow);
+
+        const gifModes = [
+            ['file', 'Arquivo (.gif) — cola o GIF animado direto'],
+            ['link', 'Link direto (.gif) — cola a URL do Klipy'],
+        ];
+        const gifModeRow = new Adw.ComboRow({
+            title: 'Ao clicar em um GIF',
+            model: Gtk.StringList.new(gifModes.map(([, label]) => label)),
+            selected: settings.get_string('gif-copy-mode') === 'link' ? 1 : 0,
+        });
+        gifModeRow.connect('notify::selected', () => {
+            settings.set_string('gif-copy-mode', gifModes[gifModeRow.selected][0]);
+        });
+        klipyGroup.add(gifModeRow);
     }
 }

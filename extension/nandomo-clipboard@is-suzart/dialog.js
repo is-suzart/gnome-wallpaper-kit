@@ -93,7 +93,7 @@ function formatTextPreview(text) {
 }
 
 export const ClipboardDialog = GObject.registerClass(class ClipboardDialog extends ModalDialog.ModalDialog {
-    _init({store, catalogs, klipy, settings, clip, openPreferences}) {
+    _init({store, catalogs, klipy, settings, clip, extensionDir, openPreferences}) {
         super._init({
             styleClass: 'nd-dialog',
             destroyOnClose: false,
@@ -105,6 +105,7 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
         this.klipy = klipy;
         this.settings = settings;
         this.clip = clip;
+        this.extensionDir = extensionDir;
         this.openPreferences = openPreferences;
 
         this.isOpen = false;
@@ -299,6 +300,38 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
         this.sectionBar.add_child(this.clearBtn);
         root.add_child(this.sectionBar);
 
+        // Row 3b: GIF copy mode sub-header (used on GIFs tab)
+        this.gifBar = new St.BoxLayout({style_class: 'nd-section-bar', x_expand: true});
+        this.gifBar.add_child(new St.Label({
+            text: 'Copiar GIF como',
+            style_class: 'nd-section-title',
+            y_align: Clutter.ActorAlign.CENTER,
+        }));
+        this.gifBar.add_child(new St.Widget({x_expand: true}));
+        const gifModeBox = new St.BoxLayout({style_class: 'nd-filter-pills', y_align: Clutter.ActorAlign.CENTER});
+        this.gifModeFileBtn = new St.Button({
+            label: 'Arquivo (.gif)',
+            can_focus: true,
+            style_class: 'nd-mini-pill',
+        });
+        this.gifModeFileBtn.connect('clicked', () => {
+            this.settings.set_string('gif-copy-mode', 'file');
+            this._syncGifMode();
+        });
+        this.gifModeLinkBtn = new St.Button({
+            label: 'Link',
+            can_focus: true,
+            style_class: 'nd-mini-pill',
+        });
+        this.gifModeLinkBtn.connect('clicked', () => {
+            this.settings.set_string('gif-copy-mode', 'link');
+            this._syncGifMode();
+        });
+        gifModeBox.add_child(this.gifModeFileBtn);
+        gifModeBox.add_child(this.gifModeLinkBtn);
+        this.gifBar.add_child(gifModeBox);
+        root.add_child(this.gifBar);
+
         // Row 4: Scrollable content area
         this.scroll = new St.ScrollView({
             style_class: 'nd-scroll',
@@ -409,14 +442,23 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
             const scrollH = Math.max(240, Math.min(372, monitor.height - 290));
             this.scroll.set_style(`height: ${scrollH}px;`);
         }
+        this.cancelMedia();
+        this.tab = 'history';
+        this.historyFilter = 'all';
+        this.page = 0;
+        this.gifs = [];
         this.feedback = '';
+        this.search.hint_text = SEARCH_HINTS.history;
+        this.suppressSearch = true;
+        this.search.set_text('');
+        this.suppressSearch = false;
+        this.scroll.vadjustment.value = 0;
         this._syncHeaderState();
         this.initialKeyFocus = this.search;
         if (!super.open()) return false;
         this.isOpen = true;
         this.render();
         this.search.grab_key_focus();
-        if (this.tab === 'gif') this.searchGifs();
         return true;
     }
 
@@ -471,6 +513,8 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
         }
 
         this.sectionBar.visible = this.tab === 'history';
+        this.gifBar.visible = this.tab === 'gif';
+        if (this.tab === 'gif') this._syncGifMode();
         this.categoryBar.visible = this.tab === 'kaomoji';
         this.rows.destroy_all_children();
         this.pagination.destroy_all_children();
@@ -893,7 +937,31 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
         }
     }
 
+    _syncGifMode() {
+        const mode = this.settings.get_string('gif-copy-mode') === 'link' ? 'link' : 'file';
+        if (mode === 'link') {
+            this.gifModeLinkBtn.add_style_pseudo_class('checked');
+            this.gifModeFileBtn.remove_style_pseudo_class('checked');
+        } else {
+            this.gifModeLinkBtn.remove_style_pseudo_class('checked');
+            this.gifModeFileBtn.add_style_pseudo_class('checked');
+        }
+    }
+
+    async copyGifBytes(bytes, title, cancellable = null) {
+        this.store.pendingGifTitle = title || 'GIF';
+        const res = await this.store.serveGifClipboard(this.extensionDir, bytes, title, cancellable);
+        if (res.ok) return {multiMime: true, file: res.file};
+        const uriBytes = new GLib.Bytes(new TextEncoder().encode(`${res.file.get_uri()}\r\n`));
+        this.clip.set_content(TARGET, 'text/uri-list', uriBytes);
+        return {multiMime: false, file: res.file, uriBytes};
+    }
+
     copyItem(item) {
+        if (item.bytes && item.mime === 'image/gif') {
+            this.copyGifBytes(item.bytes, item.title).finally(() => this.close());
+            return;
+        }
         if (item.bytes) this.clip.set_content(TARGET, item.mime, item.bytes);
         else this.clip.set_text(TARGET, item.text);
         this.close();
@@ -956,18 +1024,29 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
 
     async copyGif(gif) {
         this.cancelMedia();
+        if (this.settings.get_string('gif-copy-mode') === 'link') {
+            if (!gif.url) {
+                this.statusLabel.text = 'URL do GIF indisponível.';
+                return;
+            }
+            this.clip.set_text(TARGET, gif.url);
+            this.close();
+            return;
+        }
         const request = this.gifRequest = new Gio.Cancellable();
         this.statusLabel.text = 'Baixando GIF…';
         try {
             const bytes = await this.klipy.download(gif.url, request);
             if (request.is_cancelled()) return;
-            this.store.pendingGifTitle = gif.title || 'GIF';
-            this.clip.set_content(TARGET, 'image/gif', bytes);
-            const confirmed = await new Promise(resolve =>
-                this.clip.get_content(TARGET, 'image/gif', (_, data) => resolve(data?.equal(bytes)))
-            );
+            const res = await this.copyGifBytes(bytes, gif.title, request);
             if (request.is_cancelled()) return;
-            if (!confirmed) throw new Error('Clipboard não confirmou o GIF');
+            if (!res.multiMime) {
+                const confirmed = await new Promise(resolve =>
+                    this.clip.get_content(TARGET, 'text/uri-list', (_, data) => resolve(data?.equal(res.uriBytes)))
+                );
+                if (request.is_cancelled()) return;
+                if (!confirmed) throw new Error('Clipboard não confirmou o GIF');
+            }
             this.close();
         } catch {
             this.store.pendingGifTitle = null;

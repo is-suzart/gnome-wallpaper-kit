@@ -2,14 +2,57 @@ import GdkPixbuf from 'gi://GdkPixbuf';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
+Gio._promisify(Gio.DataInputStream.prototype, 'read_line_async', 'read_line_finish_utf8');
+
 export const IMAGE_TYPES = ['image/gif', 'image/png', 'image/jpeg', 'image/webp'];
 export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const HISTORY_IMAGE_BUDGET = 32 * 1024 * 1024;
 const PINNED_IMAGE_BUDGET = 32 * 1024 * 1024;
 const MAX_HISTORY = 60;
 const MAX_PINS = 60;
+const MAX_CACHED_GIFS = 40;
 const MAX_TEXT_LENGTH = 16384;
 const SENSITIVE_MIME_RE = /password|secret|sensitive|concealed|x-kde-passwordmanagerhint/i;
+const EXT_TO_MIME = {
+    '.gif': 'image/gif',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.webp': 'image/webp',
+};
+
+export function mimeForPath(path) {
+    if (!path) return null;
+    const dot = path.lastIndexOf('.');
+    if (dot < 0) return null;
+    return EXT_TO_MIME[path.slice(dot).toLowerCase()] ?? null;
+}
+
+export function parseSingleFileUri(uriList) {
+    if (!uriList) return null;
+    const lines = uriList
+        .split(/\r?\n/)
+        .map(line => line.trim())
+        .filter(line => line && !line.startsWith('#'));
+    if (lines.length !== 1 || !lines[0].startsWith('file://')) return null;
+    try {
+        const file = Gio.File.new_for_uri(lines[0]);
+        return file.get_path() ? file : null;
+    } catch {
+        return null;
+    }
+}
+
+function slugifyTitle(title) {
+    const slug = String(title ?? '')
+        .normalize('NFD')
+        .replace(/\p{M}/gu, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 32);
+    return slug || 'gif';
+}
 
 export function isSensitiveMimeList(mimetypes) {
     return Array.isArray(mimetypes) && mimetypes.some(t => SENSITIVE_MIME_RE.test(t));
@@ -74,11 +117,107 @@ export class ClipboardStore {
         this.pins = [];
         this.paused = false;
         this.pendingGifTitle = null;
+        this.gifHelper = null;
         this.listeners = new Set();
         this.pinDir = Gio.File.new_for_path(
             GLib.build_filenamev([GLib.get_user_data_dir(), 'nandomo-clipboard', 'favorites'])
         );
+        this.gifCacheDir = Gio.File.new_for_path(
+            GLib.build_filenamev([GLib.get_user_cache_dir(), 'nandomo-clipboard', 'gifs'])
+        );
         this._loadPins();
+    }
+
+    cacheGif(bytes, title) {
+        const raw = bytes.get_data();
+        const hash = GLib.compute_checksum_for_data(GLib.ChecksumType.SHA256, raw);
+        const filename = `${slugifyTitle(title)}-${hash.slice(0, 8)}.gif`;
+        if (!this.gifCacheDir.query_exists(null))
+            this.gifCacheDir.make_directory_with_parents(null);
+        const file = this.gifCacheDir.get_child(filename);
+        file.replace_contents(raw, null, false, Gio.FileCreateFlags.REPLACE_DESTINATION, null);
+        this._pruneGifCache(filename);
+        return file;
+    }
+
+    stopGifHelper() {
+        if (!this.gifHelper) return;
+        const proc = this.gifHelper;
+        this.gifHelper = null;
+        try {
+            proc.send_signal(15);
+        } catch {
+            /* Already exited. */
+        }
+    }
+
+    async serveGifClipboard(extensionDir, bytes, title, cancellable = null) {
+        const file = this.cacheGif(bytes, title);
+        this.stopGifHelper();
+        if (!GLib.getenv('DISPLAY'))
+            return {ok: false, file};
+        const helperPath = extensionDir.get_child('copy-gif.py').get_path();
+        let proc = null;
+        let timeoutId = 0;
+        const waiter = new Gio.Cancellable();
+        const cancelToken = cancellable?.connect(() => waiter.cancel());
+        try {
+            proc = Gio.Subprocess.new(
+                ['python3', '-B', helperPath, file.get_path()],
+                Gio.SubprocessFlags.STDOUT_PIPE
+            );
+            this.gifHelper = proc;
+            timeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 2500, () => {
+                timeoutId = 0;
+                waiter.cancel();
+                return GLib.SOURCE_REMOVE;
+            });
+            const stdout = new Gio.DataInputStream({base_stream: proc.get_stdout_pipe()});
+            const [line] = await stdout.read_line_async(GLib.PRIORITY_DEFAULT, waiter);
+            stdout.close(null);
+            const text = typeof line === 'string' ? line : (line ? new TextDecoder().decode(line) : '');
+            if (text.trim() === 'READY')
+                return {ok: true, file};
+        } catch (error) {
+            console.warn(`nandomo-clipboard: gif helper fallback: ${error?.message ?? error}`);
+        } finally {
+            if (timeoutId) GLib.source_remove(timeoutId);
+            if (cancelToken) cancellable.disconnect(cancelToken);
+        }
+        if (proc && this.gifHelper === proc)
+            this.stopGifHelper();
+        return {ok: false, file};
+    }
+
+    _pruneGifCache(keepName) {
+        try {
+            const enumerator = this.gifCacheDir.enumerate_children(
+                'standard::name,time::modified',
+                Gio.FileQueryInfoFlags.NONE,
+                null
+            );
+            const entries = [];
+            let info;
+            while ((info = enumerator.next_file(null)) !== null) {
+                const name = info.get_name();
+                if (!name.endsWith('.gif')) continue;
+                const mtime = info.get_modification_date_time()?.to_unix() ?? 0;
+                entries.push({name, mtime});
+            }
+            enumerator.close(null);
+            if (entries.length <= MAX_CACHED_GIFS) return;
+            entries.sort((a, b) => b.mtime - a.mtime);
+            for (const entry of entries.slice(MAX_CACHED_GIFS)) {
+                if (entry.name === keepName) continue;
+                try {
+                    this.gifCacheDir.get_child(entry.name).delete(null);
+                } catch {
+                    /* Ignore already-removed cache entry. */
+                }
+            }
+        } catch {
+            /* Cache pruning is best-effort. */
+        }
     }
 
     _loadPins() {

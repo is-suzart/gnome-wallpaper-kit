@@ -10,7 +10,15 @@ import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import {createCatalogs} from './catalog.js';
 import {ClipboardDialog} from './dialog.js';
 import {createKlipy} from './klipy.js';
-import {ClipboardStore, IMAGE_TYPES, imageItem, isSensitiveMimeList} from './storage.js';
+import {
+    ClipboardStore,
+    IMAGE_TYPES,
+    MAX_IMAGE_BYTES,
+    imageItem,
+    isSensitiveMimeList,
+    mimeForPath,
+    parseSingleFileUri,
+} from './storage.js';
 
 const TARGET = St.ClipboardType.CLIPBOARD;
 const SUPER_V_RE = /^<Super>v$/i;
@@ -33,6 +41,7 @@ export default class ClipboardExtension extends Extension {
             klipy: this.klipy,
             settings: this.settings,
             clip: this.clip,
+            extensionDir: this.dir,
             openPreferences: () => this.openPreferences(),
         });
 
@@ -118,6 +127,35 @@ export default class ClipboardExtension extends Extension {
                 this.store.rememberText(text);
         });
 
+        if (!mime && mimetypes.includes('text/uri-list')) {
+            const pendingTitle = this.store.pendingGifTitle;
+            this.store.pendingGifTitle = null;
+            this.clip.get_content(TARGET, 'text/uri-list', (_, bytes) => {
+                if (generation !== this.generation || this.store.paused || Main.sessionMode.isLocked) return;
+                try {
+                    const text = bytes ? new TextDecoder().decode(bytes.get_data()) : '';
+                    const file = parseSingleFileUri(text);
+                    const fileMime = file ? mimeForPath(file.get_path()) : null;
+                    if (file && fileMime) {
+                        const info = file.query_info('standard::size', Gio.FileQueryInfoFlags.NONE, null);
+                        if (info.get_size() > 0 && info.get_size() <= MAX_IMAGE_BYTES) {
+                            const [fileBytes] = file.load_bytes(null);
+                            const title = pendingTitle || file.get_basename().replace(/\.[^.]+$/, '');
+                            const item = imageItem(fileMime, fileBytes, title);
+                            if (item) {
+                                this.store.remember(item);
+                                return;
+                            }
+                        }
+                    }
+                } catch {
+                    /* Unreadable URI; fall back to text if offered. */
+                }
+                readText();
+            });
+            return;
+        }
+
         if (!mime) {
             readText();
             return;
@@ -157,6 +195,7 @@ export default class ClipboardExtension extends Extension {
         }
         Main.wm.removeKeybinding('open-clipboard');
         this._restoreSuperV();
+        this.store?.stopGifHelper();
         this.klipy?.close();
         this.dialog?.destroy();
         this.indicator?.destroy();

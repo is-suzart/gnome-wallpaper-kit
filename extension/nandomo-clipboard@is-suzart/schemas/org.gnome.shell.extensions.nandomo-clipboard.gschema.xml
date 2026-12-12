@@ -7,5 +7,6 @@
     <key name="show-indicator" type="b"><default>true</default></key>
     <key name="recent-emojis" type="as"><default>[]</default></key>
     <key name="recent-kaomojis" type="as"><default>[]</default></key>
+    <key name="gif-copy-mode" type="s"><default>'file'</default></key>
   </schema>
 </schemalist>
