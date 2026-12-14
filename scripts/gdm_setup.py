@@ -12,6 +12,8 @@ def digest(data):return hashlib.sha256(data).hexdigest()
 
 HELPER = "/usr/lib/wallpaper-carousel/gdm_setup.py"
 THEME_KEYS = {"cursor-theme", "icon-theme", "gtk-theme", "shell"}
+DYNAMIC_SHELL_NAME = "Bocchi-Material"
+DYNAMIC_SHELL_CSS = "/var/lib/wallpaper-carousel/theme/gnome-shell.css"
 
 
 def atomic(path, content, mode=0o644):
@@ -112,11 +114,21 @@ def set_appearance(root, user, payload):
         lines = ["[org/gnome/desktop/interface]", f"cursor-size={size}"]
         locks = ["/org/gnome/desktop/interface/cursor-size"]
         shell = ""
+        shell_dynamic = False
         try:
             for key, selection in themes.items():
                 name, source = selection["name"], selection["path"]
                 if not isinstance(name, str) or any(ord(c) < 32 for c in name) or "/" in name:
                     raise RuntimeError("Nome de tema inválido")
+                if key == "shell" and name == DYNAMIC_SHELL_NAME:
+                    theme_dir = root / "var/lib/wallpaper-carousel/theme"
+                    theme_dir.mkdir(parents=True, exist_ok=True, mode=0o755)
+                    if root == Path("/"):
+                        account = pwd.getpwnam(user)
+                        os.chown(theme_dir, account.pw_uid, account.pw_gid)
+                    shell = DYNAMIC_SHELL_CSS
+                    shell_dynamic = True
+                    continue
                 folder = "icons" if key in ("icon-theme", "cursor-theme") else "themes"
                 if source:
                     source = Path(source)
@@ -150,7 +162,7 @@ def set_appearance(root, user, payload):
                 files = {
                     settings_file: ("\n".join(lines) + "\n").encode(),
                     locks_file: ("\n".join(locks) + "\n").encode(),
-                    shell_file: (json.dumps({"stylesheet": shell}) + "\n").encode(),
+                    shell_file: (json.dumps({"stylesheet": shell, "dynamic": shell_dynamic}) + "\n").encode(),
                 }
                 for path in (settings_file, locks_file):
                     atomic(staged / path.relative_to(keydir), files[path])
@@ -205,6 +217,7 @@ def setup(root,action,user):
         print('Instalar código root-owned em',ext)
         print('Adicionar system-db:wallpaper-carousel ao perfil GDM, preservando o conteúdo anterior.')
         print('Imagem pública em',data/'images/current.png','para o usuário',user)
+        print('Tema dinâmico do Shell em',data/'theme/gnome-shell.css','para o usuário',user)
         print('Instala o auxiliar de aparência do Bocchi Tweaks. Não reinicia o login.')
         return
     if action in ['remove','update']:
@@ -228,6 +241,10 @@ def setup(root,action,user):
                 if content is not None:
                     target=backup/path.name;target.write_bytes(content);target.chmod(0o600)
             try:
+                theme=data/'theme';theme.mkdir(exist_ok=True,mode=0o755)
+                if root==Path('/'):
+                    account=pwd.getpwnam(user)
+                    os.chown(theme,account.pw_uid,account.pw_gid)
                 for path,content in files.items():
                     atomic(path,content,0o644)
                     saved['written']['/'+str(path.relative_to(root))]=digest(content)
@@ -278,7 +295,10 @@ def setup(root,action,user):
         state.mkdir(parents=True,mode=0o700)
         data.mkdir(mode=0o755)
         images=data/'images';images.mkdir(mode=0o755)
-        if root==Path('/'):os.chown(images,account.pw_uid,account.pw_gid)
+        theme=data/'theme';theme.mkdir(mode=0o755)
+        if root==Path('/'):
+            os.chown(images,account.pw_uid,account.pw_gid)
+            os.chown(theme,account.pw_uid,account.pw_gid)
         write(data/'installed',b'wallpaper-carousel-gdm-v1\n')
         ext.mkdir(parents=True,mode=0o755)
         for name,bytes_ in payload.items():write(ext/name,bytes_)

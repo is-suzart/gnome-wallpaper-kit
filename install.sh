@@ -543,7 +543,8 @@ install_gdm_sync() {
   fi
   info "Configurando sincronização de wallpaper na tela de login (GDM)..."
   if [[ -f /var/lib/wallpaper-carousel/installed ]]; then
-    if ! cmp -s "$ROOT/scripts/gdm_setup.py" /usr/lib/wallpaper-carousel/gdm_setup.py ||
+    if [[ ! -d /var/lib/wallpaper-carousel/theme ]] ||
+       ! cmp -s "$ROOT/scripts/gdm_setup.py" /usr/lib/wallpaper-carousel/gdm_setup.py ||
        ! cmp -s "$ROOT/greeter/extension.js" "/usr/share/gnome-shell/extensions/wallpaper-carousel-greeter@alicerce.local/extension.js"; then
       sudo python3 "$ROOT/scripts/gdm_setup.py" update --user "$USER"
       ok "Complemento GDM atualizado."
@@ -580,6 +581,13 @@ PY
       ok "Wallpaper atual publicado no GDM (/var/lib/wallpaper-carousel/images/current.png)!"
     else
       warn "Não foi possível publicar o wallpaper atual agora; escolha um wallpaper no carrossel para sincronizar."
+    fi
+    local palette_py="$EXT_DIR/$EXT_UUID/wallpaper_palette.py"
+    [[ -f "$palette_py" ]] || palette_py="$ROOT/extension/$EXT_UUID/wallpaper_palette.py"
+    if [[ -d /var/lib/wallpaper-carousel/theme && -f "$palette_py" ]]; then
+      if python3 -B "$palette_py" --install --image "$cur_path" >/dev/null 2>&1; then
+        ok "Tema OKLCH do Shell publicado no GDM (/var/lib/wallpaper-carousel/theme/gnome-shell.css)!"
+      fi
     fi
   else
     warn "Nenhum wallpaper local ativo encontrado agora; assim que aplicar um pelo carrossel, ele sincroniza no GDM."

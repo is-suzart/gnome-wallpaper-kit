@@ -52,6 +52,13 @@ BLUR_PANEL_EXT = (
     "blur-my-shell@aunetx",
     "org.gnome.shell.extensions.blur-my-shell.panel",
 )
+CAROUSEL_EXT = (
+    "wallpaper-carousel@alicerce.local",
+    "org.gnome.shell.extensions.wallpaper-carousel",
+)
+GDM_INSTALLED = Path("/var/lib/wallpaper-carousel/installed")
+GDM_THEME_DIR = Path("/var/lib/wallpaper-carousel/theme")
+GDM_BG_RE = re.compile(r'background-image:\s*url\(["\']?background\.png["\']?\)\s*;')
 GTK_STYLES = (
     ("Graphite-Round-teal-Dark-nord", "gtk-3.0"),
     ("Graphite-Round-teal-nord", "gtk-4.0"),
@@ -297,6 +304,71 @@ def render_shell(source, target, colors, style=None, wallpaper_image=None):
             (target / entry.name).symlink_to(entry.resolve())
 
 
+def sync_gdm_shell_theme(shell_gen_dir, data_home):
+    if (not GDM_INSTALLED.is_file() or GDM_THEME_DIR.is_symlink()
+            or not GDM_THEME_DIR.is_dir() or not os.access(GDM_THEME_DIR, os.W_OK)):
+        return
+    css_dst = GDM_THEME_DIR / "gnome-shell.css"
+    carousel = extension_settings(data_home, *CAROUSEL_EXT)
+    if carousel is not None and not carousel.get_boolean("sync-gdm"):
+        if css_dst.is_file() and not css_dst.is_symlink():
+            css_dst.unlink(missing_ok=True)
+        return
+    user_theme = extension_settings(data_home, *USER_THEME_EXT)
+    if user_theme is not None:
+        active_shell = user_theme.get_string("name").rstrip("/")
+        if active_shell and active_shell not in (DYNAMIC_SHELL, BASE_SHELL, *LEGACY_DYNAMIC_THEMES):
+            return
+    css_src = shell_gen_dir / "gnome-shell.css"
+    if not css_src.is_file():
+        return
+    try:
+        assets_src = shell_gen_dir / "assets"
+        assets_dst = GDM_THEME_DIR / "assets"
+        if assets_src.is_dir():
+            if assets_dst.is_symlink():
+                return
+            assets_dst.mkdir(mode=0o755, exist_ok=True)
+            os.chmod(assets_dst, 0o755)
+            kept = set()
+            for entry in sorted(assets_src.iterdir()):
+                if entry.name.startswith("workspace-thumb-"):
+                    continue
+                resolved = entry.resolve()
+                if not resolved.is_file():
+                    continue
+                data = resolved.read_bytes()
+                target = assets_dst / entry.name
+                kept.add(entry.name)
+                if not target.is_file() or target.is_symlink() or target.read_bytes() != data:
+                    with tempfile.NamedTemporaryFile(dir=assets_dst, prefix=".wc-", delete=False) as tmp:
+                        tmp_path = Path(tmp.name)
+                        try:
+                            tmp.write(data)
+                            tmp.flush()
+                            os.fchmod(tmp.fileno(), 0o644)
+                            tmp_path.replace(target)
+                        finally:
+                            tmp_path.unlink(missing_ok=True)
+            for existing in assets_dst.iterdir():
+                if existing.name not in kept and (existing.is_file() or existing.is_symlink()):
+                    existing.unlink(missing_ok=True)
+        css_text = GDM_BG_RE.sub("background-image: none;", css_src.read_text())
+        css_bytes = css_text.encode("utf-8")
+        if not css_dst.is_file() or css_dst.is_symlink() or css_dst.read_bytes() != css_bytes:
+            with tempfile.NamedTemporaryFile(dir=GDM_THEME_DIR, prefix=".wc-", delete=False) as tmp:
+                tmp_path = Path(tmp.name)
+                try:
+                    tmp.write(css_bytes)
+                    tmp.flush()
+                    os.fchmod(tmp.fileno(), 0o644)
+                    tmp_path.replace(css_dst)
+                finally:
+                    tmp_path.unlink(missing_ok=True)
+    except OSError as error:
+        print(f"Aviso ao sincronizar tema do GDM: {error}", file=sys.stderr, flush=True)
+
+
 def sync_blur_panel(data_home, style):
     bms = extension_settings(data_home, *BLUR_PANEL_EXT)
     if bms is None or style is None:
@@ -519,6 +591,7 @@ def publish(image, data_home, state, current_wallpaper, interface):
         inheritance_changed = install_icons(icon_dir, current / "places", base)
         if (generation / "gnome-shell/gnome-shell.css").is_file():
             install_shell_theme(shell_theme_dir, current / "gnome-shell", data_home)
+            sync_gdm_shell_theme(generation / "gnome-shell", data_home)
         if interface is not None:
             sync_window_border(data_home, interface, colors, style)
             sync_blur_panel(data_home, style)
@@ -652,8 +725,11 @@ def watch(data_home, state):
             sched = normalize_schedule(load_style().get("schedule"))
             period = current_period(sched) if sched["enabled"] else "off"
             icon_theme = interface.get_string("icon-theme").rstrip("/")
+            gdm_sync = (carousel_settings.get_boolean("sync-gdm")
+                        if carousel_settings is not None else False)
+            gdm_ready = GDM_THEME_DIR.is_dir() and os.access(GDM_THEME_DIR, os.W_OK)
             revision = (image, Path(image).stat().st_mtime_ns, interface.get_string("color-scheme"),
-                        style_mtime, period, icon_base_theme(data_home, icon_theme))
+                        style_mtime, period, icon_base_theme(data_home, icon_theme), gdm_sync, gdm_ready)
             if revision == latest and icon_theme == DYNAMIC_ICONS:
                 return GLib.SOURCE_REMOVE
             wait = palette_wait_ms(fade_marker, image)
@@ -681,6 +757,9 @@ def watch(data_home, state):
         background.connect(f"changed::{key}", schedule)
     interface.connect("changed::color-scheme", schedule)
     interface.connect("changed::icon-theme", schedule)
+    carousel_settings = extension_settings(data_home, *CAROUSEL_EXT)
+    if carousel_settings is not None:
+        carousel_settings.connect("changed::sync-gdm", schedule)
     style_dir = style_config_path().parent
     style_dir.mkdir(parents=True, exist_ok=True)
     style_monitor = Gio.File.new_for_path(str(style_dir)).monitor_directory(Gio.FileMonitorFlags.NONE, None)
