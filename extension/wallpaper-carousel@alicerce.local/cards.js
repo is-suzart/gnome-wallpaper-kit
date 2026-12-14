@@ -34,7 +34,7 @@ export class Cards {
         for (const [n, card] of this.cards) {
             card.actor.show();
             if (!visible.has(n)) {
-                card.actor.destroy();
+                this._destroyCard(card);
                 this.cards.delete(n);
             }
         }
@@ -42,15 +42,19 @@ export class Cards {
             if (!this.cards.has(n))
                 this._create(n);
         }
-        const reduced = St.Settings.get().reduced_motion === St.ReducedMotion.REDUCE;
+        const canAnimate = animate && St.Settings.get().enable_animations;
         for (const [n, card] of this.cards) {
             const p = geometry(n - index, this.parent.width, this.parent.height);
+            const innerW = Math.max(1, p.width - 4);
+            const innerH = Math.max(1, p.height - 4);
+            card.innerW = innerW;
+            card.innerH = innerH;
             card.actor.set_size(p.width, p.height);
-            card.preview.set_size(p.width - 4, p.height - 4);
+            card.preview.set_size(innerW, innerH);
             this._fit(card);
             card.actor.remove_all_transitions();
             const params = {x: p.x, y: p.y, scale_x: p.scale, scale_y: p.scale, opacity: p.opacity};
-            if (animate && !reduced)
+            if (canAnimate)
                 card.actor.ease({...params, duration: 180, mode: Clutter.AnimationMode.EASE_OUT_CUBIC});
             else
                 card.actor.set(params);
@@ -74,7 +78,7 @@ export class Cards {
         });
         actor.set_pivot_point(0.5, 0.5);
         const skew = new Graphene.Matrix();
-        skew.init_from_2d(1, 0, -0.28, 1, 0, 0);
+        skew.init_from_2d(1, 0, -0.14, 1, 0, 0);
         actor.set_transform(skew);
         actor.connect('clicked', () => this.choose(n));
         actor.connect('key-focus-in', () => {
@@ -82,45 +86,83 @@ export class Cards {
                 this.choose(n, true);
         });
         this.parent.add_child(actor);
-        const placeholder = new St.Icon({icon_name: 'image-x-generic-symbolic', icon_size: 48});
+        const placeholder = new St.Icon({icon_name: 'image-x-generic-symbolic', icon_size: 40});
         preview.add_child(placeholder);
-        const image = item.path ? St.TextureCache.get_default().load_file_async(
-            Gio.File.new_for_path(item.path), 720, 560, 1, 1) : null;
-        if (image) preview.add_child(image);
+
+        // Own actor for the loaded texture so St.TextureCache cannot overwrite its size/position.
+        const image = new Clutter.Actor({
+            content_gravity: Clutter.ContentGravity.RESIZE_FILL,
+        });
+        preview.add_child(image);
+
         const badge = new St.Icon({
             icon_name: 'starred-symbolic',
-            icon_size: 16,
+            icon_size: 15,
             style_class: 'wc-card-badge',
             visible: this.isFavorite(item),
         });
         preview.add_child(badge);
-        const card = {actor, preview, image, placeholder, badge};
+
+        const loader = item.path ? St.TextureCache.get_default().load_file_async(
+            Gio.File.new_for_path(item.path), 760, 440, 1, 1) : null;
+        const card = {actor, preview, image, loader, loaderSignal: 0, placeholder, badge, innerW: 0, innerH: 0};
         this.cards.set(n, card);
-        image?.connect('notify::content', () => {
-            if (!image.content) return;
-            placeholder.hide();
-            this._fit(card);
-        });
+
+        if (loader) {
+            const onReady = () => {
+                if (!loader.content)
+                    return;
+                image.content = loader.content;
+                this._releaseLoader(card);
+                placeholder.hide();
+                this._fit(card);
+            };
+            card.loaderSignal = loader.connect('notify::content', onReady);
+            onReady();
+        }
     }
 
-    _fit({preview, image, placeholder, badge}) {
-        const width = preview.width;
-        const height = preview.height;
-        placeholder.set_position((width - 48) / 2, (height - 48) / 2);
+    _releaseLoader(card) {
+        if (!card.loader)
+            return;
+        if (card.loaderSignal) {
+            card.loader.disconnect(card.loaderSignal);
+            card.loaderSignal = 0;
+        }
+        card.loader.content = null;
+        card.loader.destroy();
+        card.loader = null;
+    }
+
+    _destroyCard(card) {
+        this._releaseLoader(card);
+        card.actor.destroy();
+    }
+
+    _fit(card) {
+        const {preview, image, placeholder, badge} = card;
+        const width = card.innerW || preview.width;
+        const height = card.innerH || preview.height;
+        if (width <= 0 || height <= 0)
+            return;
+        placeholder.set_position(Math.round((width - 40) / 2), Math.round((height - 40) / 2));
         if (badge)
-            badge.set_position(Math.max(8, width - 34), 10);
-        if (!image?.content || width <= 0 || height <= 0) return;
+            badge.set_position(Math.max(8, width - 32), 8);
+        if (!image.content)
+            return;
         const [ok, w, h] = image.content.get_preferred_size();
-        if (!ok || !w || !h) return;
+        if (!ok || !w || !h)
+            return;
         const scale = Math.max(width / w, height / h);
-        image.set_size(w * scale, h * scale);
-        image.set_position((width - w * scale) / 2, (height - h * scale) / 2);
+        const drawW = Math.ceil(w * scale);
+        const drawH = Math.ceil(h * scale);
+        image.set_size(drawW, drawH);
+        image.set_position(Math.floor((width - drawW) / 2), Math.floor((height - drawH) / 2));
     }
 
     clear() {
-        for (const card of this.cards.values()) {
-            card.actor.destroy();
-        }
+        for (const card of this.cards.values())
+            this._destroyCard(card);
         this.cards.clear();
     }
 

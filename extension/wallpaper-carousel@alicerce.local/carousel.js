@@ -32,6 +32,7 @@ export const Carousel = GObject.registerClass(class Carousel extends ModalDialog
         this.workshopEnabled = this.settings.get_boolean('engine-enabled') && hasEngine();
         this.closed = true;
         this._build();
+        this._setupGlass();
         this._favChangedId = this.settings.connect('changed::favorites', () => this._updateShuffleButton());
         this.connect('closed', () => {
             this.closed = true;
@@ -56,12 +57,31 @@ export const Carousel = GObject.registerClass(class Carousel extends ModalDialog
         super.close();
     }
 
+    _setupGlass() {
+        // Keep modal click-outside-to-close (_eventBlocker) without darkening the wallpaper.
+        if (this._lightbox) {
+            this._lightbox.destroy();
+            this._lightbox = null;
+        }
+        this._backgroundBin.set({
+            x_expand: true,
+            y_expand: true,
+            x_align: Clutter.ActorAlign.FILL,
+            y_align: Clutter.ActorAlign.FILL,
+        });
+        this.dialogLayout.set({
+            x_align: Clutter.ActorAlign.CENTER,
+            y_align: Clutter.ActorAlign.END,
+        });
+    }
+
     _build() {
         const top = new St.BoxLayout({x_expand: true, style_class: 'wc-toolbar'});
-        top.add_child(new St.Label({text: 'Wallpapers', style_class: 'wc-title', x_expand: true}));
+        top.add_child(new St.Label({text: 'Wallpapers', style_class: 'wc-title', x_expand: true,
+            y_align: Clutter.ActorAlign.CENTER}));
         this.sources = new Map();
         for (const [source, label] of [['local', 'Imagens'], ['workshop', 'Workshop'], ['favorites', 'Favoritos']]) {
-            const button = new St.Button({label, style_class: 'button', can_focus: true});
+            const button = new St.Button({label, style_class: 'button wc-pill', can_focus: true});
             button.connect('clicked', () => this._loadSource(source));
             this.sources.set(source, button);
             top.add_child(button);
@@ -93,7 +113,12 @@ export const Carousel = GObject.registerClass(class Carousel extends ModalDialog
             else
                 this.select(n);
         }, item => isFavorite(this.settings, item));
-        const captionRow = new St.BoxLayout({style_class: 'wc-caption-row', x_align: Clutter.ActorAlign.CENTER});
+
+        const footer = new St.BoxLayout({x_expand: true, style_class: 'wc-footer', y_align: Clutter.ActorAlign.CENTER});
+        const metaCol = new St.BoxLayout({
+            orientation: Clutter.Orientation.VERTICAL, x_expand: true, style_class: 'wc-meta',
+        });
+        const captionRow = new St.BoxLayout({style_class: 'wc-caption-row', y_align: Clutter.ActorAlign.CENTER});
         this.starIcon = new St.Icon({icon_name: 'non-starred-symbolic'});
         this.starButton = new St.Button({style_class: 'button wc-star', can_focus: true,
             accessible_name: 'Favoritar wallpaper', child: this.starIcon, visible: false});
@@ -103,14 +128,23 @@ export const Carousel = GObject.registerClass(class Carousel extends ModalDialog
         this.caption.clutter_text.ellipsize = Pango.EllipsizeMode.MIDDLE;
         captionRow.add_child(this.starButton);
         captionRow.add_child(this.caption);
-        this.contentLayout.add_child(captionRow);
-        this.hint = new St.Label({text: '← → ou scroll para navegar · F favoritar · Enter aplicar · Esc sair',
-            style_class: 'wc-hint', x_align: Clutter.ActorAlign.CENTER});
-        this.contentLayout.add_child(this.hint);
-        this.setButtons([
-            {label: 'Aplicar', action: () => this._apply(), default: true},
-        ]);
-        this.buttonLayout.add_style_class_name('wc-actions');
+        metaCol.add_child(captionRow);
+        this.hint = new St.Label({text: '← → ou scroll · F favoritar · Enter aplicar · Esc sair',
+            style_class: 'wc-hint', x_align: Clutter.ActorAlign.START});
+        metaCol.add_child(this.hint);
+        footer.add_child(metaCol);
+
+        this.applyButton = new St.Button({
+            label: 'Aplicar',
+            style_class: 'button wc-apply',
+            can_focus: true,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        this.applyButton.connect('clicked', () => this._apply());
+        footer.add_child(this.applyButton);
+        this.contentLayout.add_child(footer);
+
+        this.buttonLayout.hide();
         const keys = new Clutter.KeyController();
         keys.connect('key-press', () => {
             const [, key] = keys.get_key();
@@ -119,6 +153,7 @@ export const Carousel = GObject.registerClass(class Carousel extends ModalDialog
             else if (key === Clutter.KEY_Home) this.select(0);
             else if (key === Clutter.KEY_End) this.select(this.items.length - 1);
             else if ([Clutter.KEY_f, Clutter.KEY_F].includes(key)) this._toggleFavorite();
+            else if ([Clutter.KEY_Return, Clutter.KEY_KP_Enter].includes(key)) this._apply();
             else if (key === Clutter.KEY_Escape) this.close();
             else return Clutter.EVENT_PROPAGATE;
             return Clutter.EVENT_STOP;
@@ -145,7 +180,9 @@ export const Carousel = GObject.registerClass(class Carousel extends ModalDialog
     async toggle() {
         if (!this.closed) { this.close(); return; }
         const monitor = Main.layoutManager.currentMonitor ?? Main.layoutManager.primaryMonitor;
-        this.cardsStage.set_size(Math.min(1500, monitor.width - 96), Math.max(200, Math.min(650, monitor.height - 280)));
+        const stageW = Math.min(1160, Math.max(540, Math.round(monitor.width * 0.72)));
+        const stageH = Math.max(188, Math.min(248, Math.round(monitor.height * 0.24)));
+        this.cardsStage.set_size(stageW, stageH);
         this.closed = false;
         if (!this.open()) { this.closed = true; return; }
         this.cancel = new Gio.Cancellable();

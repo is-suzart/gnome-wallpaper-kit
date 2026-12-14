@@ -2,15 +2,35 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
 const keys = ['picture-uri', 'picture-uri-dark', 'picture-options'];
-const MAX_FADE_WAIT_MS = 1500;
+const MAX_FADE_WAIT_MS = 2400;
 const fadeDirectory = GLib.build_filenamev([GLib.get_user_runtime_dir(), 'wallpaper-carousel']);
 const fadePath = GLib.build_filenamev([fadeDirectory, 'wallpaper-fade.json']);
+
 let pendingFade = null;
+let pendingActivation = null;
 let getFadeManager = null;
+let transitionHooks = null;
 
 export function setWallpaperFadeManager(getManager) {
     finishWallpaperFade();
+    cancelPendingActivation();
     getFadeManager = getManager;
+}
+
+export function setWallpaperTransitionHooks(hooks) {
+    cancelPendingActivation();
+    transitionHooks = hooks;
+}
+
+function writeFadeMarker(uri, waitMs) {
+    try {
+        if (GLib.mkdir_with_parents(fadeDirectory, 0o700) !== 0)
+            return;
+        const deadline = GLib.get_monotonic_time() + waitMs * 1000;
+        GLib.file_set_contents(fadePath, JSON.stringify({uri, deadline}));
+    } catch (error) {
+        console.warn(`Wallpaper Carousel: ${error.message}`);
+    }
 }
 
 function finishWallpaperFade() {
@@ -18,10 +38,78 @@ function finishWallpaperFade() {
         return;
     const {manager, signal, timeout} = pendingFade;
     pendingFade = null;
-    manager.disconnect(signal);
+    if (signal)
+        manager.disconnect(signal);
     if (timeout)
         GLib.Source.remove(timeout);
     GLib.unlink(fadePath);
+}
+
+let activationToken = 0;
+
+function cancelPendingActivation() {
+    activationToken++;
+    if (!pendingActivation)
+        return;
+    const {timeout} = pendingActivation;
+    pendingActivation = null;
+    if (timeout)
+        GLib.Source.remove(timeout);
+    transitionHooks?.setSuppressLiveClones?.(false);
+}
+
+function flushPendingActivation() {
+    if (!pendingActivation)
+        return;
+    const {activate, timeout} = pendingActivation;
+    pendingActivation = null;
+    if (timeout)
+        GLib.Source.remove(timeout);
+    const token = ++activationToken;
+    Promise.resolve()
+        .then(() => activate())
+        .catch(error => console.warn(`Wallpaper Carousel (live): ${error.message}`))
+        .finally(() => {
+            if (token === activationToken)
+                transitionHooks?.setSuppressLiveClones?.(false);
+        });
+}
+
+export function willAnimateTransition(uri) {
+    return Boolean(uri && currentUri() !== uri && transitionHooks?.canAnimate?.());
+}
+
+export function deferLiveActivation(uri, activate) {
+    cancelPendingActivation();
+    const duration = transitionHooks?.getDuration?.() ?? 680;
+    const safetyMs = Math.min(MAX_FADE_WAIT_MS, duration + 900);
+    transitionHooks?.setSuppressLiveClones?.(true);
+    const timeout = GLib.timeout_add_once(GLib.PRIORITY_DEFAULT, safetyMs, () => {
+        if (pendingActivation)
+            pendingActivation.timeout = 0;
+        flushPendingActivation();
+    });
+    pendingActivation = {uri, activate, timeout};
+}
+
+export function noteTransitionStarted(duration) {
+    if (!pendingFade)
+        return;
+    pendingFade.awaitingTransitionEnd = true;
+    const waitMs = Math.min(MAX_FADE_WAIT_MS, Math.max(400, duration + 250));
+    writeFadeMarker(pendingFade.uri, waitMs);
+    if (pendingFade.timeout)
+        GLib.Source.remove(pendingFade.timeout);
+    pendingFade.timeout = GLib.timeout_add_once(GLib.PRIORITY_DEFAULT, waitMs, () => {
+        if (pendingFade)
+            pendingFade.timeout = 0;
+        finishWallpaperFade();
+    });
+}
+
+export function noteTransitionFinished() {
+    finishWallpaperFade();
+    flushPendingActivation();
 }
 
 function waitForFade(uri) {
@@ -30,29 +118,22 @@ function waitForFade(uri) {
     if (!manager || currentUri() === uri)
         return;
 
-    try {
-        if (GLib.mkdir_with_parents(fadeDirectory, 0o700) !== 0)
-            return;
-        const deadline = GLib.get_monotonic_time() + MAX_FADE_WAIT_MS * 1000;
-        GLib.file_set_contents(fadePath, JSON.stringify({uri, deadline}));
-    } catch (error) {
-        console.warn(`Wallpaper Carousel: ${error.message}`);
-        return;
-    }
+    const duration = transitionHooks?.getDuration?.() ?? 680;
+    const initialWaitMs = Math.min(MAX_FADE_WAIT_MS, duration + 900);
+    writeFadeMarker(uri, initialWaitMs);
 
     const expected = Gio.File.new_for_uri(uri);
-    // GNOME emits "changed" when it swaps in the decoded image and starts
-    // fading out the old one. Only release the palette for the requested image.
     const signal = manager.connect('changed', () => {
         const file = manager.backgroundActor?.content?.background?._file;
-        if (file?.equal(expected))
+        if (file?.equal(expected) && pendingFade && !pendingFade.awaitingTransitionEnd)
             finishWallpaperFade();
     });
-    const timeout = GLib.timeout_add_once(GLib.PRIORITY_DEFAULT, MAX_FADE_WAIT_MS, () => {
-        pendingFade.timeout = 0;
+    const timeout = GLib.timeout_add_once(GLib.PRIORITY_DEFAULT, initialWaitMs, () => {
+        if (pendingFade)
+            pendingFade.timeout = 0;
         finishWallpaperFade();
     });
-    pendingFade = {manager, signal, timeout};
+    pendingFade = {uri, manager, signal, timeout, awaitingTransitionEnd: false};
 }
 
 export function currentUri() {

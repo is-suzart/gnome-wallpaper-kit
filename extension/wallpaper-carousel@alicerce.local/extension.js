@@ -8,12 +8,16 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import {ExtensionState} from 'resource:///org/gnome/shell/misc/extensionUtils.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
-import {setWallpaperFadeManager} from './background.js';
+import {
+    noteTransitionFinished, noteTransitionStarted,
+    setWallpaperFadeManager, setWallpaperTransitionHooks,
+} from './background.js';
 import {Carousel} from './carousel.js';
 import {publishGreeter} from './greeter.js';
 import {LiveWallpaper} from './live/controller.js';
 import {coversDesktop, WindowChanges} from './live/monitors.js';
 import {FavoriteRotation} from './rotation.js';
+import {WallpaperTransitions} from './transitions.js';
 import {hasEngine, setEngineService} from './workshop.js';
 
 const LEGACY = 'wayland-wallpaperengine@bhuwanjoshi-01.github.io';
@@ -31,6 +35,15 @@ export default class WallpaperCarousel extends Extension {
         setWallpaperFadeManager(() => {
             const {primaryIndex, _bgManagers} = Main.layoutManager;
             return _bgManagers?.[primaryIndex];
+        });
+        this.transitions = new WallpaperTransitions(this.settings, {
+            onTransitionStart: (_manager, duration) => noteTransitionStarted(duration),
+            onTransitionEnd: () => noteTransitionFinished(),
+        });
+        setWallpaperTransitionHooks({
+            canAnimate: () => this.transitions?.canAnimate() ?? false,
+            getDuration: () => this.transitions?.getDuration() ?? 680,
+            setSuppressLiveClones: suppressed => this.live?.setTransitionSuppressed(suppressed),
         });
         this.panelWindows = new WindowChanges(() => this._updateIsland());
         this.panelHeightChanged = Main.layoutManager.panelBox.connect('notify::height',
@@ -96,6 +109,8 @@ export default class WallpaperCarousel extends Extension {
             return;
         this.islandCornersIdle = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
             this.islandCornersIdle = 0;
+            if (!Main.panel || !Main.panel.get_stage())
+                return GLib.SOURCE_REMOVE;
             const [square] = Main.panel.get_theme_node().lookup_length('-bocchi-square-panel', false);
             this._syncIslandCorners(square);
             return GLib.SOURCE_REMOVE;
@@ -104,6 +119,8 @@ export default class WallpaperCarousel extends Extension {
 
     _syncIslandCorners(square) {
         const panel = Main.panel;
+        if (!panel || !panel.get_stage())
+            return;
         const inline = panel.get_style() ?? '';
         if (square && !inline.trimEnd().endsWith(SQUARE_PANEL_STYLE)) {
             // Blur my Shell can also draw a radius through the panel's inline style.
@@ -186,6 +203,9 @@ export default class WallpaperCarousel extends Extension {
     }
 
     disable() {
+        setWallpaperTransitionHooks(null);
+        this.transitions?.destroy();
+        this.transitions = null;
         setWallpaperFadeManager(null);
         this.panelWindows.destroy();
         this.panelWindows = null;

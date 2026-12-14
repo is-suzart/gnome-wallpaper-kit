@@ -10,5 +10,7 @@
     <key name="random-on-boot" type="b"><default>false</default><summary>Sortear favorito ao iniciar a sessão</summary></key>
     <key name="rotate-favorites" type="b"><default>false</default><summary>Trocar automaticamente entre favoritos</summary></key>
     <key name="rotate-interval" type="i"><range min="1" max="1440"/><default>30</default><summary>Intervalo de troca em minutos</summary></key>
+    <key name="transition-type" type="s"><default>'zoom'</default><summary>Estilo de transição do wallpaper</summary></key>
+    <key name="transition-duration" type="i"><range min="250" max="1400"/><default>680</default><summary>Duração da transição do wallpaper em milissegundos</summary></key>
   </schema>
 </schemalist>

@@ -24,6 +24,10 @@ export class LiveWallpaper {
         changed();
     }
 
+    setTransitionSuppressed(suppressed) {
+        this.clones?.setSuppressed(suppressed);
+    }
+
     destroy() {
         this.pause.destroy();
         this.input.destroy();

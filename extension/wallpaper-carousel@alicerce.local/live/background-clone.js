@@ -114,6 +114,16 @@ export class BackgroundClones {
         this._sourceFor = sourceFor;
         // CloneHolder -> the background actor's layout manager before we replaced it
         this._holders = new Map();
+        this._suppressed = false;
+    }
+
+    setSuppressed(suppressed) {
+        const next = Boolean(suppressed);
+        if (this._suppressed === next)
+            return;
+        this._suppressed = next;
+        if (!next)
+            this.refresh();
     }
 
     destroy() {
@@ -143,11 +153,17 @@ export class BackgroundClones {
         holder.connect('destroy', () => this._holders.delete(holder));
         backgroundActor.layout_manager = new Clutter.BinLayout();
         backgroundActor.add_child(holder);
-        holder.setSource(this._sourceFor(holder.monitorIndex));
+        holder.setSource(this._suppressed ? null : this._sourceFor(holder.monitorIndex));
     }
 
     refresh() {
-        for (const holder of this._holders.keys())
+        if (this._suppressed)
+            return;
+        for (const holder of this._holders.keys()) {
+            const parent = holder.get_parent();
+            if (parent?._wcTransitioningOut)
+                continue;
             holder.setSource(this._sourceFor(holder.monitorIndex), true);
+        }
     }
 }

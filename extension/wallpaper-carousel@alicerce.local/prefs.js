@@ -9,6 +9,13 @@ import {addEnginePreferences} from './engine-prefs.js';
 const configuredFolder = settings => settings.get_string('folder') ||
     GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) || GLib.get_home_dir();
 
+const TRANSITION_OPTIONS = [
+    ['zoom', 'Zoom Blur (padrão)'],
+    ['circular', 'Circular Grow (cursor)'],
+    ['diagonal', 'Diagonal Wipe (30°)'],
+    ['organic', 'Organic Burn (OKLCH)'],
+];
+
 export default class Preferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {
         const settings = this.getSettings();
@@ -40,6 +47,41 @@ export default class Preferences extends ExtensionPreferences {
             });
         });
         addEnginePreferences(page, settings, window);
+        const transitionGroup = new Adw.PreferencesGroup({
+            title: 'Transição do wallpaper',
+            description: 'Efeito GPU ao trocar o fundo (imagens estáticas e Wallpaper Engine).',
+        });
+        page.add(transitionGroup);
+        const transitionKeys = TRANSITION_OPTIONS.map(([key]) => key);
+        const transitionRow = new Adw.ComboRow({
+            title: 'Estilo da transição',
+            subtitle: 'Substitui o crossfade padrão do GNOME sem ghosting.',
+            model: Gtk.StringList.new(TRANSITION_OPTIONS.map(([, label]) => label)),
+        });
+        const syncTransitionRow = () => {
+            const idx = transitionKeys.indexOf(settings.get_string('transition-type'));
+            const target = idx >= 0 ? idx : 0;
+            if (transitionRow.selected !== target)
+                transitionRow.selected = target;
+        };
+        syncTransitionRow();
+        transitionRow.connect('notify::selected', () => {
+            const key = transitionKeys[transitionRow.selected] ?? 'zoom';
+            if (settings.get_string('transition-type') !== key)
+                settings.set_string('transition-type', key);
+        });
+        const transitionSignal = settings.connect('changed::transition-type', syncTransitionRow);
+        transitionGroup.add(transitionRow);
+        const durationRow = new Adw.SpinRow({
+            title: 'Duração (ms)',
+            subtitle: 'Velocidade da animação na GPU.',
+            adjustment: new Gtk.Adjustment({
+                lower: 250, upper: 1400, value: settings.get_int('transition-duration'),
+                step_increment: 50, page_increment: 100,
+            }),
+        });
+        settings.bind('transition-duration', durationRow, 'value', Gio.SettingsBindFlags.DEFAULT);
+        transitionGroup.add(durationRow);
         const favorites = new Adw.PreferencesGroup({title: 'Favoritos e rotação'});
         page.add(favorites);
         const randomBoot = new Adw.SwitchRow({
@@ -100,6 +142,7 @@ export default class Preferences extends ExtensionPreferences {
         const favSignal = settings.connect('changed::favorites', syncFavoritesMeta);
         window.connect('close-request', () => {
             settings.disconnect(favSignal);
+            settings.disconnect(transitionSignal);
             return false;
         });
         const open = new Adw.PreferencesGroup({title: 'Como abrir'});

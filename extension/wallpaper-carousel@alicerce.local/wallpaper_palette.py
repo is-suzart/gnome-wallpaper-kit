@@ -556,7 +556,7 @@ def refresh_desktop(interface, data_home, state=None):
             fcntl.flock(lock_stream, fcntl.LOCK_EX)
         motion = Gio.Settings.new("org.gnome.desktop.a11y.interface")
         temporary_motion = "no-preference" if motion.get_string("reduced-motion") == "reduce" else "reduce"
-        changes = [(motion, "reduced-motion", temporary_motion, None)]
+        changes = [(motion, "reduced-motion", temporary_motion, "no-preference")]
         # The trailing slash resolves to the same theme directory. GTK 3, the
         # icon caches, and user-theme see a new setting and reload without loading another theme.
         gtk_clean = interface.get_string("gtk-theme").rstrip("/")
@@ -600,7 +600,7 @@ def palette_wait_ms(marker, image):
     try:
         fade = json.loads(marker.read_text())
         if Gio.File.new_for_uri(fade["uri"]).get_path() == image:
-            return min(1500, max(0, math.ceil((fade["deadline"] - GLib.get_monotonic_time()) / 1000)))
+            return min(2600, max(0, math.ceil((fade["deadline"] - GLib.get_monotonic_time()) / 1000)))
     except (OSError, ValueError, KeyError, TypeError, OverflowError):
         pass
     return 0

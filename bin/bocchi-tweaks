@@ -128,6 +128,12 @@ BUTTON_SIDE_ITEMS = [
     ("right", "Direita (padrão GNOME)"),
     ("left", "Esquerda (estilo macOS)"),
 ]
+TRANSITION_ITEMS = [
+    ("zoom", "Zoom Blur (padrão)"),
+    ("circular", "Circular Grow (cursor)"),
+    ("diagonal", "Diagonal Wipe (30°)"),
+    ("organic", "Organic Burn (OKLCH)"),
+]
 
 
 def hex_to_rgb_f(hex_str):
@@ -1483,6 +1489,57 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
 
     def _build_carousel_page(self):
         page = Adw.PreferencesPage()
+        carousel_schema = (
+            self.carousel_settings.props.settings_schema
+            if self.carousel_settings is not None else None
+        )
+        if carousel_schema is not None and carousel_schema.has_key("transition-type"):
+            trans_group = Adw.PreferencesGroup(
+                title="Transição do wallpaper",
+                description="Efeito GPU aplicado ao trocar wallpapers estáticos e do Wallpaper Engine.",
+            )
+            t_keys = [k for k, _ in TRANSITION_ITEMS]
+            t_row = Adw.ComboRow(
+                title="Estilo da transição",
+                subtitle="Zoom Blur, Circular Grow a partir do cursor, Diagonal Wipe ou Organic Burn.",
+                model=Gtk.StringList.new([label for _, label in TRANSITION_ITEMS]),
+            )
+
+            def sync_transition(*_args):
+                cur = self.carousel_settings.get_string("transition-type")
+                idx = t_keys.index(cur) if cur in t_keys else 0
+                if t_row.get_selected() != idx:
+                    t_row.set_selected(idx)
+
+            def on_transition_selected(_row, _pspec):
+                idx = t_row.get_selected()
+                if 0 <= idx < len(t_keys):
+                    val = t_keys[idx]
+                    if self.carousel_settings.get_string("transition-type") != val:
+                        self.carousel_settings.set_string("transition-type", val)
+                        self._toast(f"Transição: {TRANSITION_ITEMS[idx][1]}")
+
+            sync_transition()
+            t_row.connect("notify::selected", on_transition_selected)
+            self.carousel_settings.connect("changed::transition-type", sync_transition)
+            trans_group.add(t_row)
+
+            if carousel_schema.has_key("transition-duration"):
+                spin_dur = Adw.SpinRow(
+                    title="Duração da transição (ms)",
+                    subtitle="Controla a velocidade da animação na GPU.",
+                    adjustment=Gtk.Adjustment(
+                        lower=250,
+                        upper=1400,
+                        value=self.carousel_settings.get_int("transition-duration"),
+                        step_increment=50,
+                        page_increment=100,
+                    ),
+                )
+                self.carousel_settings.bind("transition-duration", spin_dur, "value", Gio.SettingsBindFlags.DEFAULT)
+                trans_group.add(spin_dur)
+            page.add(trans_group)
+
         fav_group = Adw.PreferencesGroup(title="Wallpaper Carousel e Favoritos")
         if self.carousel_settings is not None:
             self.fav_group = fav_group
