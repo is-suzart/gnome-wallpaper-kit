@@ -1,11 +1,8 @@
-/* Windows 11 Fluent-inspired centered dark glass modal for GNOME 51 */
+/* Clipboard panel controls for the active GNOME Shell theme. */
 
-.nd-dialog {
-    background-color: rgba(25, 27, 33, 0.96);
-    border: 1px solid rgba(255, 255, 255, 0.13);
-    border-radius: 18px;
+.modal-dialog.nd-dialog {
+    background-image: none;
     padding: 0;
-    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.62);
 }
 
 .nd-dialog .modal-dialog-content-box {
@@ -160,8 +157,8 @@
 }
 
 .nd-mini-pill:checked {
-    background-color: rgba(53, 132, 228, 0.26);
-    color: #8cc2ff;
+    background-color: st-transparentize(-st-accent-color, 0.74);
+    color: #f3f5f9;
     font-weight: 700;
 }
 
@@ -194,7 +191,7 @@
 .nd-group-label {
     font-size: 11.5px;
     font-weight: 700;
-    color: rgba(210, 220, 235, 0.56);
+    color: rgba(220, 228, 240, 0.75);
     padding: 4px 2px 0 2px;
 }
 
@@ -214,13 +211,13 @@
 }
 
 .nd-card-pinned {
-    background-color: rgba(53, 132, 228, 0.1);
-    border-color: rgba(98, 160, 234, 0.28);
+    background-color: st-transparentize(-st-accent-color, 0.90);
+    border-color: st-transparentize(-st-accent-color, 0.72);
 }
 
 .nd-card-pinned:hover {
-    background-color: rgba(53, 132, 228, 0.15);
-    border-color: rgba(98, 160, 234, 0.42);
+    background-color: st-transparentize(-st-accent-color, 0.85);
+    border-color: st-transparentize(-st-accent-color, 0.58);
 }
 
 .nd-card-main {
@@ -280,13 +277,13 @@
 }
 
 .nd-pin-active {
-    color: #78b7ff;
-    background-color: rgba(53, 132, 228, 0.2);
+    color: #f3f5f9;
+    background-color: st-transparentize(-st-accent-color, 0.80);
 }
 
 .nd-pin-active:hover {
-    color: #a8d2ff;
-    background-color: rgba(53, 132, 228, 0.32);
+    color: #f3f5f9;
+    background-color: st-transparentize(-st-accent-color, 0.68);
 }
 
 .nd-delete-btn:hover {
@@ -328,7 +325,7 @@
 }
 
 .nd-kaomoji-tile:focus {
-    background-color: rgba(53, 132, 228, 0.2);
+    background-color: st-transparentize(-st-accent-color, 0.80);
     border-color: -st-accent-color;
     box-shadow: inset 0 0 0 1px -st-accent-color;
 }
@@ -358,8 +355,8 @@
 }
 
 .nd-cat-pill:checked {
-    background-color: rgba(53, 132, 228, 0.25);
-    color: #8cc2ff;
+    background-color: st-transparentize(-st-accent-color, 0.75);
+    color: #f3f5f9;
     font-weight: 700;
 }
 
@@ -406,7 +403,7 @@
 
 .nd-empty-sub {
     font-size: 12px;
-    color: rgba(210, 220, 235, 0.58);
+    color: rgba(220, 228, 240, 0.75);
 }
 
 .nd-accent-btn {
@@ -428,12 +425,12 @@
 
 .nd-status {
     font-size: 11.5px;
-    color: rgba(210, 220, 235, 0.58);
+    color: rgba(220, 228, 240, 0.75);
 }
 
 .nd-hint {
     font-size: 11px;
-    color: rgba(210, 220, 235, 0.42);
+    color: rgba(220, 228, 240, 0.75);
 }
 
 .nd-pagination {
@@ -451,4 +448,121 @@
     font-weight: 600;
     color: rgba(230, 236, 246, 0.8);
     padding: 0 6px;
+}
+
+/* Light surfaces use dark text and neutral overlays. */
+.nd-light .nd-search,
+.nd-light .nd-section-title,
+.nd-light .nd-card-text,
+.nd-light .nd-card-title,
+.nd-light .nd-kaomoji-tile,
+.nd-light .nd-kaomoji-label,
+.nd-light .nd-empty-title,
+.nd-light .nd-tab:checked,
+.nd-light .nd-cat-pill:checked,
+.nd-light .nd-mini-pill:checked,
+.nd-light .nd-pin-active,
+.nd-light .nd-icon-btn:hover,
+.nd-light .nd-tab:hover,
+.nd-light .nd-mini-pill:hover,
+.nd-light .nd-card-action:hover,
+.nd-light .nd-pin-active:hover,
+.nd-light .nd-cat-pill:hover {
+    color: #202024;
+}
+
+.nd-light .nd-search {
+    caret-color: #202024;
+}
+
+.nd-light .nd-search-icon,
+.nd-light .nd-icon-btn,
+.nd-light .nd-tab,
+.nd-light .nd-mini-pill,
+.nd-light .nd-clear-btn,
+.nd-light .nd-group-label,
+.nd-light .nd-card-sub,
+.nd-light .nd-card-action,
+.nd-light .nd-cat-pill,
+.nd-light .nd-gif-placeholder,
+.nd-light .nd-empty-icon,
+.nd-light .nd-empty-sub,
+.nd-light .nd-status,
+.nd-light .nd-hint,
+.nd-light .nd-page-counter {
+    color: #414148;
+}
+
+.nd-light .nd-search,
+.nd-light .nd-top-btn,
+.nd-light .nd-tabbar,
+.nd-light .nd-tab:checked,
+.nd-light .nd-mini-pill,
+.nd-light .nd-clear-btn,
+.nd-light .nd-card,
+.nd-light .nd-thumb-frame,
+.nd-light .nd-emoji-tile,
+.nd-light .nd-kaomoji-tile,
+.nd-light .nd-gif-tile,
+.nd-light .nd-page-btn {
+    background-color: rgba(0, 0, 0, 0.055);
+    border-color: rgba(0, 0, 0, 0.12);
+}
+
+.nd-light .nd-tab:checked {
+    box-shadow: none;
+}
+
+.nd-light .nd-tab:checked:focus {
+    box-shadow: inset 0 0 0 2px -st-accent-color;
+}
+
+.nd-light .nd-search:focus,
+.nd-light .nd-icon-btn:hover,
+.nd-light .nd-tab:hover,
+.nd-light .nd-tab:checked,
+.nd-light .nd-mini-pill:hover,
+.nd-light .nd-card:hover,
+.nd-light .nd-card-action:hover,
+.nd-light .nd-emoji-tile:hover,
+.nd-light .nd-kaomoji-tile:hover,
+.nd-light .nd-gif-tile:hover,
+.nd-light .nd-cat-pill:hover {
+    background-color: rgba(0, 0, 0, 0.11);
+}
+
+.nd-light .nd-search:focus,
+.nd-light .nd-kaomoji-tile:focus {
+    border-color: -st-accent-color;
+}
+
+.nd-light .nd-card-pinned,
+.nd-light .nd-pin-active,
+.nd-light .nd-pin-active:hover,
+.nd-light .nd-kaomoji-tile:focus,
+.nd-light .nd-mini-pill:checked,
+.nd-light .nd-cat-pill:checked {
+    background-color: st-transparentize(-st-accent-color, 0.78);
+    border-color: st-transparentize(-st-accent-color, 0.55);
+}
+
+.nd-light .nd-card-pinned:hover {
+    background-color: st-transparentize(-st-accent-color, 0.68);
+    border-color: st-transparentize(-st-accent-color, 0.40);
+}
+
+.nd-light .nd-catbar,
+.nd-light .nd-footer {
+    border-color: rgba(0, 0, 0, 0.12);
+}
+
+.nd-light .nd-paused-btn {
+    color: #654400;
+    background-color: rgba(245, 194, 17, 0.23);
+}
+
+.nd-light .nd-clear-btn:hover,
+.nd-light .nd-delete-btn:hover {
+    color: #821820;
+    background-color: rgba(224, 27, 36, 0.15);
 }

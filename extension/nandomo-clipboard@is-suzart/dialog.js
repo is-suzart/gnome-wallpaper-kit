@@ -4,6 +4,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import Pango from 'gi://Pango';
+import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as ModalDialog from 'resource:///org/gnome/shell/ui/modalDialog.js';
@@ -120,6 +121,7 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
         this.suppressSearch = false;
 
         this._build();
+        this._setupAppearance();
         this._unsubscribe = this.store.subscribe(() => {
             if (this.isOpen) {
                 this._syncHeaderState();
@@ -139,6 +141,48 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
             this._unsubscribe = null;
             this.popModal();
         });
+    }
+
+    _setupAppearance() {
+        const surface = this.contentLayout.get_parent();
+        const themeSample = new St.BoxLayout({style_class: 'modal-dialog', visible: false});
+        this.dialogLayout.add_child(themeSample);
+
+        this._lightbox.destroy();
+        this._lightbox = null;
+
+        // The blur samples the stage behind the panel, so it must paint directly.
+        surface.set_offscreen_redirect(Clutter.OffscreenRedirect.AUTOMATIC_FOR_OPACITY);
+        const blur = new Shell.BlurEffect({
+            mode: Shell.BlurMode.BACKGROUND,
+            radius: 36,
+        });
+        surface.add_effect_with_name('nd-glass', blur);
+
+        const stSettings = St.Settings.get();
+        const themeContext = St.ThemeContext.get_for_stage(global.stage);
+        const sync = () => {
+            const node = themeSample.get_theme_node();
+            const bg = node.get_background_color();
+            const fg = node.get_foreground_color();
+            const light = bg.alpha > 0
+                ? bg.red * 0.2126 + bg.green * 0.7152 + bg.blue * 0.0722 > 128
+                : fg.red * 0.2126 + fg.green * 0.7152 + fg.blue * 0.0722 < 128;
+            const [red, green, blue] = bg.alpha > 0
+                ? [bg.red, bg.green, bg.blue]
+                : light ? [250, 250, 251] : [37, 37, 41];
+            const glass = !stSettings.high_contrast;
+            const opacity = glass ? (light ? 0.82 : 0.74) : 1;
+            surface.set_style(`background-color: rgba(${red}, ${green}, ${blue}, ${opacity});`);
+            if (light) surface.add_style_class_name('nd-light');
+            else surface.remove_style_class_name('nd-light');
+            blur.brightness = light ? 1 : 0.86;
+            blur.enabled = glass;
+        };
+        // Refresh after St invalidates theme nodes, including when User Themes reloads.
+        themeContext.connectObject('changed', sync, GObject.ConnectFlags.AFTER, this);
+        stSettings.connectObject('notify::high-contrast', sync, this);
+        sync();
     }
 
     _build() {
