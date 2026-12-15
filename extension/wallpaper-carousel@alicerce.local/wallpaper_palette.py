@@ -25,8 +25,8 @@ from day_night import apply_period_wallpaper, current_period, effective_style, n
 from palette_colors import (
     folder_colors, graphite_colors, gtk_overrides_css, load_style, palette_css, parameterize,
     oklch_to_hex, recolor_folder, recolor_shell_css, recolor_shell_svg, rgb, rgb_to_oklch,
-    shell_colors, style_config_path,
-    wallpaper_seeds,
+    seed_swatch_hexes, select_wallpaper_seeds, shell_colors, style_config_path,
+    wallpaper_seed_candidates, wallpaper_seeds,
 )
 
 OWNER_FILE = ".wallpaper-carousel-owner"
@@ -542,6 +542,11 @@ def same_generation(first, second):
         first_ovr = first / "gtk-overrides.css"
         if not first_ovr.is_file() or first_ovr.read_bytes() != second_ovr.read_bytes():
             return False
+    second_seeds = second / "seeds.json"
+    if second_seeds.is_file():
+        first_seeds = first / "seeds.json"
+        if not first_seeds.is_file() or first_seeds.read_bytes() != second_seeds.read_bytes():
+            return False
     return True
 
 
@@ -554,7 +559,10 @@ def generate(image, data_home, state, *, current_wallpaper=None, interface=None)
 
 def publish(image, data_home, state, current_wallpaper, interface):
     style = effective_style(load_style())
-    seeds = wallpaper_seeds(image)
+    candidates = wallpaper_seed_candidates(image, count=4)
+    seed_index = int(style.get("seed_index", 0) or 0)
+    seeds = select_wallpaper_seeds(candidates, seed_index=seed_index)
+    swatches = seed_swatch_hexes(candidates)
     colors = graphite_colors(seeds, style)
     s_colors = shell_colors(seeds, style)
     current = state / "current"
@@ -575,6 +583,11 @@ def publish(image, data_home, state, current_wallpaper, interface):
     try:
         (generation / OWNER_FILE).write_text(OWNER_ID)
         (generation / "palette.css").write_text(palette_css(colors, secondary=s_colors.get("c89dbf")))
+        (generation / "seeds.json").write_text(json.dumps({
+            "image": str(image),
+            "selected": seed_index if 0 <= seed_index < len(swatches) else 0,
+            "swatches": swatches,
+        }, indent=2) + "\n")
         (generation / "gtk-overrides.css").write_text(gtk_overrides_css(style))
         icon_output = generation / "places/scalable"
         folder_palette = folder_colors(seeds, style)

@@ -44,6 +44,7 @@ SETUP_EXTENSIONS = (
     ("Blur my Shell", "blur-my-shell@aunetx", True),
     ("Tiling Shell", "tilingshell@ferrarodomenico.com", True),
     ("AppIndicator", "appindicatorsupport@rgcjonas.gmail.com", True),
+    ("Bocchi Island", "bocchi-island@is-suzart", True),
     ("Nandomo Clipboard", "nandomo-clipboard@is-suzart", False),
 )
 
@@ -643,6 +644,10 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
         self.carousel_settings = extension_settings(
             "wallpaper-carousel@alicerce.local",
             "org.gnome.shell.extensions.wallpaper-carousel",
+        )
+        self.island_settings = extension_settings(
+            "bocchi-island@is-suzart",
+            "org.gnome.shell.extensions.bocchi-island",
         )
         self._updating_ui = False
         self._apply_timer = 0
@@ -1576,6 +1581,45 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
             fav_group.set_description("Extensão wallpaper-carousel@alicerce.local não encontrada.")
         page.add(fav_group)
 
+        if self.island_settings is not None:
+            island_schema = self.island_settings.props.settings_schema
+            island_group = Adw.PreferencesGroup(
+                title="Bocchi Island (Media e Weather)",
+                description="Hub central no relógio da barra superior com player Media hero e previsão Weather.",
+            )
+            if island_schema.has_key("weather-city"):
+                city_row = Adw.EntryRow(
+                    title="Cidade do clima (vazio = auto por IP)",
+                    text=self.island_settings.get_string("weather-city") or "",
+                    show_apply_button=True,
+                )
+                city_row.connect("apply", lambda r: (
+                    self.island_settings.set_string("weather-city", r.get_text().strip()),
+                    self._toast("Cidade do clima atualizada"),
+                ))
+                island_group.add(city_row)
+            if island_schema.has_key("weather-unit"):
+                unit_keys = ["celsius", "fahrenheit"]
+                unit_row = Adw.ComboRow(
+                    title="Unidade de temperatura",
+                    model=Gtk.StringList.new(["Celsius (°C)", "Fahrenheit (°F)"]),
+                )
+                cur_u = self.island_settings.get_string("weather-unit")
+                unit_row.set_selected(unit_keys.index(cur_u) if cur_u in unit_keys else 0)
+                unit_row.connect("notify::selected", lambda r, _p: (
+                    self.island_settings.set_string("weather-unit", unit_keys[r.get_selected()])
+                    if 0 <= r.get_selected() < len(unit_keys) else None
+                ))
+                island_group.add(unit_row)
+            if island_schema.has_key("show-bar-weather"):
+                sw_bar_w = Adw.SwitchRow(
+                    title="Mostrar temperatura na barra superior",
+                    subtitle="Exibe o ícone e a temperatura ao lado do relógio.",
+                )
+                self.island_settings.bind("show-bar-weather", sw_bar_w, "active", Gio.SettingsBindFlags.DEFAULT)
+                island_group.add(sw_bar_w)
+            page.add(island_group)
+
         health_group = Adw.PreferencesGroup(title="Saúde do Setup", description="Status dos componentes do Bocchi Material nesta máquina.")
         svc_active = subprocess.run(["systemctl", "--user", "is-active", "wallpaper-carousel-palette.service"],
                                     capture_output=True, text=True, check=False).stdout.strip() == "active"
@@ -1591,6 +1635,7 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
             ("User Themes", "user-theme@gnome-shell-extensions.gcampax.github.com"),
             ("Tiling Shell", "tilingshell@ferrarodomenico.com"),
             ("Wallpaper Carousel", "wallpaper-carousel@alicerce.local"),
+            ("Bocchi Island", "bocchi-island@is-suzart"),
             ("Nandomo Clipboard", "nandomo-clipboard@is-suzart"),
         ):
             present = (ext_root / uuid).is_dir() or (Path("/usr/share/gnome-shell/extensions") / uuid).is_dir()

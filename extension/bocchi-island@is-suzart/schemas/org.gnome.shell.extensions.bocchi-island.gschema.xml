@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.bocchi-island" path="/org/gnome/shell/extensions/bocchi-island/">
+    <key name="weather-city" type="s">
+      <default>''</default>
+      <summary>Cidade para previsão do tempo (vazio = localização automática por IP)</summary>
+    </key>
+    <key name="weather-unit" type="s">
+      <default>'celsius'</default>
+      <summary>Unidade de temperatura (celsius ou fahrenheit)</summary>
+    </key>
+    <key name="show-bar-weather" type="b">
+      <default>true</default>
+      <summary>Mostrar temperatura ao lado do relógio na barra superior</summary>
+    </key>
+    <key name="weather-refresh-minutes" type="i">
+      <range min="10" max="180"/>
+      <default>30</default>
+      <summary>Intervalo de atualização do clima em minutos</summary>
+    </key>
+  </schema>
+</schemalist>

@@ -38,6 +38,7 @@ DEFAULT_STYLE = {
     "gtk_sidebar": "colorful",   # colorful | clean
     "window_buttons": "graphite",# graphite | macos | accent | minimal
     "border_width": 2,           # 0 | 1 | 2 | 3
+    "seed_index": 0,             # 0 (primary) | 1 | 2 | 3 (alternate wallpaper colors)
 }
 
 STYLE_CHOICES = {
@@ -49,6 +50,7 @@ STYLE_CHOICES = {
     "gtk_sidebar": ("colorful", "clean"),
     "window_buttons": ("graphite", "macos", "accent", "minimal"),
     "border_width": (0, 1, 2, 3),
+    "seed_index": (0, 1, 2, 3),
 }
 
 CSS_COLOR = re.compile(
@@ -173,8 +175,11 @@ def contrast(first, second):
     return (high + 0.05) / (low + 0.05)
 
 
-def wallpaper_seeds(path):
-    """Extract (primary, secondary) OKLCH (hue_deg, avg_chroma) seeds from an image."""
+def wallpaper_seed_candidates(path, count=4):
+    """Extract up to `count` distinct OKLCH (hue_deg, avg_chroma) candidates from an image.
+
+    Index 0 is always the exact primary seed used by default.
+    """
     image = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(path), 144, 144, True)
     pixels = image.get_pixels()
     channels = image.get_n_channels()
@@ -217,17 +222,72 @@ def wallpaper_seeds(path):
 
     scored.sort(reverse=True)
     if not scored or scored[0][0] < width * height * 0.0003:
-        return None
-    primary = (scored[0][1], scored[0][2])
-    secondary = None
+        return []
+
+    top_score = scored[0][0]
+    chosen = [(scored[0][1], scored[0][2])]
+
+    def hue_dist(a, b):
+        return abs((a - b + 180.0) % 360.0 - 180.0)
+
+    # First pass: strong distinct wallpaper hues (>= 38 deg apart)
     for score, hue, avg_chroma in scored[1:]:
-        diff = abs((hue - primary[0] + 180.0) % 360.0 - 180.0)
-        if diff >= 42.0 and score >= scored[0][0] * 0.14:
-            secondary = (hue, avg_chroma)
+        if len(chosen) >= count:
+            break
+        if score >= top_score * 0.05 and all(hue_dist(hue, prev[0]) >= 38.0 for prev in chosen):
+            chosen.append((hue, avg_chroma))
+
+    # Second pass: softer threshold (>= 26 deg apart) if wallpaper has narrow hue range
+    if len(chosen) < count:
+        for score, hue, avg_chroma in scored[1:]:
+            if len(chosen) >= count:
+                break
+            if all(hue_dist(hue, prev[0]) >= 26.0 for prev in chosen):
+                chosen.append((hue, avg_chroma))
+
+    # Final harmonious fallback if image is nearly monochromatic
+    base_h, base_c = chosen[0]
+    for shift in (45.0, 150.0, -60.0, 210.0):
+        if len(chosen) >= count:
+            break
+        cand_h = (base_h + shift) % 360.0
+        if all(hue_dist(cand_h, prev[0]) >= 28.0 for prev in chosen):
+            chosen.append((cand_h, max(0.08, base_c * 0.88)))
+
+    return chosen[:count]
+
+
+def select_wallpaper_seeds(candidates, seed_index=0):
+    """Pick (primary, secondary) from candidate seeds using `seed_index` (0 = default primary)."""
+    if not candidates:
+        return None
+    idx = seed_index if isinstance(seed_index, int) and 0 <= seed_index < len(candidates) else 0
+    primary = candidates[idx]
+    secondary = None
+    for i, cand in enumerate(candidates):
+        if i == idx:
+            continue
+        diff = abs((cand[0] - primary[0] + 180.0) % 360.0 - 180.0)
+        if diff >= 36.0:
+            secondary = cand
             break
     if secondary is None:
         secondary = ((primary[0] + 45.0) % 360.0, primary[1] * 0.85)
     return primary, secondary
+
+
+def seed_swatch_hexes(candidates):
+    """Return vibrant preview hex strings (#RRGGBB) for each candidate seed."""
+    return [
+        "#" + oklch_to_hex(0.74, max(0.09, min(0.16, chroma * 1.05)), hue)
+        for hue, chroma in candidates
+    ]
+
+
+def wallpaper_seeds(path, seed_index=0):
+    """Extract (primary, secondary) OKLCH (hue_deg, avg_chroma) seeds from an image."""
+    candidates = wallpaper_seed_candidates(path)
+    return select_wallpaper_seeds(candidates, seed_index=seed_index)
 
 
 def wallpaper_hue(path):

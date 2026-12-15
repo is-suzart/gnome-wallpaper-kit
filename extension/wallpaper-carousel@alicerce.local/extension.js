@@ -27,6 +27,7 @@ const SQUARE_PANEL_STYLE = 'border-radius: 0px !important;';
 const LIVE_INTERFACE = '<node><interface name="org.alicerce.WallpaperCarousel">' +
     '<method name="RendererReady"><arg type="b" direction="out"/></method>' +
     '<method name="RotateNow"/>' +
+    '<method name="ToggleCarousel"/>' +
     '</interface></node>';
 
 export default class WallpaperCarousel extends Extension {
@@ -75,6 +76,10 @@ export default class WallpaperCarousel extends Extension {
             RendererReady: () => !!this.live,
             RotateNow: () => {
                 this.rotation?.rotateNow({reason: 'manual'}).catch(error =>
+                    console.warn(`Wallpaper Carousel: ${error.message}`));
+            },
+            ToggleCarousel: () => {
+                this.carousel?.toggle().catch(error =>
                     console.warn(`Wallpaper Carousel: ${error.message}`));
             },
         });
