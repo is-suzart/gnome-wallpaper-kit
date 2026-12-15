@@ -26,28 +26,37 @@
 }
 
 .bi-tab-btn {
-    padding: 6px 10px 4px 10px;
+    padding: 4px 10px 4px 10px;
     border-radius: 12px;
     background-color: transparent;
+    transition-duration: 160ms;
 }
 
 .bi-tab-btn:hover {
-    background-color: rgba(255, 255, 255, 0.06);
+    background-color: rgba(255, 255, 255, 0.05);
 }
 
 .bi-tab-inner {
     spacing: 4px;
 }
 
-.bi-tab-label {
-    font-size: 11.5px;
+.bi-tab-pill {
+    padding: 5px 18px;
+    border-radius: 13px;
+    background-color: transparent;
 }
 
 .bi-tab-indicator {
-    width: 34px;
-    height: 2.5px;
-    border-radius: 999px;
-    margin-top: 2px;
+    border-radius: 13px;
+}
+
+.bi-tab-icon,
+.bi-tab-label {
+    transition-duration: 180ms;
+}
+
+.bi-tab-label {
+    font-size: 11px;
 }
 
 .bi-divider {
@@ -59,8 +68,248 @@
     padding: 2px 4px 4px 4px;
 }
 
-.bi-overview-wrap {
+/* --- Overview Bento Redesign (Material 3 / Bocchi) --- */
+.bi-overview-bento {
+    spacing: 10px;
+}
+
+.bi-ov-left {
+    spacing: 10px;
+}
+
+.bi-ov-top-row {
+    spacing: 10px;
+}
+
+.bi-ov-clock-card {
+    border-radius: 16px;
+    padding: 12px 14px;
+    spacing: 1px;
+}
+
+.bi-ov-clock-time {
+    font-size: 32px;
+    font-weight: 800;
+}
+
+.bi-ov-clock-date {
+    font-size: 11.5px;
+    font-weight: 600;
+    opacity: 0.85;
+}
+
+.bi-ov-weather-card {
+    border-radius: 16px;
+    padding: 10px 10px;
+}
+
+.bi-ov-weather-card:hover {
+    opacity: 0.92;
+}
+
+.bi-ov-weather-inner {
+    spacing: 4px;
+}
+
+.bi-ov-weather-top {
+    spacing: 6px;
+}
+
+.bi-ov-weather-temp {
+    font-size: 18px;
+    font-weight: 800;
+}
+
+.bi-ov-weather-cond {
+    font-size: 11px;
+    font-weight: 600;
+    max-width: 108px;
+}
+
+.bi-ov-cal-card {
+    border-radius: 18px;
+    padding: 12px 12px 14px 12px;
+    spacing: 10px;
+}
+
+.bi-ov-cal-header {
+    spacing: 4px;
+    padding: 0 2px;
+}
+
+.bi-ov-cal-title-btn {
+    border-radius: 10px;
+    padding: 4px 8px;
+}
+
+.bi-ov-cal-title-btn:hover {
+    background-color: rgba(255, 255, 255, 0.07);
+}
+
+.bi-ov-cal-title {
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.bi-ov-cal-nav {
+    width: 26px;
+    height: 26px;
+    border-radius: 999px;
+}
+
+.bi-ov-cal-nav:hover {
+    background-color: rgba(255, 255, 255, 0.10);
+}
+
+.bi-ov-cal-grid {
+    padding: 0 2px;
+}
+
+.bi-ov-cal-weekday {
+    font-size: 10.5px;
+    font-weight: 700;
+    padding-bottom: 4px;
+    opacity: 0.72;
+}
+
+.bi-ov-cal-cell {
+    min-height: 28px;
     padding: 2px 0;
+}
+
+.bi-ov-cal-day {
+    font-size: 12px;
+}
+
+/* Compact Now Playing Mini-Card */
+.bi-ov-media-card {
+    border-radius: 16px;
+    padding: 9px 10px 9px 14px;
+    spacing: 8px;
+}
+
+.bi-ov-media-info-btn {
+    border-radius: 10px;
+    padding: 2px 4px;
+    text-align: left;
+}
+
+.bi-ov-media-text {
+    spacing: 1px;
+}
+
+.bi-ov-media-title {
+    font-size: 12px;
+    font-weight: 700;
+    max-width: 170px;
+}
+
+.bi-ov-media-artist {
+    font-size: 10.5px;
+    font-weight: 500;
+    max-width: 170px;
+    opacity: 0.78;
+}
+
+.bi-ov-media-btns {
+    spacing: 4px;
+}
+
+.bi-ov-media-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+}
+
+.bi-ov-media-btn:hover {
+    background-color: rgba(255, 255, 255, 0.10);
+}
+
+.bi-ov-media-play {
+    width: 32px;
+    height: 30px;
+    border-radius: 10px;
+}
+
+/* Right Column: Rounded Notifications Bento Card */
+.bi-ov-notif-card {
+    border-radius: 18px;
+    padding: 12px;
+    spacing: 10px;
+}
+
+.bi-ov-notif-body {
+    min-height: 256px;
+}
+
+/* Strip stock GNOME square border/padding on reparented CalendarMessageList */
+.bi-notif-host .bi-native-ml,
+.bi-notif-host .message-list {
+    border: none;
+    border-radius: 0;
+    background-color: transparent;
+    padding: 0;
+    margin: 0;
+    width: auto;
+    min-width: 0;
+}
+
+.bi-notif-host .message-list-sections {
+    spacing: 6px;
+    margin: 0;
+    padding: 0;
+}
+
+.bi-notif-host .message {
+    border-radius: 13px;
+}
+
+.bi-ov-empty {
+    spacing: 6px;
+    padding: 24px 16px;
+}
+
+.bi-ov-empty-badge {
+    width: 48px;
+    height: 48px;
+    border-radius: 999px;
+    margin-bottom: 4px;
+}
+
+.bi-ov-empty-title {
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.bi-ov-empty-sub {
+    font-size: 11.5px;
+    opacity: 0.72;
+}
+
+.bi-ov-notif-footer {
+    spacing: 8px;
+}
+
+.bi-ov-clear-pill {
+    height: 36px;
+    border-radius: 18px;
+    padding: 0 16px;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.bi-ov-clear-pill:hover {
+    opacity: 0.90;
+}
+
+.bi-ov-dnd-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 18px;
+}
+
+.bi-ov-dnd-btn:hover {
+    opacity: 0.90;
 }
 
 /* --- Media Hero Card --- */

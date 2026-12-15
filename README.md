@@ -17,7 +17,7 @@ Setup completo e modular de **tema dinâmico OKLCH (`Bocchi-Material` + `Bocchi-
   - Favoritar com a estrela ou tecla `F`, selo dourado nos cards, sorteio no boot (sem disparar ao desbloquear a tela) e rotação automática entre favoritos (adiada durante tela cheia/jogos).
   - Captura PNG completa (sem faixa cinza) quando usado com Wallpaper Engine.
 - **Extensão `bocchi-island@is-suzart` (Bocchi Island)**:
-  - Transforma o popover central do relógio em um Hub estilo Dux Shell com 4 abas: **Overview** (Notificações + Calendário), **Media** (card hero grande com capa borrada, capa circular, barra de progresso ondulada animada e seletor MPRIS), **Weather** (clima ao vivo via Open-Meteo, arco solar/lunar em Cairo e previsão Diária/Por hora) e **Settings** (ajustes pontuais inline: escolha entre 4 cores extraídas do wallpaper, intensidade do tema, transição do wallpaper, modo Dark/OLED/Light e estilo do painel, além de atalho para sortear wallpaper e abrir o Bocchi Tweaks).
+  - Transforma o popover central do relógio em um Hub estilo Dux Shell / Material 3 Bento com transições animadas entre abas (pílula deslizante, slide direcional + crossfade e morph suave de altura): **Overview** (relógio com tint OKLCH, clima compacto clicável, calendário alinhado de 7 colunas, mini-player MPRIS e card arredondado de notificações com estado vazio limpo, *Limpar tudo* e toggle de *Não perturbe*), **Media** (card hero grande com capa borrada, capa circular, barra de progresso ondulada animada e seletor MPRIS), **Weather** (clima ao vivo via Open-Meteo, arco solar/lunar em Cairo e previsão Diária/Por hora) e **Settings** (ajustes pontuais inline: escolha entre 4 cores extraídas do wallpaper, intensidade do tema, transição do wallpaper, modo Dark/OLED/Light e estilo do painel, além de atalho para sortear wallpaper e abrir o Bocchi Tweaks).
 - **Extensão `nandomo-clipboard@is-suzart` (Nandomo Clipboard)**:
   - Painel centralizado de área de transferência com histórico de textos, imagens, fixados, emojis, kaomojis e GIFs do Klipy.
 - **Temas base portáveis**: `Graphite` (GTK 3/4 + GNOME Shell com padronização `#panelCenter` e legibilidade para `Blur my Shell`) + pastas `WhiteSur-Graphite-Teal`.
@@ -99,5 +99,9 @@ wallpaper-style set panel=ghost colors=mono surface=oled gtk_sidebar=clean borde
 | `window_buttons` | `graphite` · `macos` · `accent` · `minimal` |
 | `border_width` | `0` · `1` · `2` · `3` |
 | `seed_index` | `0` (padrão) · `1` · `2` · `3` (cores alternativas do wallpaper) |
+
+## Documentação de Design
+
+Consulte o [Bocchi Material — Design System & Guia de UI](docs/DESIGN_SYSTEM.md) para tokens dinâmicos OKLCH, escala de raios e espaçamentos, regras do grid Bento, catálogo de componentes, padrões de animação e boas práticas para GNOME Shell 51.
 
 > **Nota (Wayland):** o tema dinâmico e as cores entram no ar na hora, mas para o GNOME Shell carregar extensões recém-instaladas em Wayland, encerre a sessão e faça login novamente ao final.
