@@ -9,13 +9,19 @@ import {RendererTracker} from './renderer-tracker.js';
 
 export class LiveWallpaper {
     constructor() {
+        this._staleWindows = new Set();
         const changed = () => {
+            const liveSet = new Set(this.tracker.windows);
+            for (const win of [...this._staleWindows]) {
+                if (!liveSet.has(win))
+                    this._staleWindows.delete(win);
+            }
             this.clones.refresh();
             this.pause.update();
             this.input.update();
         };
         this.tracker = new RendererTracker(changed);
-        this.clones = new BackgroundClones(monitor => this.tracker.contentFor(monitor));
+        this.clones = new BackgroundClones(monitor => this.tracker.contentFor(monitor, this._staleWindows));
         this.overrides = new ShellOverrides(background => this.clones.attach(background));
         this.input = new InputBridge(this.tracker);
         this.pause = new PauseController(this.tracker, paused => this.input.setPaused(paused));
@@ -24,11 +30,18 @@ export class LiveWallpaper {
         changed();
     }
 
-    setTransitionSuppressed(suppressed) {
+    setTransitionSuppressed(suppressed, {markStale = false, clearStale = false} = {}) {
+        if (markStale) {
+            for (const win of this.tracker.windows)
+                this._staleWindows.add(win);
+        }
+        if (clearStale)
+            this._staleWindows.clear();
         this.clones?.setSuppressed(suppressed);
     }
 
     destroy() {
+        this._staleWindows.clear();
         this.pause.destroy();
         this.input.destroy();
         this.overrides.destroy();

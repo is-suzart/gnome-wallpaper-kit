@@ -17,14 +17,18 @@ function runtimeFile(name) {
 export async function activateWallpaperItem(item, cancellable, onProgress = null) {
     let still = item;
     let activate = showStatic;
+    let expectNewRenderer = true;
     if (item.id) {
         onProgress?.('Preparando um quadro para as cores e a tela de login…');
         still = await captureWorkshop(item, cancellable);
-        activate = item.type === 'web'
-            ? () => showStatic(item)
-            : () => playWorkshop(item, still.keepProperties);
+        if (item.type === 'web') {
+            activate = () => showStatic(item);
+        } else {
+            activate = () => playWorkshop(item, still.keepProperties);
+            expectNewRenderer = !still.keepProperties;
+        }
     }
-    await applyWallpaper(still, cancellable, activate);
+    await applyWallpaper(still, cancellable, activate, {expectNewRenderer});
     return still;
 }
 

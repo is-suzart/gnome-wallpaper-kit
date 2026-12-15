@@ -319,14 +319,14 @@ export class WallpaperTransitions {
         if (isPrimary)
             this._onTransitionStart?.(manager, duration);
 
-        manager.backgroundActor = newActor;
-        manager._newBackgroundActor = null;
-        manager.emit('changed');
-
         oldActor._wcTransitioningOut = true;
         // Drop opacity by 1/255 so MetaBackgroundActor's opaque culling never skips
         // painting newActor underneath while the shader cuts away oldActor.
         oldActor.opacity = 254;
+
+        manager.backgroundActor = newActor;
+        manager._newBackgroundActor = null;
+        manager.emit('changed');
 
         let outEffect = null;
         let inEffect = null;

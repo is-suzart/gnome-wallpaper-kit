@@ -43,7 +43,8 @@ export default class WallpaperCarousel extends Extension {
         setWallpaperTransitionHooks({
             canAnimate: () => this.transitions?.canAnimate() ?? false,
             getDuration: () => this.transitions?.getDuration() ?? 680,
-            setSuppressLiveClones: suppressed => this.live?.setTransitionSuppressed(suppressed),
+            setSuppressLiveClones: (suppressed, options) =>
+                this.live?.setTransitionSuppressed(suppressed, options),
         });
         this.panelWindows = new WindowChanges(() => this._updateIsland());
         this.panelHeightChanged = Main.layoutManager.panelBox.connect('notify::height',

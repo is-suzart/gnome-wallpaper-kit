@@ -186,14 +186,15 @@ export class RendererTracker {
     }
 
     // The renderer shown on a monitor: that monitor's own renderer, else any.
-    windowFor(monitor) {
-        const withActor = this.windows.filter(win => win.get_compositor_private());
+    windowFor(monitor, exclude = null) {
+        const withActor = this.windows.filter(win =>
+            (!exclude || !exclude.has(win)) && win.get_compositor_private());
         return withActor.find(w => w.get_monitor() === monitor) ?? withActor[0] ?? null;
     }
 
     // The surface to show on a monitor.
-    contentFor(monitor) {
-        const win = this.windowFor(monitor);
+    contentFor(monitor, exclude = null) {
+        const win = this.windowFor(monitor, exclude);
         const actor = win?.get_compositor_private();
         return actor && this.isReady(win) ? contentActor(actor) : null;
     }

@@ -115,7 +115,9 @@ def capture(identifier):
     frames.mkdir(mode=0o700, parents=True, exist_ok=True)
     background = Gio.Settings.new("org.gnome.desktop.background")
     used = {background.get_string(key) for key in ("picture-uri", "picture-uri-dark")}
-    ready = next(path for n in range(3) if (path := frames / f"workshop-{n}.png").as_uri() not in used)
+    # Unique filename per capture avoids Meta.BackgroundImageCache serving a stale
+    # previous wallpaper texture when switching between Workshop items.
+    ready = frames / f"workshop-{identifier}-{time.time_ns() // 1_000_000}.png"
 
     with TemporaryDirectory(prefix=".capture-", dir=frames) as directory:
         stage = Path(directory)
@@ -147,6 +149,13 @@ def capture(identifier):
         frame.savev(str(encoded), "png", ["compression"], ["3"])
         os.chmod(encoded, 0o600)
         encoded.replace(ready)
+
+    for stale in frames.glob("workshop-*.png"):
+        if stale != ready and stale.as_uri() not in used:
+            try:
+                stale.unlink()
+            except OSError:
+                pass
 
     print(json.dumps({"path": str(ready), "preview": used_preview, "keepProperties": matches}))
 

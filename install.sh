@@ -323,9 +323,19 @@ install_local_assets() {
   info "Instalando temas base, ícones, extensão Wallpaper Carousel e CLI..."
   mkdir -p "$THEMES_DIR" "$ICONS_DIR" "$EXT_DIR" "$BIN_HOME" "$SYSTEMD_DIR" "$CONFIG_HOME/wallpaper-carousel"
 
+  local state_home="${XDG_STATE_HOME:-$HOME/.local/state}"
   for theme in Graphite-Round-teal-Dark-nord Graphite-Round-teal-nord Graphite-Multicolor-teal-Dark-nord; do
     rm -rf "${THEMES_DIR:?}/$theme"
     cp -a "$ROOT/themes/$theme" "$THEMES_DIR/$theme"
+  done
+  for css in \
+    "$THEMES_DIR/Graphite-Round-teal-Dark-nord/gtk-3.0/gtk.css" \
+    "$THEMES_DIR/Graphite-Round-teal-Dark-nord/gtk-3.0/gtk-dark.css" \
+    "$THEMES_DIR/Graphite-Round-teal-nord/gtk-4.0/gtk.css" \
+    "$THEMES_DIR/Graphite-Round-teal-nord/gtk-4.0/gtk-dark.css"; do
+    if [[ -f "$css" ]]; then
+      sed -i "s|file:///PORTABLE/wallpaper-carousel-palette/current/palette.css|file://${state_home}/wallpaper-carousel-palette/current/palette.css|g" "$css"
+    fi
   done
   ok "Temas base Graphite instalados."
 

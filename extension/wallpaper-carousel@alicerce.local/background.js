@@ -68,10 +68,14 @@ function flushPendingActivation() {
     const token = ++activationToken;
     Promise.resolve()
         .then(() => activate())
-        .catch(error => console.warn(`Wallpaper Carousel (live): ${error.message}`))
-        .finally(() => {
+        .then(() => {
             if (token === activationToken)
                 transitionHooks?.setSuppressLiveClones?.(false);
+        })
+        .catch(error => {
+            console.warn(`Wallpaper Carousel (live): ${error.message}`);
+            if (token === activationToken)
+                transitionHooks?.setSuppressLiveClones?.(false, {clearStale: true});
         });
 }
 
@@ -79,11 +83,11 @@ export function willAnimateTransition(uri) {
     return Boolean(uri && currentUri() !== uri && transitionHooks?.canAnimate?.());
 }
 
-export function deferLiveActivation(uri, activate) {
+export function deferLiveActivation(uri, activate, {expectNewRenderer = true} = {}) {
     cancelPendingActivation();
     const duration = transitionHooks?.getDuration?.() ?? 680;
     const safetyMs = Math.min(MAX_FADE_WAIT_MS, duration + 900);
-    transitionHooks?.setSuppressLiveClones?.(true);
+    transitionHooks?.setSuppressLiveClones?.(true, {markStale: expectNewRenderer});
     const timeout = GLib.timeout_add_once(GLib.PRIORITY_DEFAULT, safetyMs, () => {
         if (pendingActivation)
             pendingActivation.timeout = 0;
