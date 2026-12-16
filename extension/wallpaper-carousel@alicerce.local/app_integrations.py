@@ -1,4 +1,4 @@
-"""Dynamic OKLCH theme integrations for non-GTK desktop apps (Ptyxis, Alacritty, Discord/Vencord, btop, Editor)."""
+"""Dynamic OKLCH theme integrations for non-GTK desktop apps (Ptyxis, Alacritty, Discord/Vencord, btop, Editor, ytm-rs)."""
 
 import json
 import os
@@ -16,6 +16,7 @@ DEFAULT_INTEGRATIONS = {
     "discord": False,
     "btop": False,
     "editor": False,
+    "ytm_rs": False,
 }
 
 EDITOR_DIRS = (
@@ -83,12 +84,14 @@ def detect_apps():
     """Return dict describing availability of each supported external app."""
     discord_dirs = [d for d in DISCORD_THEME_DIRS if d.parent.is_dir()]
     editor_dirs = [(name, d) for name, d in EDITOR_DIRS if d.is_dir()]
+    ytm_dir = Path(GLib.get_user_data_dir()) / "ytm-rs"
     return {
         "ptyxis": shutil.which("ptyxis") is not None or (Path(GLib.get_user_data_dir()) / "org.gnome.Ptyxis").is_dir(),
         "alacritty": shutil.which("alacritty") is not None,
         "discord": bool(discord_dirs),
         "btop": shutil.which("btop") is not None,
         "editor": bool(editor_dirs),
+        "ytm_rs": shutil.which("ytm-rs") is not None or ytm_dir.is_dir(),
         "editor_names": [name for name, _ in editor_dirs],
         "discord_count": len(discord_dirs),
     }
@@ -409,10 +412,57 @@ def _sync_editor(colors, secondary_hex, enabled):
         _atomic_write(settings_path, json.dumps(data, indent=4) + "\n")
 
 
+def _sync_ytm_rs(colors, light, enabled):
+    data_dir = Path(GLib.get_user_data_dir()) / "ytm-rs"
+    theme_file = data_dir / "theme.conf"
+    marker = "# Managed by Bocchi Material (OKLCH)"
+    if not enabled:
+        if theme_file.is_file():
+            try:
+                if theme_file.read_text().startswith(marker):
+                    theme_file.unlink(missing_ok=True)
+            except OSError:
+                pass
+        return
+    if not (data_dir.is_dir() or shutil.which("ytm-rs")):
+        return
+
+    if light:
+        accent = colors["63a6a5"]
+        background = colors["f3f4f6"]
+        surface = colors["f9fafb"]
+        menu = colors["f9fafb"]
+        text = "1b2028"
+        text_dim = "5a6474"
+        text_faint = "8a94a4"
+    else:
+        accent = colors["83b9b8"]
+        background = colors["23272f"]
+        surface = colors["313744"]
+        menu = colors["292e38"]
+        text = "f2f4f8"
+        text_dim = "aeb6c4"
+        text_faint = "778091"
+
+    conf = (
+        f"{marker}\n"
+        "# ytm-rs live-reloads this file within ~2s (Settings -> Appearance -> Accent colour -> From file).\n"
+        f"accent = #{accent}\n"
+        f"text = #{text}\n"
+        f"text-dim = #{text_dim}\n"
+        f"text-faint = #{text_faint}\n"
+        f"background = #{background}\n"
+        f"surface = #{surface}\n"
+        f"menu = #{menu}\n"
+    )
+    _atomic_write(theme_file, conf)
+
+
 def sync_integrations(colors, shell_pal, style):
     """Apply enabled external app themes cleanly and silently."""
     cfg = normalize_integrations(style.get("integrations") if isinstance(style, dict) else None)
     secondary = shell_pal.get("c89dbf", colors["83b9b8"])
+    light = isinstance(style, dict) and style.get("polarity") == "light"
     oled = isinstance(style, dict) and (style.get("polarity") == "oled" or style.get("surface") == "oled")
     term = build_terminal_ansi(colors, secondary, oled=oled)
 
@@ -434,5 +484,9 @@ def sync_integrations(colors, shell_pal, style):
         pass
     try:
         _sync_editor(colors, secondary, cfg["editor"])
+    except Exception:
+        pass
+    try:
+        _sync_ytm_rs(colors, light, cfg["ytm_rs"])
     except Exception:
         pass

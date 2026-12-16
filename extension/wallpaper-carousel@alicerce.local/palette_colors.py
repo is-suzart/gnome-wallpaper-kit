@@ -476,9 +476,10 @@ def _window_buttons_css(mode):
     return ""
 
 
-def _bento_gtk_css(cfg):
+def _bento_gtk_css(cfg, *, floating_sidebar=True):
     light = cfg["polarity"] == "light"
     base = "@wc_f3f4f6" if light else "@wc_23272f"
+    sidebar_bg = "@wc_f3f4f6" if light else "@wc_292e38"
     card = "@wc_f9fafb" if light else "@wc_313744"
     accent = "@wc_63a6a5" if light else "@wc_83b9b8"
     fg = "rgba(22, 28, 38, 0.90)" if light else "rgba(255, 255, 255, 0.90)"
@@ -490,14 +491,50 @@ def _bento_gtk_css(cfg):
     scroll_trough = "rgba(22, 28, 38, 0.06)" if light else "rgba(255, 255, 255, 0.06)"
     scroll_slider = "rgba(22, 28, 38, 0.28)" if light else "rgba(255, 255, 255, 0.30)"
     scroll_hover = "rgba(22, 28, 38, 0.45)" if light else "rgba(255, 255, 255, 0.48)"
-    return f"""/* sidebar & surfaces: Bocchi Material Bento (floating rounded cards) */
-.sidebar-pane,
+    if floating_sidebar:
+        header_comment = "/* sidebar & surfaces: Bocchi Material Bento (floating rounded cards) */"
+        panes_css = f""".sidebar-pane,
 .content-pane {{
   background-color: {base};
   color: {fg};
   border: none;
   box-shadow: none;
+}}"""
+        sidebar_box_css = f"""  background-color: {card};
+  color: {fg};
+  margin: 4px 8px 12px 10px;
+  padding: 4px 2px;
+  border-radius: 16px;
+  border: 1px solid {border};
+  box-shadow: none;"""
+        nautilus_margin = "4px 10px 12px 2px"
+    else:
+        header_comment = "/* sidebar & surfaces: Clean + Bento (continuous sidebar + Bento right cards) */"
+        panes_css = f""".sidebar-pane {{
+  background-color: {sidebar_bg};
+  color: {fg};
+  border: none;
+  border-right: 1px solid {border};
+  box-shadow: none;
 }}
+
+.content-pane {{
+  background-color: {base};
+  color: {fg};
+  border: none;
+  box-shadow: none;
+}}"""
+        sidebar_box_css = f"""  background-color: transparent;
+  color: {fg};
+  margin: 0;
+  padding: 4px 6px 8px 6px;
+  border-radius: 0;
+  border: none;
+  box-shadow: none;"""
+        nautilus_margin = "4px 10px 12px 10px"
+
+    return f"""{header_comment}
+{panes_css}
 
 .sidebar-pane headerbar,
 .content-pane headerbar {{
@@ -509,13 +546,7 @@ def _bento_gtk_css(cfg):
 .sidebar-pane toolbarview > scrolledwindow,
 .sidebar-pane toolbarview > placessidebar > scrolledwindow,
 .sidebar-pane toolbarview > stacksidebar.sidebar > scrolledwindow {{
-  background-color: {card};
-  color: {fg};
-  margin: 4px 8px 12px 10px;
-  padding: 4px 2px;
-  border-radius: 16px;
-  border: 1px solid {border};
-  box-shadow: none;
+{sidebar_box_css}
 }}
 
 .sidebar-pane toolbarview > scrolledwindow .navigation-sidebar,
@@ -648,7 +679,7 @@ list.boxed-list > row:last-child {{
   background-color: {card};
   border: 1px solid {border};
   border-radius: 16px;
-  margin: 4px 10px 12px 2px;
+  margin: {nautilus_margin};
 }}
 
 .nautilus-window .nautilus-grid-view .view,
@@ -682,8 +713,10 @@ def gtk_overrides_css(style=None):
     cfg = normalize_style(style)
     parts = []
     if cfg["gtk_sidebar"] == "bento":
-        parts.append(_bento_gtk_css(cfg))
-    elif cfg["gtk_sidebar"] != "clean":
+        parts.append(_bento_gtk_css(cfg, floating_sidebar=True))
+    elif cfg["gtk_sidebar"] == "clean":
+        parts.append(_bento_gtk_css(cfg, floating_sidebar=False))
+    else:
         parts.append(
             "/* sidebar: colorful (Bocchi Material) */\n"
             ".navigation-sidebar > row {\n"
@@ -693,125 +726,6 @@ def gtk_overrides_css(style=None):
             "  background-color: @wc_313744;\n"
             "  border-radius: 11px;\n"
             "}\n"
-            ".sidebar-pane toolbarview > scrolledwindow .bocchi-sliding-sidebar > row:selected,\n"
-            ".sidebar-pane toolbarview > scrolledwindow .bocchi-sliding-sidebar > row:selected:hover {\n"
-            "  background-color: transparent;\n"
-            "}\n"
-        )
-    else:
-        parts.append(
-            "/* sidebar: clean subtle dark with crisp light typography */\n"
-            ".sidebar-pane toolbarview > scrolledwindow,\n"
-            ".sidebar-pane toolbarview > placessidebar > scrolledwindow,\n"
-            ".sidebar-pane toolbarview > stacksidebar.sidebar > scrolledwindow,\n"
-            "listview.view.navigation-sidebar {\n"
-            "  background-color: @wc_292e38;\n"
-            "  color: rgba(255, 255, 255, 0.87);\n"
-            "}\n\n"
-            ".sidebar-pane toolbarview > scrolledwindow .navigation-sidebar > row,\n"
-            ".sidebar-pane toolbarview > placessidebar > scrolledwindow .navigation-sidebar > row,\n"
-            ".sidebar-pane toolbarview > stacksidebar.sidebar > scrolledwindow .navigation-sidebar > row,\n"
-            ".sidebar-pane placessidebar .navigation-sidebar > row,\n"
-            ".sidebar-pane placessidebar .navigation-sidebar > row label.sidebar-label,\n"
-            ".sidebar-pane placessidebar .navigation-sidebar > row image.sidebar-icon,\n"
-            ".sidebar-pane placessidebar .navigation-sidebar > row.sidebar-new-bookmark-row,\n"
-            ".sidebar-pane placessidebar .navigation-sidebar > row.sidebar-new-bookmark-row image.sidebar-icon,\n"
-            "listview.view.navigation-sidebar > row {\n"
-            "  color: rgba(255, 255, 255, 0.82);\n"
-            "  transition: background-color 180ms cubic-bezier(0.22, 1, 0.36, 1), color 180ms ease;\n"
-            "}\n\n"
-            ".sidebar-pane toolbarview > scrolledwindow .navigation-sidebar > row:hover,\n"
-            ".sidebar-pane toolbarview > placessidebar > scrolledwindow .navigation-sidebar > row:hover,\n"
-            ".sidebar-pane toolbarview > stacksidebar.sidebar > scrolledwindow .navigation-sidebar > row:hover,\n"
-            ".sidebar-pane toolbarview > scrolledwindow .navigation-sidebar > row:active,\n"
-            ".sidebar-pane toolbarview > placessidebar > scrolledwindow .navigation-sidebar > row:active,\n"
-            ".sidebar-pane toolbarview > stacksidebar.sidebar > scrolledwindow .navigation-sidebar > row:active,\n"
-            ".sidebar-pane placessidebar .navigation-sidebar > row:hover,\n"
-            ".sidebar-pane placessidebar .navigation-sidebar > row:hover label.sidebar-label,\n"
-            ".sidebar-pane placessidebar .navigation-sidebar > row:hover image.sidebar-icon,\n"
-            "listview.view.navigation-sidebar > row:hover,\n"
-            "listview.view.navigation-sidebar > row:active {\n"
-            "  color: #ffffff;\n"
-            "}\n\n"
-            ".sidebar-pane toolbarview > scrolledwindow .navigation-sidebar > row:disabled,\n"
-            ".sidebar-pane toolbarview > placessidebar > scrolledwindow .navigation-sidebar > row:disabled,\n"
-            ".sidebar-pane toolbarview > stacksidebar.sidebar > scrolledwindow .navigation-sidebar > row:disabled,\n"
-            ".sidebar-pane placessidebar .navigation-sidebar > row:disabled,\n"
-            ".sidebar-pane placessidebar .navigation-sidebar > row label.sidebar-label:disabled,\n"
-            ".sidebar-pane placessidebar .navigation-sidebar > row image.sidebar-icon:disabled,\n"
-            "listview.view.navigation-sidebar > row:disabled {\n"
-            "  color: rgba(255, 255, 255, 0.35);\n"
-            "}\n\n"
-            ".sidebar-pane toolbarview > scrolledwindow .navigation-sidebar .dim-label,\n"
-            ".sidebar-pane toolbarview > scrolledwindow .navigation-sidebar row label.subtitle,\n"
-            ".sidebar-pane toolbarview > placessidebar > scrolledwindow .navigation-sidebar .dim-label,\n"
-            ".sidebar-pane toolbarview > stacksidebar.sidebar > scrolledwindow .navigation-sidebar .dim-label,\n"
-            "listview.view.navigation-sidebar .dim-label,\n"
-            "listview.view.navigation-sidebar row label.subtitle {\n"
-            "  color: rgba(255, 255, 255, 0.55);\n"
-            "}\n\n"
-            ".sidebar-pane placessidebar .navigation-sidebar > row button.sidebar-button,\n"
-            ".sidebar-pane toolbarview > scrolledwindow .navigation-sidebar > row button,\n"
-            ".sidebar-pane toolbarview > stacksidebar.sidebar > scrolledwindow .navigation-sidebar > row button,\n"
-            "listview.view.navigation-sidebar > row button,\n"
-            "placessidebar .navigation-sidebar > row:selected button.sidebar-button {\n"
-            "  color: rgba(255, 255, 255, 0.80);\n"
-            "}\n\n"
-            ".sidebar-pane placessidebar .navigation-sidebar > row button.sidebar-button:hover,\n"
-            ".sidebar-pane placessidebar .navigation-sidebar > row button.sidebar-button:focus,\n"
-            ".sidebar-pane placessidebar .navigation-sidebar > row button.sidebar-button:active,\n"
-            ".sidebar-pane placessidebar .navigation-sidebar > row button.sidebar-button:checked,\n"
-            ".sidebar-pane toolbarview > scrolledwindow .navigation-sidebar > row button:hover,\n"
-            ".sidebar-pane toolbarview > scrolledwindow .navigation-sidebar > row button:focus,\n"
-            ".sidebar-pane toolbarview > scrolledwindow .navigation-sidebar > row button:active,\n"
-            ".sidebar-pane toolbarview > scrolledwindow .navigation-sidebar > row button:checked,\n"
-            "listview.view.navigation-sidebar > row button:hover,\n"
-            "listview.view.navigation-sidebar > row button:focus,\n"
-            "listview.view.navigation-sidebar > row button:active,\n"
-            "listview.view.navigation-sidebar > row button:checked {\n"
-            "  color: #ffffff;\n"
-            "}\n\n"
-            ".sidebar-pane placessidebar .navigation-sidebar > row button.sidebar-button:disabled,\n"
-            ".sidebar-pane toolbarview > scrolledwindow .navigation-sidebar > row button:disabled,\n"
-            "listview.view.navigation-sidebar > row button:disabled {\n"
-            "  color: rgba(255, 255, 255, 0.35);\n"
-            "}\n\n"
-            ".sidebar-pane toolbarview > scrolledwindow .navigation-sidebar > row:selected,\n"
-            ".sidebar-pane toolbarview > placessidebar > scrolledwindow .navigation-sidebar > row:selected,\n"
-            ".sidebar-pane toolbarview > stacksidebar.sidebar > scrolledwindow .navigation-sidebar > row:selected,\n"
-            ".sidebar-pane placessidebar .navigation-sidebar > row:selected,\n"
-            ".sidebar-pane placessidebar .navigation-sidebar > row:selected label.sidebar-label,\n"
-            ".sidebar-pane placessidebar .navigation-sidebar > row:selected image.sidebar-icon,\n"
-            "listview.view.navigation-sidebar > row:selected {\n"
-            "  background-color: alpha(@wc_83b9b8, 0.22);\n"
-            "  color: @wc_83b9b8;\n"
-            "}\n\n"
-            ".sidebar-pane toolbarview > scrolledwindow .navigation-sidebar > row:selected:hover,\n"
-            ".sidebar-pane toolbarview > placessidebar > scrolledwindow .navigation-sidebar > row:selected:hover,\n"
-            ".sidebar-pane placessidebar .navigation-sidebar > row:selected:hover,\n"
-            "listview.view.navigation-sidebar > row:selected:hover {\n"
-            "  background-color: alpha(@wc_83b9b8, 0.30);\n"
-            "  color: @wc_83b9b8;\n"
-            "}\n\n"
-            ".sidebar-pane toolbarview > scrolledwindow scrollbar > range > trough,\n"
-            ".sidebar-pane toolbarview > placessidebar > scrolledwindow scrollbar > range > trough,\n"
-            ".sidebar-pane toolbarview > stacksidebar.sidebar > scrolledwindow scrollbar > range > trough {\n"
-            "  background-color: rgba(255, 255, 255, 0.08);\n"
-            "}\n\n"
-            ".sidebar-pane toolbarview > scrolledwindow scrollbar > range > trough > slider,\n"
-            ".sidebar-pane toolbarview > placessidebar > scrolledwindow scrollbar > range > trough > slider,\n"
-            ".sidebar-pane toolbarview > stacksidebar.sidebar > scrolledwindow scrollbar > range > trough > slider {\n"
-            "  background-color: rgba(255, 255, 255, 0.35);\n"
-            "}\n\n"
-            ".sidebar-pane toolbarview > scrolledwindow scrollbar > range > trough > slider:hover,\n"
-            ".sidebar-pane toolbarview > placessidebar > scrolledwindow scrollbar > range > trough > slider:hover,\n"
-            ".sidebar-pane toolbarview > stacksidebar.sidebar > scrolledwindow scrollbar > range > trough > slider:hover {\n"
-            "  background-color: rgba(255, 255, 255, 0.55);\n"
-            "}\n\n"
-            ".bocchi-nav-indicator {\n"
-            "  background-color: alpha(@wc_83b9b8, 0.22);\n"
-            "  border-radius: 11px;\n"
-            "}\n\n"
             ".sidebar-pane toolbarview > scrolledwindow .bocchi-sliding-sidebar > row:selected,\n"
             ".sidebar-pane toolbarview > scrolledwindow .bocchi-sliding-sidebar > row:selected:hover {\n"
             "  background-color: transparent;\n"

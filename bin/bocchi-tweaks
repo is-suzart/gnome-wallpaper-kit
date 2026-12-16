@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bocchi Tweaks — Native GTK 4 + Libadwaita control center for Bocchi Material."""
+"""Bocchi Tweaks — Native GTK 4 + Libadwaita Bento control center for Bocchi Material."""
 
 import json
 import math
@@ -16,7 +16,7 @@ gi.require_version("Adw", "1")
 gi.require_version("Gdk", "4.0")
 gi.require_version("GdkPixbuf", "2.0")
 import cairo  # noqa: E402
-from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, GObject, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 
 EXT_DIR = Path(GLib.get_user_data_dir()) / "gnome-shell/extensions/wallpaper-carousel@alicerce.local"
 if str(EXT_DIR) not in sys.path:
@@ -35,7 +35,8 @@ from flatpak_theme import set_flatpak_theme, state_file as flatpak_theme_state  
 from wallpaper_palette import DYNAMIC_ICONS, DYNAMIC_THEME, icon_base_theme, install_gtk4_loader  # noqa: E402
 from palette_colors import (  # noqa: E402
     folder_colors, graphite_colors, load_style, rgb, rgb_to_oklch, save_style,
-    shell_center_color, shell_colors, style_config_path, wallpaper_seeds,
+    seed_swatch_hexes, select_wallpaper_seeds, shell_center_color, shell_colors,
+    style_config_path, wallpaper_seed_candidates,
 )
 
 SETUP_EXTENSIONS = (
@@ -50,8 +51,8 @@ SETUP_EXTENSIONS = (
 
 PRESETS = {
     "desktop": {
-        "title": "Desktop",
-        "subtitle": "Pílulas · Dual · Vidro · Bento Flutuante",
+        "title": "Desktop Bento",
+        "subtitle": "Pílulas · Dual · Vidro",
         "style": {
             "panel": "pills", "colors": "dual", "intensity": "balanced",
             "polarity": "dark", "surface": "glass", "gtk_sidebar": "bento",
@@ -60,7 +61,7 @@ PRESETS = {
     },
     "notebook": {
         "title": "Notebook Clean",
-        "subtitle": "Barra Vidro · Mono · Sidebar Discreta",
+        "subtitle": "Barra · Mono · Clean + Bento",
         "style": {
             "panel": "glass-bar", "colors": "mono", "intensity": "balanced",
             "polarity": "dark", "surface": "glass", "gtk_sidebar": "clean",
@@ -69,7 +70,7 @@ PRESETS = {
     },
     "island": {
         "title": "Ilha Vidro",
-        "subtitle": "Ilha Flutuante · Dual Puro · Discreta",
+        "subtitle": "Ilha · Dual Puro · Clean",
         "style": {
             "panel": "island", "colors": "dual-pure", "intensity": "balanced",
             "polarity": "dark", "surface": "glass", "gtk_sidebar": "clean",
@@ -78,7 +79,7 @@ PRESETS = {
     },
     "oled": {
         "title": "OLED Fantasma",
-        "subtitle": "Fantasma · Soft · OLED · Vibrante",
+        "subtitle": "Fantasma · Soft · OLED",
         "style": {
             "panel": "ghost", "colors": "soft", "intensity": "vibrant",
             "polarity": "oled", "surface": "oled", "gtk_sidebar": "clean",
@@ -88,59 +89,89 @@ PRESETS = {
 }
 
 PANEL_ITEMS = [
-    ("pills", "Pílulas (cápsulas individuais)"),
-    ("island", "Ilha Flutuante (barra arredondada)"),
-    ("glass-bar", "Barra Vidro (contínua no topo)"),
-    ("ghost", "Fantasma (ícones soltos, pílula no hover)"),
+    ("pills", "Pílulas", "Cápsulas individuais no topo", "view-grid-symbolic"),
+    ("island", "Ilha Flutuante", "Barra arredondada centralizada", "view-paged-symbolic"),
+    ("glass-bar", "Barra Vidro", "Contínua de ponta a ponta", "view-continuous-symbolic"),
+    ("ghost", "Fantasma", "Ícones soltos, pílula no hover", "view-reveal-symbolic"),
 ]
+
 COLOR_ITEMS = [
-    ("dual", "Dual + Centro Amarelo", "Duas cores do wallpaper com relógio dourado."),
+    ("dual", "Dual + Amarelo", "Duas cores do wallpaper com relógio dourado."),
     ("dual-pure", "Dual Puro", "Relógio e controles nas cores do wallpaper."),
-    ("mono", "Monocromático Clean", "Uma cor de destaque em todo o painel."),
-    ("soft", "Soft Vidro", "Centro claro e contornos suaves."),
+    ("mono", "Monocromático", "Uma cor de destaque limpa em todo o painel."),
+    ("soft", "Soft Vidro", "Centro claro e contornos suaves translúcidos."),
     ("multicolor", "Multicolor Clássico", "Mantém os detalhes coloridos do Graphite."),
 ]
+
 INTENSITY_ITEMS = [
     ("subtle", "Sutil"),
     ("balanced", "Equilibrado"),
     ("vibrant", "Vibrante"),
 ]
+
 POLARITY_ITEMS = [
     ("dark", "Escuro"),
-    ("oled", "Escuro OLED (profundo)"),
-    ("light", "Claro (corajoso 🕶️)"),
+    ("oled", "OLED"),
+    ("light", "Claro"),
 ]
+
 SURFACE_ITEMS = [
-    ("glass", "Vidro Fosco (Blur my Shell completo)"),
-    ("oled", "Vidro OLED (fundo profundo + blur)"),
-    ("solid", "Sólido Leve (economiza bateria)"),
+    ("glass", "Vidro"),
+    ("oled", "OLED"),
+    ("solid", "Sólido"),
 ]
+
 SIDEBAR_ITEMS = [
-    ("bento", "Bento Flutuante (cards Bocchi Material)"),
-    ("clean", "Escura discreta (minimalista)"),
-    ("colorful", "Accent preenchido (colorido)"),
+    ("bento", "Bento Flutuante", "Sidebar em card arredondado 16px"),
+    ("clean", "Clean + Bento", "Sidebar contínua + cards Bento à direita"),
+    ("colorful", "Accent Clássico", "Sidebar preenchida na cor de destaque"),
 ]
+
 BUTTON_STYLE_ITEMS = [
-    ("graphite", "Graphite (padrão)"),
-    ("macos", "macOS (bolinhas coloridas)"),
-    ("accent", "Paleta OKLCH (cores do wallpaper)"),
-    ("minimal", "Minimalista (ícones limpos)"),
+    ("graphite", "Graphite"),
+    ("macos", "macOS"),
+    ("accent", "OKLCH"),
+    ("minimal", "Minimal"),
 ]
+
 BUTTON_SIDE_ITEMS = [
-    ("right", "Direita (padrão GNOME)"),
-    ("left", "Esquerda (estilo macOS)"),
+    ("right", "Direita"),
+    ("left", "Esquerda"),
 ]
+
 TRANSITION_ITEMS = [
-    ("zoom", "Zoom Blur (padrão)"),
-    ("circular", "Circular Grow (cursor)"),
-    ("diagonal", "Diagonal Wipe (30°)"),
-    ("organic", "Organic Burn (OKLCH)"),
+    ("zoom", "Zoom Blur", "Pulso suave com blur na GPU", "zoom-in-symbolic"),
+    ("circular", "Circular Grow", "Expande a partir do cursor", "media-record-symbolic"),
+    ("diagonal", "Diagonal Wipe", "Varredura diagonal em 30°", "object-flip-horizontal-symbolic"),
+    ("organic", "Organic Burn", "Dissolve orgânico em OKLCH", "weather-clear-symbolic"),
 ]
+
+TOP_TABS = [
+    ("home", "Início", "view-grid-symbolic"),
+    ("colors", "Cores", "color-select-symbolic"),
+    ("appearance", "Aparência", "applications-graphics-symbolic"),
+    ("carousel", "Carrossel", "preferences-desktop-wallpaper-symbolic"),
+    ("apps", "Apps", "applications-utilities-symbolic"),
+]
+
+SEED_FALLBACKS = ["#88bbe4", "#c89dbf", "#9ac7a6", "#e0b386"]
 
 
 def hex_to_rgb_f(hex_str):
     h = hex_str.lstrip("#")
     return tuple(int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4))
+
+
+def hex_to_rgba_css(hex_str, alpha):
+    h = hex_str.lstrip("#")
+    r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+    return f"rgba({r}, {g}, {b}, {alpha:.3f})"
+
+
+def contrast_on_hex(hex_str):
+    h = hex_str.lstrip("#")
+    r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+    return "#161412" if (0.2126 * r + 0.7152 * g + 0.0722 * b) > 138 else "#f8fafc"
 
 
 def rounded_rect(cr, x, y, w, h, r):
@@ -231,8 +262,8 @@ class PanelColorSample(Gtk.DrawingArea):
     __gtype_name__ = "BocchiPanelColorSample"
 
     def __init__(self, compact=False):
-        super().__init__(content_width=88 if compact else 104,
-                         content_height=28 if compact else 38)
+        super().__init__(content_width=84 if compact else 104,
+                         content_height=26 if compact else 34)
         self.colors = None
         self.set_draw_func(self._draw_sample)
 
@@ -254,7 +285,7 @@ class PanelColorSample(Gtk.DrawingArea):
         if self.colors is None or width < 24 or height < 12:
             return
         bar, accent, clock, controls = self.colors
-        rounded_rect(cr, 0, 0, width, height, 9)
+        rounded_rect(cr, 0, 0, width, height, 8)
         cr.set_source_rgb(*hex_to_rgb_f(bar))
         cr.fill_preserve()
         cr.set_source_rgba(1, 1, 1, 0.14)
@@ -279,38 +310,54 @@ class DesktopPreview(Gtk.DrawingArea):
     def __init__(self, get_state):
         super().__init__()
         self.get_state = get_state
-        self.set_content_height(260)
+        self.set_content_height(210)
         self.set_hexpand(True)
         self.set_draw_func(self._draw)
         self._pixbuf = None
-        self._seeds = None
+        self._candidates = []
         self.reload_wallpaper()
 
     def reload_wallpaper(self):
         path = current_wallpaper_path()
         self._pixbuf = None
-        self._seeds = None
+        self._candidates = []
         if path is not None:
             try:
                 self._pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(path), 760, 420, True)
-                self._seeds = wallpaper_seeds(path)
+                self._candidates = wallpaper_seed_candidates(path) or []
             except GLib.Error:
                 pass
         self.queue_draw()
 
     @property
     def has_wallpaper_palette(self):
-        return self._seeds is not None
+        return bool(self._candidates)
+
+    def seed_swatches(self):
+        if self._candidates:
+            sw = seed_swatch_hexes(self._candidates)
+            while len(sw) < 4:
+                sw.append(SEED_FALLBACKS[len(sw)])
+            return sw[:4]
+        return list(SEED_FALLBACKS)
+
+    def active_seeds(self, style=None):
+        if not self._candidates:
+            return None
+        cfg = style if style is not None else self.get_state()[0]
+        idx = cfg.get("seed_index", 0)
+        return select_wallpaper_seeds(self._candidates, seed_index=idx)
 
     def shell_palette(self, style):
-        return shell_colors(self._seeds, effective_style(style))
+        return shell_colors(self.active_seeds(style), effective_style(style))
 
     def current_palette(self):
         style, _ = self.get_state()
         eff = effective_style(style)
-        g = graphite_colors(self._seeds, eff)
-        s = self.shell_palette(eff)
-        f = folder_colors(self._seeds, eff)
+        seeds = self.active_seeds(eff)
+        g = graphite_colors(seeds, eff)
+        s = shell_colors(seeds, eff)
+        f = folder_colors(seeds, eff)
         return g, s, f
 
     def _draw(self, _area, cr, width, height):
@@ -326,11 +373,9 @@ class DesktopPreview(Gtk.DrawingArea):
         sec_hex = s.get("c89dbf", acc_hex)
         center_hex = shell_center_color(s, style["colors"])
 
-        # Clip to rounded outer frame
-        rounded_rect(cr, 0, 0, width, height, 14)
+        rounded_rect(cr, 0, 0, width, height, 13)
         cr.clip()
 
-        # Wallpaper background
         if self._pixbuf is not None:
             pw, ph = self._pixbuf.get_width(), self._pixbuf.get_height()
             scale = max(width / pw, height / ph)
@@ -350,15 +395,14 @@ class DesktopPreview(Gtk.DrawingArea):
         bar_alpha = 1.0 if surface == "solid" else (0.82 if surface == "oled" else 0.74)
         popup_alpha = 1.0 if surface == "solid" else (0.88 if surface == "oled" else 0.80)
 
-        # --- TOP BAR ---
         bar_y = 6 if panel in ("pills", "island") else 0
-        bar_h = 26 if panel != "pills" else 24
+        bar_h = 24 if panel != "pills" else 22
 
         if panel == "island":
             rounded_rect(cr, 12, bar_y, width - 24, bar_h, bar_h / 2)
             cr.set_source_rgba(*hex_to_rgb_f(bar_hex), bar_alpha)
             cr.fill_preserve()
-            cr.set_line_width(1.5)
+            cr.set_line_width(1.4)
             if soft:
                 cr.set_source_rgba(1, 1, 1, 0.16)
             else:
@@ -372,11 +416,11 @@ class DesktopPreview(Gtk.DrawingArea):
             cr.set_source_rgba(*hex_to_rgb_f(acc_hex), 0.45 if not soft else 0.14)
             cr.fill()
         elif panel == "ghost":
-            grad = cairo.LinearGradient(0, 0, 0, 36)
+            grad = cairo.LinearGradient(0, 0, 0, 32)
             grad.add_color_stop_rgba(0, 0, 0, 0, 0.36)
             grad.add_color_stop_rgba(1, 0, 0, 0, 0.0)
             cr.set_source(grad)
-            cr.rectangle(0, 0, width, 36)
+            cr.rectangle(0, 0, width, 32)
             cr.fill()
 
         def draw_pill(px, py, pw, ph, stroke_hex, filled=False):
@@ -387,7 +431,7 @@ class DesktopPreview(Gtk.DrawingArea):
                 else:
                     cr.set_source_rgba(*hex_to_rgb_f(bar_hex), 0.86 if surface != "solid" else 1.0)
                 cr.fill_preserve()
-                cr.set_line_width(1.6)
+                cr.set_line_width(1.4)
                 if soft and not filled:
                     cr.set_source_rgba(1, 1, 1, 0.16)
                 else:
@@ -398,48 +442,45 @@ class DesktopPreview(Gtk.DrawingArea):
                 cr.set_source_rgb(*hex_to_rgb_f(stroke_hex))
                 cr.fill()
 
-        # Left Activities pill
         act_x = 18 if panel == "island" else 10
-        draw_pill(act_x, bar_y + 2, 42, bar_h - 4, acc_hex, filled=False)
-        rounded_rect(cr, act_x + 9, bar_y + bar_h / 2 - 2.5, 14, 5, 2.5)
+        draw_pill(act_x, bar_y + 2, 38, bar_h - 4, acc_hex, filled=False)
+        rounded_rect(cr, act_x + 8, bar_y + bar_h / 2 - 2.2, 13, 4.4, 2.2)
         cr.set_source_rgb(*hex_to_rgb_f(acc_hex))
         cr.fill()
-        cr.arc(act_x + 30, bar_y + bar_h / 2, 2.5, 0, math.tau)
+        cr.arc(act_x + 27, bar_y + bar_h / 2, 2.2, 0, math.tau)
         cr.set_source_rgba(*hex_to_rgb_f(acc_hex), 0.55)
         cr.fill()
 
-        # Center Clock + NowPlaying pills
         cx = width / 2
-        draw_pill(cx - 56, bar_y + 2, 20, bar_h - 4, center_hex, filled=False)
-        cr.arc(cx - 46, bar_y + bar_h / 2, 3, 0, math.tau)
+        draw_pill(cx - 52, bar_y + 2, 18, bar_h - 4, center_hex, filled=False)
+        cr.arc(cx - 43, bar_y + bar_h / 2, 2.8, 0, math.tau)
         cr.set_source_rgb(*hex_to_rgb_f(center_hex))
         cr.fill()
-        draw_pill(cx - 32, bar_y + 2, 74, bar_h - 4, center_hex, filled=False)
+        draw_pill(cx - 30, bar_y + 2, 70, bar_h - 4, center_hex, filled=False)
         cr.set_source_rgb(*hex_to_rgb_f(center_hex))
         cr.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
-        cr.set_font_size(9.5)
-        cr.move_to(cx - 22, bar_y + bar_h / 2 + 3.5)
-        cr.show_text("10 dez 20:50")
+        cr.set_font_size(9.0)
+        cr.move_to(cx - 21, bar_y + bar_h / 2 + 3.2)
+        cr.show_text("16 dez 11:24")
 
-        # Right Quick Settings pill (active)
-        qs_w = 54
+        qs_w = 50
         qs_x = width - qs_w - (18 if panel == "island" else 10)
-        draw_pill(qs_x - 24, bar_y + 2, 20, bar_h - 4, acc_hex, filled=False)
-        cr.arc(qs_x - 14, bar_y + bar_h / 2, 3, 0, math.tau)
+        draw_pill(qs_x - 22, bar_y + 2, 18, bar_h - 4, acc_hex, filled=False)
+        cr.arc(qs_x - 13, bar_y + bar_h / 2, 2.8, 0, math.tau)
         cr.set_source_rgb(*hex_to_rgb_f(acc_hex))
         cr.fill()
         draw_pill(qs_x, bar_y + 2, qs_w, bar_h - 4, sec_hex, filled=True)
         for idx in range(3):
-            cr.arc(qs_x + 15 + idx * 12, bar_y + bar_h / 2, 2.6, 0, math.tau)
+            cr.arc(qs_x + 14 + idx * 11, bar_y + bar_h / 2, 2.4, 0, math.tau)
             cr.set_source_rgba(0, 0, 0, 0.78)
             cr.fill()
 
-        # --- MINI NAUTILUS WINDOW (LEFT) ---
-        win_x, win_y = 14, bar_y + bar_h + 14
-        win_w = min(width * 0.56, width - 196)
-        win_h = height - win_y - 14
-        if win_w > 160 and win_h > 100:
-            rounded_rect(cr, win_x, win_y, win_w, win_h, 11)
+        # Mini Nautilus window
+        win_x, win_y = 12, bar_y + bar_h + 10
+        win_w = min(width * 0.58, width - 168)
+        win_h = height - win_y - 12
+        if win_w > 140 and win_h > 85:
+            rounded_rect(cr, win_x, win_y, win_w, win_h, 10)
             cr.set_source_rgba(*hex_to_rgb_f(bg_hex), 0.94 if surface != "solid" else 1.0)
             cr.fill_preserve()
             bw = int(style["border_width"])
@@ -452,13 +493,11 @@ class DesktopPreview(Gtk.DrawingArea):
                 cr.set_source_rgba(1, 1, 1, 0.14)
                 cr.stroke()
 
-            # Headerbar path pill
-            pill_w = min(110, win_w * 0.36)
-            rounded_rect(cr, win_x + (win_w - pill_w) / 2, win_y + 7, pill_w, 16, 8)
+            pill_w = min(96, win_w * 0.36)
+            rounded_rect(cr, win_x + (win_w - pill_w) / 2, win_y + 6, pill_w, 14, 7)
             cr.set_source_rgb(*hex_to_rgb_f(elev_hex))
             cr.fill()
 
-            # Window buttons (left or right, showing selected button style!)
             btn_list = []
             if buttons["side"] == "left":
                 btn_list.append("close")
@@ -466,65 +505,81 @@ class DesktopPreview(Gtk.DrawingArea):
                     btn_list.append("minimize")
                 if buttons["maximize"]:
                     btn_list.append("maximize")
-                bx_start = win_x + 12
+                bx_start = win_x + 11
             else:
                 if buttons["minimize"]:
                     btn_list.append("minimize")
                 if buttons["maximize"]:
                     btn_list.append("maximize")
                 btn_list.append("close")
-                bx_start = win_x + win_w - 12 - (len(btn_list) - 1) * 14
+                bx_start = win_x + win_w - 11 - (len(btn_list) - 1) * 12
 
             bstyle = style["window_buttons"]
             for i, kind in enumerate(btn_list):
-                bx, by = bx_start + i * 14, win_y + 15
+                bx, by = bx_start + i * 12, win_y + 13
                 if bstyle == "macos":
                     col = {"close": "ff5f57", "minimize": "febc2e", "maximize": "28c840"}[kind]
-                    cr.arc(bx, by, 4.5, 0, math.tau)
+                    cr.arc(bx, by, 4.0, 0, math.tau)
                     cr.set_source_rgb(*hex_to_rgb_f(col))
                     cr.fill()
                 elif bstyle == "accent":
                     col = sec_hex if kind == "close" else acc_hex
                     alpha = 0.55 if kind == "minimize" else 1.0
-                    cr.arc(bx, by, 4.5, 0, math.tau)
+                    cr.arc(bx, by, 4.0, 0, math.tau)
                     cr.set_source_rgba(*hex_to_rgb_f(col), alpha)
                     cr.fill()
                 elif bstyle == "minimal":
-                    cr.arc(bx, by, 3.0, 0, math.tau)
+                    cr.arc(bx, by, 2.8, 0, math.tau)
                     cr.set_source_rgba(1, 1, 1, 0.55)
                     cr.fill()
                 else:
-                    cr.arc(bx, by, 4.5, 0, math.tau)
+                    cr.arc(bx, by, 4.0, 0, math.tau)
                     cr.set_source_rgba(1, 1, 1, 0.22 if kind != "close" else 0.35)
                     cr.fill()
 
-            # Sidebar (bento | clean | colorful)
             sb_mode = style["gtk_sidebar"]
-            sb_x, sb_y = win_x + 7, win_y + 30
-            sb_w, sb_h = min(84, win_w * 0.30), win_h - 38
-            rounded_rect(cr, sb_x, sb_y, sb_w, sb_h, 9 if sb_mode == "bento" else 8)
             is_neutral = sb_mode in ("bento", "clean")
-            cr.set_source_rgb(*hex_to_rgb_f(bar_hex if is_neutral else acc_hex))
-            cr.fill()
-            if sb_mode == "bento":
-                rounded_rect(cr, sb_x + 0.5, sb_y + 0.5, sb_w - 1, sb_h - 1, 9)
-                cr.set_source_rgba(1, 1, 1, 0.14)
-                cr.set_line_width(1.0)
-                cr.stroke()
+            if sb_mode == "clean":
+                sb_x, sb_y = win_x + 1, win_y + 1
+                sb_w, sb_h = min(76, win_w * 0.30) + 5, win_h - 2
+                cr.save()
+                rounded_rect(cr, win_x + 1, win_y + 1, win_w - 2, win_h - 2, 9)
+                cr.clip()
+                cr.rectangle(sb_x, sb_y, sb_w, sb_h)
+                cr.set_source_rgb(*hex_to_rgb_f(bar_hex))
+                cr.fill()
+                cr.rectangle(sb_x + sb_w - 1, sb_y, 1, sb_h)
+                cr.set_source_rgba(1, 1, 1, 0.12)
+                cr.fill()
+                cr.restore()
+                row_y0 = win_y + 26
+                row_h_max = win_h - 32
+            else:
+                sb_x, sb_y = win_x + 6, win_y + 26
+                sb_w, sb_h = min(76, win_w * 0.30), win_h - 32
+                rounded_rect(cr, sb_x, sb_y, sb_w, sb_h, 8 if sb_mode == "bento" else 7)
+                cr.set_source_rgb(*hex_to_rgb_f(bar_hex if is_neutral else acc_hex))
+                cr.fill()
+                if sb_mode == "bento":
+                    rounded_rect(cr, sb_x + 0.5, sb_y + 0.5, sb_w - 1, sb_h - 1, 8)
+                    cr.set_source_rgba(1, 1, 1, 0.14)
+                    cr.set_line_width(1.0)
+                    cr.stroke()
+                row_y0 = sb_y
+                row_h_max = sb_h
 
-            # Selected row in sidebar
-            rounded_rect(cr, sb_x + 5, sb_y + 6, sb_w - 10, 16, 6)
+            rounded_rect(cr, sb_x + 5, row_y0 + 5, sb_w - 10, 14, 5)
             if is_neutral:
                 cr.set_source_rgba(*hex_to_rgb_f(acc_hex), 0.24)
             else:
                 cr.set_source_rgb(*hex_to_rgb_f(bg_hex))
             cr.fill()
-            # Sidebar text bars
+
             for row_i in range(4):
-                ry = sb_y + 12 + row_i * 22
-                if ry + 4 > sb_y + sb_h - 4:
+                ry = row_y0 + 10 + row_i * 19
+                if ry + 4 > row_y0 + row_h_max - 4:
                     break
-                rounded_rect(cr, sb_x + 12, ry, sb_w - 28, 4, 2)
+                rounded_rect(cr, sb_x + 11, ry, sb_w - 24, 3.5, 1.8)
                 if row_i == 0:
                     cr.set_source_rgb(*hex_to_rgb_f(acc_hex))
                 elif is_neutral:
@@ -533,83 +588,78 @@ class DesktopPreview(Gtk.DrawingArea):
                     cr.set_source_rgba(0, 0, 0, 0.65)
                 cr.fill()
 
-            # Right Bento content card in preview when gtk_sidebar == bento
-            if sb_mode == "bento":
-                cx0 = sb_x + sb_w + 7
-                cw0 = win_x + win_w - cx0 - 7
-                rounded_rect(cr, cx0, sb_y, cw0, sb_h, 9)
+            if sb_mode in ("bento", "clean"):
+                cx0 = sb_x + sb_w + 6
+                cw0 = win_x + win_w - cx0 - 6
+                rounded_rect(cr, cx0, win_y + 26, cw0, win_h - 32, 8)
                 cr.set_source_rgba(*hex_to_rgb_f(bar_hex), 0.82)
                 cr.fill()
-                rounded_rect(cr, cx0 + 0.5, sb_y + 0.5, cw0 - 1, sb_h - 1, 9)
+                rounded_rect(cr, cx0 + 0.5, win_y + 26.5, cw0 - 1, win_h - 33, 8)
                 cr.set_source_rgba(1, 1, 1, 0.12)
                 cr.set_line_width(1.0)
                 cr.stroke()
 
-            # Folder icons in grid
-            gx0 = sb_x + sb_w + 14
-            gy0 = sb_y + 12
-            cols = 3 if (win_w - sb_w) > 155 else 2
-            cell_w = (win_x + win_w - gx0 - 10) / cols
+            gx0 = sb_x + sb_w + 12
+            gy0 = win_y + 36
+            cols = 3 if (win_w - sb_w) > 135 else 2
+            cell_w = (win_x + win_w - gx0 - 8) / cols
             for idx in range(cols * 2):
                 r_i, c_i = divmod(idx, cols)
-                fx = gx0 + c_i * cell_w + (cell_w - 30) / 2
-                fy = gy0 + r_i * 44
-                if fy + 26 > win_y + win_h - 8:
+                fx = gx0 + c_i * cell_w + (cell_w - 26) / 2
+                fy = gy0 + r_i * 38
+                if fy + 22 > win_y + win_h - 6:
                     break
-                rounded_rect(cr, fx, fy, 13, 6, 2)
+                rounded_rect(cr, fx, fy, 11, 5, 2)
                 cr.set_source_rgb(*hex_to_rgb_f(f["477e7c"]))
                 cr.fill()
-                rounded_rect(cr, fx, fy + 4, 30, 20, 4)
+                rounded_rect(cr, fx, fy + 3.5, 26, 17, 4)
                 cr.set_source_rgb(*hex_to_rgb_f(f["74aeac"]))
                 cr.fill()
-                rounded_rect(cr, fx, fy + 4, 30, 4, 2)
+                rounded_rect(cr, fx, fy + 3.5, 26, 3.5, 2)
                 cr.set_source_rgba(*hex_to_rgb_f(f["91c3c2"]), 0.7)
                 cr.fill()
 
-        # --- MINI QUICK SETTINGS POPUP (RIGHT) ---
-        pop_w = 166
-        pop_x = width - pop_w - 14
+        # Mini Quick Settings popup
+        pop_w = 144
+        pop_x = width - pop_w - 12
         pop_y = bar_y + bar_h + 10
-        pop_h = height - pop_y - 14
-        rounded_rect(cr, pop_x, pop_y, pop_w, pop_h, 13)
+        pop_h = height - pop_y - 12
+        rounded_rect(cr, pop_x, pop_y, pop_w, pop_h, 12)
         cr.set_source_rgba(*hex_to_rgb_f(bg_hex), popup_alpha)
         cr.fill_preserve()
         cr.set_line_width(1.0)
         cr.set_source_rgba(1, 1, 1, 0.14)
         cr.stroke()
 
-        # Top circular buttons (secondary)
-        for cx_off in (18, 38, pop_w - 38, pop_w - 18):
-            cr.arc(pop_x + cx_off, pop_y + 18, 7.5, 0, math.tau)
+        for cx_off in (16, 34, pop_w - 34, pop_w - 16):
+            cr.arc(pop_x + cx_off, pop_y + 16, 6.5, 0, math.tau)
             cr.set_source_rgb(*hex_to_rgb_f(sec_hex))
             cr.fill()
 
-        # Slider
-        rounded_rect(cr, pop_x + 14, pop_y + 38, pop_w - 28, 4, 2)
+        rounded_rect(cr, pop_x + 12, pop_y + 34, pop_w - 24, 3.5, 1.8)
         cr.set_source_rgba(1, 1, 1, 0.18)
         cr.fill()
-        rounded_rect(cr, pop_x + 14, pop_y + 38, (pop_w - 28) * 0.65, 4, 2)
+        rounded_rect(cr, pop_x + 12, pop_y + 34, (pop_w - 24) * 0.65, 3.5, 1.8)
         cr.set_source_rgb(*hex_to_rgb_f(acc_hex))
         cr.fill()
-        cr.arc(pop_x + 14 + (pop_w - 28) * 0.65, pop_y + 40, 5, 0, math.tau)
+        cr.arc(pop_x + 12 + (pop_w - 24) * 0.65, pop_y + 35.8, 4.5, 0, math.tau)
         cr.set_source_rgb(*hex_to_rgb_f(acc_hex))
         cr.fill()
 
-        # 4 Quick Toggles (2x2)
-        tw = (pop_w - 30) / 2
+        tw = (pop_w - 26) / 2
         for idx, active in enumerate((True, True, False, True)):
             r_i, c_i = divmod(idx, 2)
-            tx = pop_x + 12 + c_i * (tw + 6)
-            ty = pop_y + 56 + r_i * 34
-            if ty + 26 > pop_y + pop_h - 8:
+            tx = pop_x + 10 + c_i * (tw + 6)
+            ty = pop_y + 48 + r_i * 30
+            if ty + 22 > pop_y + pop_h - 6:
                 break
-            rounded_rect(cr, tx, ty, tw, 26, 8)
+            rounded_rect(cr, tx, ty, tw, 22, 7)
             if active:
                 cr.set_source_rgb(*hex_to_rgb_f(acc_hex))
             else:
                 cr.set_source_rgba(1, 1, 1, 0.09)
             cr.fill()
-            rounded_rect(cr, tx + 8, ty + 10, tw - 22, 4, 2)
+            rounded_rect(cr, tx + 7, ty + 9, tw - 18, 3.5, 1.8)
             cr.set_source_rgba(0, 0, 0, 0.70) if active else cr.set_source_rgba(1, 1, 1, 0.65)
             cr.fill()
 
@@ -621,8 +671,8 @@ class DottedTimeConnector(Gtk.DrawingArea):
 
     def __init__(self):
         super().__init__()
-        self.set_content_height(24)
-        self.set_content_width(64)
+        self.set_content_height(22)
+        self.set_content_width(48)
         self.set_hexpand(True)
         self.set_valign(Gtk.Align.CENTER)
         self.set_draw_func(self._draw)
@@ -631,8 +681,8 @@ class DottedTimeConnector(Gtk.DrawingArea):
         if width < 16:
             return
         cy = height / 2.0
-        step = 11.0
-        pad = 6.0
+        step = 10.0
+        pad = 5.0
         span = max(1.0, width - 2 * pad)
         count = max(3, int(span // step) + 1)
         actual_step = span / max(1, count - 1)
@@ -644,10 +694,49 @@ class DottedTimeConnector(Gtk.DrawingArea):
             r = r_sun + (r_moon - r_sun) * t
             g = g_sun + (g_moon - g_sun) * t
             b = b_sun + (b_moon - b_sun) * t
-            radius = 2.6 if i in (0, count - 1) else 2.0
+            radius = 2.4 if i in (0, count - 1) else 1.8
             cr.arc(x, cy, radius, 0, math.tau)
-            cr.set_source_rgba(r, g, b, 0.82)
+            cr.set_source_rgba(r, g, b, 0.85)
             cr.fill()
+
+
+class ColorDot(Gtk.DrawingArea):
+    """Circular color dot used for wallpaper OKLCH seed pickers."""
+
+    __gtype_name__ = "BocchiColorDot"
+
+    def __init__(self, hex_color="#88bbe4", size=18):
+        super().__init__(content_width=size, content_height=size)
+        self._hex = hex_color
+        self.set_draw_func(self._draw)
+
+    def set_color(self, hex_color):
+        self._hex = hex_color
+        self.queue_draw()
+
+    def _draw(self, _area, cr, width, height):
+        r = min(width, height) / 2.0
+        cr.arc(width / 2.0, height / 2.0, r, 0, math.tau)
+        cr.set_source_rgb(*hex_to_rgb_f(self._hex))
+        cr.fill()
+
+
+def make_label(text, css_class=None, *, xalign=0.0, wrap=False, ellipsize=False):
+    lbl = Gtk.Label(label=text, xalign=xalign, wrap=wrap)
+    if ellipsize:
+        lbl.set_ellipsize(Pango.EllipsizeMode.END)
+    if css_class:
+        for cls in css_class.split():
+            lbl.add_css_class(cls)
+    return lbl
+
+
+def set_margins(widget, top=0, bottom=0, start=0, end=0):
+    widget.set_margin_top(top)
+    widget.set_margin_bottom(bottom)
+    widget.set_margin_start(start)
+    widget.set_margin_end(end)
+    return widget
 
 
 class BocchiTweaksWindow(Adw.ApplicationWindow):
@@ -655,8 +744,9 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
 
     def __init__(self, app):
         super().__init__(application=app, title="Bocchi Tweaks")
-        self.set_default_size(940, 680)
-        self.set_size_request(360, 480)
+        self.add_css_class("bocchi-tweaks-win")
+        self.set_default_size(980, 710)
+        self.set_size_request(740, 520)
 
         self.style = load_style()
         self.buttons = read_button_layout()
@@ -673,111 +763,118 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
         self._applying = False
         self._dirty = False
 
+        self._palette_css = Gtk.CssProvider.new()
+        Gtk.StyleContext.add_provider_for_display(
+            Gdk.Display.get_default(), self._palette_css, Gtk.STYLE_PROVIDER_PRIORITY_USER,
+        )
+
         self.toast_overlay = Adw.ToastOverlay()
         self.set_content(self.toast_overlay)
 
-        self.split = Adw.NavigationSplitView(
-            min_sidebar_width=252,
-            max_sidebar_width=288,
-            sidebar_width_fraction=0.28,
-        )
-        self.toast_overlay.set_child(self.split)
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        self.toast_overlay.set_child(root)
 
-        # Sidebar navigation
-        sidebar_toolbar = Adw.ToolbarView()
-        sidebar_header = Adw.HeaderBar()
-        sidebar_header.set_title_widget(Adw.WindowTitle(title="Bocchi Tweaks", subtitle="Bocchi Material"))
-        sidebar_toolbar.add_top_bar(sidebar_header)
+        # --- TOP HEADERBAR WITH ZERO-SCROLL SLIDING TABS (Bocchi Island style) ---
+        header = Adw.HeaderBar()
+        header.set_centering_policy(Adw.CenteringPolicy.STRICT)
 
-        self.nav_list = Gtk.ListBox()
-        self.nav_list.add_css_class("navigation-sidebar")
-        self.nav_list.add_css_class("bocchi-sliding-sidebar")
-        self.nav_list.set_selection_mode(Gtk.SelectionMode.SINGLE)
-        self.nav_list.connect("row-selected", self._on_nav_selected)
+        brand_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=9, valign=Gtk.Align.CENTER)
+        brand_badge = Gtk.Label(label="B", halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+        brand_badge.add_css_class("bocchi-brand-badge")
+        brand_text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0, valign=Gtk.Align.CENTER)
+        brand_text.append(make_label("Bocchi Tweaks", "bocchi-brand-title"))
+        brand_text.append(make_label("Material Bento", "bocchi-brand-sub"))
+        brand_box.append(brand_badge)
+        brand_box.append(brand_text)
+        header.pack_start(brand_box)
 
-        pages_meta = [
-            ("overview", "Visão Geral", "preferences-desktop-appearance-symbolic"),
-            ("setup", "Configuração inicial", "emblem-system-symbolic"),
-            ("colors", "Cores (OKLCH)", "color-select-symbolic"),
-            ("daynight", "Dia e Noite", "weather-clear-night-symbolic"),
-            ("panel", "Painel e Blur", "view-grid-symbolic"),
-            ("themes", "Temas", "applications-graphics-symbolic"),
-            ("windows", "Janelas e Botões", "preferences-system-windows-symbolic"),
-            ("integrations", "Integrações", "applications-utilities-symbolic"),
-            ("carousel", "Carrossel e GDM", "preferences-desktop-wallpaper-symbolic"),
-        ]
-        self._page_keys = []
-        self._nav_idx = -1
-        self._nav_pill_rect = None
-        self._nav_anim = None
-        for key, label, icon in pages_meta:
-            row = Gtk.ListBoxRow()
-            box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12,
-                          margin_top=8, margin_bottom=8, margin_start=10, margin_end=10)
-            box.append(Gtk.Image.new_from_icon_name(icon))
-            lbl = Gtk.Label(label=label, xalign=0, ellipsize=3)
-            box.append(lbl)
-            row.set_child(box)
-            self.nav_list.append(row)
-            self._page_keys.append(key)
+        # Top tabs bar (NO ScrolledWindow — all 5 crisp tabs fit comfortably!)
+        self._tab_keys = [k for k, _, _ in TOP_TABS]
+        self._tab_btns = {}
+        self._tab_idx = -1
+        self._tab_pill_rect = None
+        self._tab_anim = None
 
-        self._nav_fixed = Gtk.Fixed(can_target=False)
-        self._nav_pill = Gtk.Box(can_target=False, can_focus=False, visible=False)
-        self._nav_pill.add_css_class("bocchi-nav-indicator")
-        self._nav_fixed.put(self._nav_pill, 0, 0)
+        tab_track = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, valign=Gtk.Align.CENTER)
+        tab_track.add_css_class("bocchi-tab-track")
 
-        self._nav_overlay = Gtk.Overlay(child=self._nav_fixed)
-        self._nav_overlay.add_overlay(self.nav_list)
-        self._nav_overlay.set_measure_overlay(self.nav_list, True)
-        self.nav_list.connect("map", lambda *_: GLib.idle_add(self._sync_nav_pill, False))
-        self.connect("notify::default-width", lambda *_: GLib.idle_add(self._sync_nav_pill, False))
+        self._tab_fixed = Gtk.Fixed(can_target=False)
+        self._tab_pill = Gtk.Box(can_target=False, can_focus=False, visible=False)
+        self._tab_pill.add_css_class("bocchi-tab-indicator")
+        self._tab_fixed.put(self._tab_pill, 0, 0)
 
-        sidebar_scroll = Gtk.ScrolledWindow(
-            child=self._nav_overlay,
-            vexpand=True,
-            hscrollbar_policy=Gtk.PolicyType.NEVER,
-        )
-        sidebar_toolbar.set_content(sidebar_scroll)
-        self.split.set_sidebar(Adw.NavigationPage.new(sidebar_toolbar, "Bocchi Tweaks"))
+        self._tab_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
+        for key, label, icon_name in TOP_TABS:
+            btn = Gtk.Button()
+            btn.add_css_class("bocchi-tab-btn")
+            inner = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6,
+                            halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+            ic = Gtk.Image.new_from_icon_name(icon_name)
+            ic.set_pixel_size(14)
+            inner.append(ic)
+            inner.append(Gtk.Label(label=label))
+            btn.set_child(inner)
+            btn.connect("clicked", lambda _b, k=key: self._select_tab(k, animate=True))
+            self._tab_row.append(btn)
+            self._tab_btns[key] = btn
 
-        # Content stack
-        content_toolbar = Adw.ToolbarView()
-        content_header = Adw.HeaderBar()
-        self.content_title = Adw.WindowTitle(title="Visão Geral", subtitle="Prévia ao vivo e presets rápidos")
-        content_header.set_title_widget(self.content_title)
-        refresh_btn = Gtk.Button(icon_name="view-refresh-symbolic", tooltip_text="Reaplicar tema agora")
-        refresh_btn.connect("clicked", lambda *_: (self.preview.reload_wallpaper(), self._refresh_swatches(), self._apply_now(force_toast=True, force_install=True)))
-        content_header.pack_end(refresh_btn)
-        content_toolbar.add_top_bar(content_header)
+        self._tab_overlay = Gtk.Overlay(child=self._tab_fixed)
+        self._tab_overlay.add_overlay(self._tab_row)
+        self._tab_overlay.set_measure_overlay(self._tab_row, True)
+        self._tab_row.connect("map", lambda *_: GLib.idle_add(self._sync_tab_pill, False))
+        self.connect("notify::default-width", lambda *_: GLib.idle_add(self._sync_tab_pill, False))
+        tab_track.append(self._tab_overlay)
+        header.set_title_widget(tab_track)
 
+        refresh_btn = Gtk.Button(icon_name="view-refresh-symbolic", tooltip_text="Reaplicar tema agora",
+                                 valign=Gtk.Align.CENTER)
+        refresh_btn.add_css_class("bocchi-circle-btn")
+        refresh_btn.connect("clicked", lambda *_: (
+            self.preview.reload_wallpaper(),
+            self._refresh_dynamic_visuals(),
+            self._apply_now(force_toast=True, force_install=True),
+        ))
+        header.pack_end(refresh_btn)
+
+        root.append(header)
+
+        divider = Gtk.Box()
+        divider.add_css_class("bocchi-divider")
+        set_margins(divider, start=18, end=18)
+        root.append(divider)
+
+        # --- MAIN STACK (SLIDE_LEFT / SLIDE_RIGHT like Bocchi Island) ---
         self.stack = Gtk.Stack(
-            transition_type=Gtk.StackTransitionType.CROSSFADE,
-            transition_duration=200,
+            transition_type=Gtk.StackTransitionType.SLIDE_LEFT_RIGHT,
+            transition_duration=210,
+            vexpand=True,
+            hexpand=True,
         )
+        root.append(self.stack)
+
         self.preview = DesktopPreview(lambda: (self.style, self.buttons))
         self.swatch_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8, homogeneous=True)
-        self._controls = {}
-        self._palette_choices = {}
         self.setup_marker = style_config_path().with_name("welcome-complete")
 
-        self.stack.add_named(self._build_overview_page(), "overview")
-        self.stack.add_named(self._build_setup_page(), "setup")
-        self.stack.add_named(self._build_colors_page(), "colors")
-        self.stack.add_named(self._build_daynight_page(), "daynight")
-        self.stack.add_named(self._build_panel_page(), "panel")
-        self.stack.add_named(self._build_themes_page(), "themes")
-        self.stack.add_named(self._build_windows_page(), "windows")
-        self.stack.add_named(self._build_integrations_page(), "integrations")
-        self.stack.add_named(self._build_carousel_page(), "carousel")
+        # Registries for synchronized controls across tabs
+        self._seg_setters = {}        # key -> [fn(val), ...]
+        self._tile_groups = {}        # key -> {val: set_active_fn}
+        self._palette_choices = {}    # key -> {val: (set_active_fn, sample, measure_lbl)}
+        self._seed_dots = []          # [(index, btn, ColorDot), ...]
+        self._preset_tiles = {}       # preset_id -> set_active_fn
+        self._quick_toggles = {}      # name -> [set_active_fn, ...]
+        self._integ_tiles = {}        # app_key -> set_active_fn
 
-        content_toolbar.set_content(self.stack)
-        self.split.set_content(Adw.NavigationPage.new(content_toolbar, "Configurações"))
+        self.stack.add_named(self._wrap_scroll(self._build_home_page()), "home")
+        self.stack.add_named(self._wrap_scroll(self._build_colors_page()), "colors")
+        self.stack.add_named(self._wrap_scroll(self._build_appearance_page()), "appearance")
+        self.stack.add_named(self._wrap_scroll(self._build_carousel_page()), "carousel")
+        self.stack.add_named(self._wrap_scroll(self._build_apps_page()), "apps")
 
         self._sync_ui_from_state()
-        initial_page = "overview" if style_config_path().exists() or self.setup_marker.exists() else "setup"
-        self._select_page(initial_page)
+        self._select_tab("home", animate=False)
 
-        # Watch live wallpaper & color-scheme changes so preview & swatches stay in sync.
+        # Watch live wallpaper & color-scheme changes
         self._bg_settings = Gio.Settings.new("org.gnome.desktop.background")
         self._iface_settings = Gio.Settings.new("org.gnome.desktop.interface")
         self._wp_reload_timer = 0
@@ -785,6 +882,1530 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
             self._bg_settings.connect(f"changed::{key}", self._on_wallpaper_changed)
         self._iface_settings.connect("changed::color-scheme", self._on_wallpaper_changed)
 
+    # ------------------------------------------------------------------
+    # Dynamic OKLCH CSS for Bocchi Tweaks itself
+    # ------------------------------------------------------------------
+    def _apply_window_palette_css(self):
+        eff = effective_style(self.style)
+        g, _s, _f = self.preview.current_palette()
+        light = eff["polarity"] == "light"
+
+        canvas = "#" + (g["f3f4f6"] if light else g["23272f"])
+        card = "#" + (g["f9fafb"] if light else g["313744"])
+        card_hi = "#" + (g["d4dbe3"] if light else g["404859"])
+        accent = "#" + (g["63a6a5"] if light else g["83b9b8"])
+        on_accent = contrast_on_hex(accent)
+        fg = "#19202a" if light else "#f5f7fa"
+        muted = "rgba(25, 32, 42, 0.62)" if light else "rgba(245, 247, 250, 0.62)"
+        border = "rgba(25, 32, 42, 0.11)" if light else "rgba(255, 255, 255, 0.09)"
+        border_hi = "rgba(25, 32, 42, 0.20)" if light else "rgba(255, 255, 255, 0.18)"
+        subtle_bg = "rgba(25, 32, 42, 0.045)" if light else "rgba(255, 255, 255, 0.045)"
+        subtle_bg_hi = "rgba(25, 32, 42, 0.08)" if light else "rgba(255, 255, 255, 0.08)"
+        hover_bg = "rgba(25, 32, 42, 0.06)" if light else "rgba(255, 255, 255, 0.06)"
+        hover_bg_hi = "rgba(25, 32, 42, 0.09)" if light else "rgba(255, 255, 255, 0.09)"
+        hero_bg = hex_to_rgba_css(accent, 0.15 if light else 0.14)
+        hero_bg_hi = hex_to_rgba_css(accent, 0.21 if light else 0.20)
+        hero_border = hex_to_rgba_css(accent, 0.36 if light else 0.30)
+        pill_bg = hex_to_rgba_css(accent, 0.18 if light else 0.22)
+        pill_bg_hi = hex_to_rgba_css(accent, 0.26 if light else 0.30)
+
+        css = f"""
+window.bocchi-tweaks-win {{
+  background-color: {canvas};
+  color: {fg};
+}}
+window.bocchi-tweaks-win headerbar {{
+  background-color: transparent;
+  box-shadow: none;
+  border: none;
+  padding-top: 6px;
+  padding-bottom: 4px;
+}}
+.bocchi-brand-badge {{
+  background-color: {pill_bg};
+  color: {accent};
+  border: 1px solid {hero_border};
+  border-radius: 10px;
+  min-width: 28px;
+  min-height: 28px;
+  font-weight: 900;
+  font-size: 13px;
+}}
+.bocchi-brand-title {{
+  font-weight: 800;
+  font-size: 13px;
+  color: {fg};
+}}
+.bocchi-brand-sub {{
+  font-size: 11px;
+  color: {muted};
+}}
+.bocchi-tab-track {{
+  background-color: {subtle_bg};
+  border: 1px solid {border};
+  border-radius: 14px;
+  padding: 3px;
+}}
+.bocchi-tab-indicator {{
+  background-color: {pill_bg};
+  border-radius: 11px;
+}}
+button.bocchi-tab-btn {{
+  background-color: transparent;
+  background-image: none;
+  border: none;
+  box-shadow: none;
+  border-radius: 11px;
+  padding: 6px 12px;
+  min-height: 0;
+  color: {muted};
+  font-weight: 700;
+  font-size: 12px;
+  transition: color 160ms ease, background-color 160ms ease;
+}}
+button.bocchi-tab-btn:hover {{
+  color: {fg};
+  background-color: {hover_bg};
+}}
+button.bocchi-tab-btn.active,
+button.bocchi-tab-btn.active:hover {{
+  background-color: transparent;
+  color: {accent};
+}}
+.bocchi-divider {{
+  background-color: {border};
+  min-height: 1px;
+}}
+.bocchi-card {{
+  background-color: {card};
+  border: 1px solid {border};
+  border-radius: 16px;
+  color: {fg};
+}}
+.bocchi-hero-card {{
+  background-color: {hero_bg};
+  border: 1px solid {hero_border};
+  border-radius: 16px;
+  color: {fg};
+}}
+button.bocchi-tile {{
+  background-color: {card};
+  background-image: none;
+  border: 1px solid {border};
+  border-radius: 14px;
+  box-shadow: none;
+  padding: 0;
+  color: {fg};
+  transition: background-color 180ms ease, border-color 180ms ease;
+}}
+button.bocchi-tile:hover {{
+  background-color: {card_hi};
+  border-color: {border_hi};
+}}
+button.bocchi-tile.active {{
+  background-color: {hero_bg};
+  border-color: {hero_border};
+}}
+button.bocchi-tile.active:hover {{
+  background-color: {hero_bg_hi};
+}}
+button.bocchi-tile-inner {{
+  background-color: {subtle_bg};
+  background-image: none;
+  border: 1px solid {border};
+  border-radius: 13px;
+  box-shadow: none;
+  padding: 0;
+  color: {fg};
+  transition: background-color 180ms ease, border-color 180ms ease;
+}}
+button.bocchi-tile-inner:hover {{
+  background-color: {hover_bg_hi};
+  border-color: {border_hi};
+}}
+button.bocchi-tile-inner.active {{
+  background-color: {hero_bg};
+  border-color: {hero_border};
+}}
+button.bocchi-tile-inner.active:hover {{
+  background-color: {hero_bg_hi};
+}}
+.bocchi-icon-badge {{
+  background-color: {subtle_bg_hi};
+  color: {fg};
+  border-radius: 10px;
+  min-width: 32px;
+  min-height: 32px;
+}}
+.bocchi-icon-badge.active {{
+  background-color: {accent};
+  color: {on_accent};
+}}
+.bocchi-hero-badge {{
+  background-color: {accent};
+  color: {on_accent};
+  border-radius: 14px;
+  min-width: 44px;
+  min-height: 44px;
+}}
+.bocchi-status-pill {{
+  background-color: {subtle_bg_hi};
+  color: {muted};
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 11px;
+  font-weight: 700;
+}}
+.bocchi-status-pill.active {{
+  background-color: {pill_bg};
+  color: {accent};
+}}
+.bocchi-seg-track {{
+  background-color: {subtle_bg};
+  border: 1px solid {border};
+  border-radius: 13px;
+  padding: 3px;
+}}
+button.bocchi-seg-btn {{
+  background-color: transparent;
+  background-image: none;
+  border: none;
+  box-shadow: none;
+  border-radius: 10px;
+  padding: 5px 11px;
+  min-height: 0;
+  color: {muted};
+  font-size: 12px;
+  font-weight: 700;
+  transition: background-color 160ms ease, color 160ms ease;
+}}
+button.bocchi-seg-btn:hover {{
+  color: {fg};
+  background-color: {hover_bg};
+}}
+button.bocchi-seg-btn.active,
+button.bocchi-seg-btn.active:hover {{
+  background-color: {accent};
+  color: {on_accent};
+}}
+button.bocchi-pill-primary {{
+  background-color: {accent};
+  background-image: none;
+  color: {on_accent};
+  border: none;
+  box-shadow: none;
+  border-radius: 999px;
+  padding: 8px 16px;
+  font-size: 12px;
+  font-weight: 800;
+  transition: filter 150ms ease;
+}}
+button.bocchi-pill-primary:hover {{
+  filter: brightness(1.07);
+}}
+button.bocchi-pill-primary:disabled {{
+  opacity: 0.45;
+}}
+button.bocchi-pill-tonal {{
+  background-color: {pill_bg};
+  background-image: none;
+  color: {accent};
+  border: none;
+  box-shadow: none;
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-size: 12px;
+  font-weight: 700;
+  transition: background-color 150ms ease;
+}}
+button.bocchi-pill-tonal:hover {{
+  background-color: {pill_bg_hi};
+}}
+button.bocchi-circle-btn {{
+  background-color: {subtle_bg_hi};
+  background-image: none;
+  color: {fg};
+  border: none;
+  box-shadow: none;
+  border-radius: 999px;
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0;
+}}
+button.bocchi-circle-btn:hover {{
+  background-color: {pill_bg};
+  color: {accent};
+}}
+.bocchi-title {{
+  font-weight: 800;
+  font-size: 13px;
+  color: {fg};
+}}
+.bocchi-hero-title {{
+  font-weight: 900;
+  font-size: 18px;
+  color: {fg};
+}}
+.bocchi-sub {{
+  font-size: 12px;
+  color: {muted};
+}}
+.bocchi-accent-text {{
+  color: {accent};
+}}
+.bocchi-mono {{
+  font-family: monospace;
+  font-size: 11px;
+  color: {muted};
+}}
+.bocchi-time-box {{
+  background-color: {subtle_bg};
+  border: 1px solid {border};
+  border-radius: 14px;
+  padding: 8px 12px;
+}}
+entry.bocchi-entry {{
+  background-color: {subtle_bg};
+  border: 1px solid {border};
+  border-radius: 12px;
+  padding: 6px 10px;
+  color: {fg};
+  min-height: 34px;
+}}
+entry.bocchi-entry:focus-within {{
+  border-color: {accent};
+}}
+button.bocchi-seed-dot {{
+  background-color: transparent;
+  background-image: none;
+  border: 2px solid transparent;
+  box-shadow: none;
+  border-radius: 999px;
+  padding: 2px;
+  min-width: 0;
+  min-height: 0;
+}}
+button.bocchi-seed-dot.active {{
+  border-color: {fg};
+}}
+.bocchi-sun-icon {{ color: #f4d35e; }}
+.bocchi-moon-icon {{ color: #82bce7; }}
+.bocchi-time-spin {{ min-width: 54px; }}
+"""
+        self._palette_css.load_from_string(css)
+
+    # ------------------------------------------------------------------
+    # Top Tab Sliding Indicator (horizontal, Bocchi Island style)
+    # ------------------------------------------------------------------
+    def _measure_tab_btn(self, btn):
+        if btn is None or not btn.get_mapped() or not self._tab_overlay.get_mapped():
+            return None
+        ok, rect = btn.compute_bounds(self._tab_overlay)
+        if not ok:
+            return None
+        w, h = rect.get_width(), rect.get_height()
+        if w <= 0 or h <= 0:
+            return None
+        return (rect.get_x(), rect.get_y(), w, h)
+
+    def _sync_tab_pill(self, animate=True):
+        if self._tab_idx < 0:
+            return GLib.SOURCE_REMOVE
+        btn = self._tab_btns.get(self._tab_keys[self._tab_idx])
+        target = self._measure_tab_btn(btn)
+        if target is None:
+            return GLib.SOURCE_REMOVE
+
+        tx, ty, tw, th = target
+        if self._tab_anim is not None:
+            self._tab_anim.pause()
+            self._tab_anim = None
+
+        if not animate or self._tab_pill_rect is None or not self._tab_pill.get_visible():
+            self._tab_pill_rect = (tx, ty, tw, th)
+            self._tab_pill.set_size_request(max(1, round(tw)), max(1, round(th)))
+            self._tab_fixed.move(self._tab_pill, tx, ty)
+            self._tab_pill.set_visible(True)
+            return GLib.SOURCE_REMOVE
+
+        sx, sy, sw, sh = self._tab_pill_rect
+
+        def _tick(val):
+            cx = sx + (tx - sx) * val
+            cy = sy + (ty - sy) * val
+            cw = sw + (tw - sw) * val
+            ch = sh + (th - sh) * val
+            self._tab_pill_rect = (cx, cy, cw, ch)
+            self._tab_pill.set_size_request(max(1, round(cw)), max(1, round(ch)))
+            self._tab_fixed.move(self._tab_pill, cx, cy)
+
+        anim = Adw.TimedAnimation.new(
+            self._tab_pill, 0.0, 1.0, 220, Adw.CallbackAnimationTarget.new(_tick),
+        )
+        anim.set_easing(Adw.Easing.EASE_OUT_CUBIC)
+        self._tab_anim = anim
+        anim.play()
+        return GLib.SOURCE_REMOVE
+
+    def _select_tab(self, key, animate=True):
+        idx = self._tab_keys.index(key)
+        prev = self._tab_idx
+        self._tab_idx = idx
+        for k, btn in self._tab_btns.items():
+            if k == key:
+                btn.add_css_class("active")
+            else:
+                btn.remove_css_class("active")
+        if animate and prev >= 0 and prev != idx:
+            self.stack.set_transition_type(
+                Gtk.StackTransitionType.SLIDE_LEFT if idx > prev else Gtk.StackTransitionType.SLIDE_RIGHT
+            )
+            GLib.idle_add(self._sync_tab_pill, True)
+        else:
+            self.stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+            GLib.idle_add(self._sync_tab_pill, False)
+        self.stack.set_visible_child_name(key)
+
+    # ------------------------------------------------------------------
+    # Reusable Bocchi Material Bento Primitives
+    # ------------------------------------------------------------------
+    def _wrap_scroll(self, child):
+        clamp = Adw.Clamp(maximum_size=940, tightening_threshold=740)
+        set_margins(child, top=14, bottom=20, start=18, end=18)
+        clamp.set_child(child)
+        sc = Gtk.ScrolledWindow(
+            child=clamp,
+            vexpand=True,
+            hexpand=True,
+            hscrollbar_policy=Gtk.PolicyType.NEVER,
+        )
+        return sc
+
+    def _make_card(self, *, hero=False, spacing=10, pad=14):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=spacing, hexpand=True)
+        box.add_css_class("bocchi-hero-card" if hero else "bocchi-card")
+        box.set_margin_top(0)
+        inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=spacing, hexpand=True)
+        set_margins(inner, top=pad, bottom=pad, start=pad, end=pad)
+        box.append(inner)
+        return box, inner
+
+    def _make_icon_badge(self, icon_name, *, size=16, hero=False):
+        dim = 44 if hero else 32
+        box = Gtk.Box(halign=Gtk.Align.START, valign=Gtk.Align.CENTER, hexpand=False, vexpand=False)
+        box.set_size_request(dim, dim)
+        box.add_css_class("bocchi-hero-badge" if hero else "bocchi-icon-badge")
+        img = Gtk.Image.new_from_icon_name(icon_name)
+        img.set_pixel_size(20 if hero else size)
+        img.set_halign(Gtk.Align.CENTER)
+        img.set_valign(Gtk.Align.CENTER)
+        img.set_size_request(dim, dim)
+        box.append(img)
+        return box
+
+    def _make_pill_button(self, label, *, icon_name=None, primary=False, on_click=None):
+        btn = Gtk.Button(valign=Gtk.Align.CENTER)
+        btn.add_css_class("bocchi-pill-primary" if primary else "bocchi-pill-tonal")
+        if icon_name:
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6,
+                          halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+            ic = Gtk.Image.new_from_icon_name(icon_name)
+            ic.set_pixel_size(14)
+            row.append(ic)
+            row.append(Gtk.Label(label=label))
+            btn.set_child(row)
+        else:
+            btn.set_label(label)
+        if on_click:
+            btn.connect("clicked", on_click)
+        return btn
+
+    def _make_seg_group(self, items, current, on_select, *, registry_key=None, fill=False):
+        track = Gtk.Box(
+            orientation=Gtk.Orientation.HORIZONTAL,
+            spacing=2,
+            valign=Gtk.Align.CENTER,
+            halign=Gtk.Align.FILL if fill else Gtk.Align.START,
+            homogeneous=fill,
+            hexpand=fill,
+        )
+        track.add_css_class("bocchi-seg-track")
+        btns = {}
+
+        def set_val(val):
+            for k, b in btns.items():
+                if k == val:
+                    b.add_css_class("active")
+                else:
+                    b.remove_css_class("active")
+
+        for key, label in items:
+            b = Gtk.Button(label=label, hexpand=fill)
+            b.add_css_class("bocchi-seg-btn")
+            b.connect("clicked", lambda _btn, k=key: on_select(k))
+            track.append(b)
+            btns[key] = b
+        set_val(current)
+        if registry_key:
+            self._seg_setters.setdefault(registry_key, []).append(set_val)
+        return track, set_val
+
+    def _make_toggle_tile(self, icon_name, title, subtitle, active, on_toggle,
+                          *, on_text="Ativo", off_text="Off", inner_style=False,
+                          quick_key=None, sensitive=True, vertical=False):
+        btn = Gtk.Button(hexpand=True)
+        btn.add_css_class("bocchi-tile-inner" if inner_style else "bocchi-tile")
+        btn.set_sensitive(sensitive)
+
+        badge = self._make_icon_badge(icon_name)
+        pill = make_label(on_text if active else off_text, "bocchi-status-pill", xalign=0.5)
+        pill.set_valign(Gtk.Align.CENTER if vertical else Gtk.Align.START)
+
+        lbl_t = make_label(title, "bocchi-title", ellipsize=True)
+        lbl_s = make_label(subtitle, "bocchi-sub", wrap=True)
+
+        if vertical:
+            col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, hexpand=True)
+            set_margins(col, top=11, bottom=11, start=12, end=12)
+            top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8, hexpand=True)
+            top.append(badge)
+            top.append(Gtk.Box(hexpand=True))
+            top.append(pill)
+            txt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True)
+            txt.append(lbl_t)
+            txt.append(lbl_s)
+            col.append(top)
+            col.append(txt)
+            btn.set_child(col)
+        else:
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10, hexpand=True)
+            set_margins(row, top=11, bottom=11, start=12, end=12)
+            badge.set_valign(Gtk.Align.START)
+            txt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True, valign=Gtk.Align.CENTER)
+            txt.append(lbl_t)
+            txt.append(lbl_s)
+            row.append(badge)
+            row.append(txt)
+            row.append(pill)
+            btn.set_child(row)
+
+        state = {"active": bool(active)}
+
+        def set_active(val):
+            state["active"] = bool(val)
+            pill.set_label(on_text if val else off_text)
+            for w in (btn, badge, pill):
+                if val:
+                    w.add_css_class("active")
+                else:
+                    w.remove_css_class("active")
+
+        set_active(active)
+
+        def on_clicked(_b):
+            if self._updating_ui:
+                return
+            nxt = not state["active"]
+            set_active(nxt)
+            on_toggle(nxt)
+
+        btn.connect("clicked", on_clicked)
+        if quick_key:
+            self._quick_toggles.setdefault(quick_key, []).append(set_active)
+        return btn, set_active, lbl_s
+
+    def _make_option_tile(self, title, subtitle, *, icon_name=None, active=False,
+                          on_click=None, inner_style=True, suffix=None):
+        btn = Gtk.Button(hexpand=True)
+        btn.add_css_class("bocchi-tile-inner" if inner_style else "bocchi-tile")
+
+        outer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10, hexpand=True)
+        set_margins(outer, top=10, bottom=10, start=12, end=12)
+
+        badge = None
+        if icon_name:
+            badge = self._make_icon_badge(icon_name, size=15)
+            badge.set_valign(Gtk.Align.CENTER)
+            outer.append(badge)
+
+        txt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True, valign=Gtk.Align.CENTER)
+        lbl_t = make_label(title, "bocchi-title", ellipsize=True)
+        txt.append(lbl_t)
+        if subtitle:
+            txt.append(make_label(subtitle, "bocchi-sub", wrap=True))
+        outer.append(txt)
+
+        if suffix is not None:
+            suffix.set_valign(Gtk.Align.CENTER)
+            outer.append(suffix)
+
+        check = Gtk.Image.new_from_icon_name("object-select-symbolic")
+        check.set_pixel_size(14)
+        check.add_css_class("bocchi-accent-text")
+        check.set_valign(Gtk.Align.CENTER)
+        outer.append(check)
+
+        btn.set_child(outer)
+
+        def set_active(val):
+            check.set_opacity(1.0 if val else 0.0)
+            if val:
+                btn.add_css_class("active")
+                if badge is not None:
+                    badge.add_css_class("active")
+            else:
+                btn.remove_css_class("active")
+                if badge is not None:
+                    badge.remove_css_class("active")
+
+        set_active(active)
+        if on_click:
+            btn.connect("clicked", lambda _b: on_click())
+        return btn, set_active
+
+    def _make_seed_picker(self):
+        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4, valign=Gtk.Align.CENTER)
+        swatches = self.preview.seed_swatches()
+        for idx in range(4):
+            btn = Gtk.Button(tooltip_text=f"Cor {idx + 1} do wallpaper")
+            btn.add_css_class("bocchi-seed-dot")
+            dot = ColorDot(swatches[idx], size=18)
+            btn.set_child(dot)
+            btn.connect("clicked", lambda _b, i=idx: self._set_style_value("seed_index", i))
+            box.append(btn)
+            self._seed_dots.append((idx, btn, dot))
+        return box
+
+    def _set_style_value(self, key, value):
+        if self._updating_ui:
+            return
+        if key == "_button_side":
+            if self.buttons["side"] != value:
+                self.buttons["side"] = value
+                write_button_layout(self.buttons["side"], self.buttons["minimize"], self.buttons["maximize"])
+                self._sync_ui_from_state()
+                self._toast("Posição dos botões atualizada")
+            return
+        if self.style.get(key) == value:
+            return
+        self.style[key] = value
+        if key == "polarity" and value == "light":
+            self._toast("Modo claro ativado — separe os óculos escuros 🕶️")
+        self._sync_ui_from_state()
+        self._schedule_apply()
+
+    # ------------------------------------------------------------------
+    # TAB 1: INÍCIO (Hero Bento + Live Preview + Presets + Quick Toggles)
+    # ------------------------------------------------------------------
+    def _build_home_page(self):
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+
+        # Optional first-run welcome banner
+        if not (style_config_path().exists() or self.setup_marker.exists()):
+            banner, bi = self._make_card(hero=True, spacing=8, pad=14)
+            brow = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+            brow.append(self._make_icon_badge("emblem-system-symbolic", hero=True))
+            btxt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True, valign=Gtk.Align.CENTER)
+            btxt.append(make_label("Bem-vinda ao Bocchi Tweaks!", "bocchi-title"))
+            btxt.append(make_label("Ative as extensões recomendadas e inicie a paleta OKLCH na aba Apps.", "bocchi-sub", wrap=True))
+            brow.append(btxt)
+            go_btn = self._make_pill_button("Configurar", primary=True, on_click=lambda *_: self._select_tab("apps"))
+            dismiss_btn = self._make_pill_button("Agora não", on_click=lambda *_: (banner.set_visible(False), self._finish_setup()))
+            brow.append(dismiss_btn)
+            brow.append(go_btn)
+            bi.append(brow)
+            root.append(banner)
+
+        # Row 1: Asymmetric Hero Bento (7 / 5)
+        row1 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12, hexpand=True)
+
+        # Left: Live Desktop Preview + Swatches + Seed Dots
+        prev_card, pi = self._make_card(spacing=10, pad=14)
+        prev_hdr = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        prev_hdr.append(make_label("Prévia ao vivo", "bocchi-title", xalign=0.0))
+        spacer = Gtk.Box(hexpand=True)
+        prev_hdr.append(spacer)
+        prev_hdr.append(self._make_seed_picker())
+        pi.append(prev_hdr)
+        pi.append(self.preview)
+        pi.append(self.swatch_box)
+        row1.append(prev_card)
+
+        # Right: Accent-Tinted Hero Card (like Bocchi Island Clock Card)
+        hero_card, hi = self._make_card(hero=True, spacing=12, pad=16)
+        hero_card.set_hexpand(False)
+        hero_card.set_size_request(286, -1)
+
+        hero_top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        tag = make_label("Bocchi Material", "bocchi-status-pill active", xalign=0.5)
+        self.hero_hex_lbl = make_label("#83b9b8", "bocchi-mono", xalign=1.0)
+        self.hero_hex_lbl.set_hexpand(True)
+        hero_top.append(tag)
+        hero_top.append(self.hero_hex_lbl)
+        hi.append(hero_top)
+
+        self.hero_title_lbl = make_label("Paleta OKLCH ativa", "bocchi-hero-title", wrap=True)
+        self.hero_sub_lbl = make_label("Escuro · Vidro · Clean + Bento", "bocchi-sub", wrap=True)
+        hi.append(self.hero_title_lbl)
+        hi.append(self.hero_sub_lbl)
+
+        # Quick Polarity pills inside Hero
+        pol_wrap = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        pol_wrap.append(make_label("Polaridade", "bocchi-sub"))
+        pol_seg, _ = self._make_seg_group(
+            POLARITY_ITEMS, self.style["polarity"],
+            lambda v: self._set_style_value("polarity", v),
+            registry_key="polarity",
+            fill=True,
+        )
+        pol_wrap.append(pol_seg)
+        hi.append(pol_wrap)
+
+        hi.append(Gtk.Box(vexpand=True))
+
+        hero_btns = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self.home_shuffle_btn = self._make_pill_button(
+            "Sortear wallpaper", icon_name="media-playlist-shuffle-symbolic",
+            primary=True, on_click=self._on_shuffle_clicked,
+        )
+        self.home_shuffle_btn.set_hexpand(True)
+        reapply_btn = self._make_pill_button(
+            "Reaplicar", on_click=lambda *_: (
+                self.preview.reload_wallpaper(),
+                self._refresh_dynamic_visuals(),
+                self._apply_now(force_toast=True, force_install=True),
+            ),
+        )
+        hero_btns.append(self.home_shuffle_btn)
+        hero_btns.append(reapply_btn)
+        hi.append(hero_btns)
+
+        row1.append(hero_card)
+        root.append(row1)
+
+        # Row 2: 4 Bento Presets (4-column grid)
+        presets_grid = Gtk.Grid(column_spacing=10, row_spacing=10, column_homogeneous=True, hexpand=True)
+        for idx, (pid, meta) in enumerate(PRESETS.items()):
+            btn, set_on = self._make_option_tile(
+                meta["title"], meta["subtitle"],
+                active=False, inner_style=False,
+                on_click=lambda name=pid: self._apply_preset(name),
+            )
+            self._preset_tiles[pid] = set_on
+            presets_grid.attach(btn, idx, 0, 1, 1)
+        root.append(presets_grid)
+
+        # Row 3: Quick Bento Toggles 2x2
+        quick_grid = Gtk.Grid(column_spacing=10, row_spacing=10, column_homogeneous=True, hexpand=True)
+        blur_apps_on = dconf_read("/org/gnome/shell/extensions/blur-my-shell/applications/blur", "true") == "true"
+        t_blur, _, _ = self._make_toggle_tile(
+            "weather-fog-symbolic", "Blur nas janelas", "Vidro fosco sincronizado com o Shell",
+            blur_apps_on, lambda v: self._toggle_blur_apps(v), quick_key="blur_apps",
+        )
+        gdm_installed = Path("/var/lib/wallpaper-carousel/installed").is_file()
+        gdm_on = bool(self.carousel_settings and self.carousel_settings.get_boolean("sync-gdm")) if gdm_installed else False
+        t_gdm, _, _ = self._make_toggle_tile(
+            "system-lock-screen-symbolic", "Tela de login (GDM)",
+            "Acompanha wallpaper e paleta" if gdm_installed else "Instale com install.sh --gdm-only",
+            gdm_on, lambda v: self._toggle_gdm_sync(v), quick_key="gdm_sync", sensitive=gdm_installed,
+        )
+        sched = normalize_schedule(self.style.get("schedule"))
+        t_dn, _, _ = self._make_toggle_tile(
+            "weather-clear-night-symbolic", "Ciclo Dia e Noite", "Escuro de dia · OLED à noite",
+            sched["enabled"], lambda v: self._toggle_daynight_quick(v), quick_key="daynight",
+        )
+        bar_w_on = bool(self.island_settings and self.island_settings.get_boolean("show-bar-weather"))
+        t_barw, _, _ = self._make_toggle_tile(
+            "weather-few-clouds-symbolic", "Clima na barra", "Ícone e temperatura ao lado da hora",
+            bar_w_on, lambda v: self._toggle_bar_weather(v),
+            quick_key="bar_weather", sensitive=self.island_settings is not None,
+        )
+        quick_grid.attach(t_blur, 0, 0, 1, 1)
+        quick_grid.attach(t_gdm, 1, 0, 1, 1)
+        quick_grid.attach(t_dn, 0, 1, 1, 1)
+        quick_grid.attach(t_barw, 1, 1, 1, 1)
+        root.append(quick_grid)
+
+        return root
+
+    # ------------------------------------------------------------------
+    # TAB 2: CORES (OKLCH Seeds + Intensity + Shell Styles + Day & Night)
+    # ------------------------------------------------------------------
+    def _build_colors_page(self):
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+
+        # Row 1: OKLCH Seeds + Polarity + Intensity Bento Card
+        int_card, ii = self._make_card(spacing=12, pad=14)
+        ihdr = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        itxt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True)
+        itxt.append(make_label("Paleta OKLCH e Intensidade", "bocchi-title"))
+        self.intensity_sub = make_label("Compare o croma OKLCH da cor principal usando o wallpaper atual.", "bocchi-sub", wrap=True)
+        itxt.append(self.intensity_sub)
+        ihdr.append(itxt)
+        ihdr.append(self._make_seed_picker())
+        pol_seg, _ = self._make_seg_group(
+            POLARITY_ITEMS, self.style["polarity"],
+            lambda v: self._set_style_value("polarity", v),
+            registry_key="polarity",
+        )
+        ihdr.append(pol_seg)
+        ii.append(ihdr)
+
+        int_grid = Gtk.Grid(column_spacing=10, row_spacing=10, column_homogeneous=True, hexpand=True)
+        self._palette_choices["intensity"] = {}
+        for idx, (value, name) in enumerate(INTENSITY_ITEMS):
+            sample = PanelColorSample(compact=False)
+            btn = Gtk.Button(hexpand=True)
+            btn.add_css_class("bocchi-tile-inner")
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, hexpand=True)
+            set_margins(box, top=10, bottom=10, start=12, end=12)
+            box.append(sample)
+            foot = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            foot.append(make_label(name, "bocchi-title"))
+            measure = make_label("", "bocchi-mono", xalign=1.0)
+            measure.set_hexpand(True)
+            foot.append(measure)
+            box.append(foot)
+            btn.set_child(box)
+            btn.connect("clicked", lambda _b, v=value: self._set_style_value("intensity", v))
+
+            def _make_setter(b):
+                return lambda on: b.add_css_class("active") if on else b.remove_css_class("active")
+
+            self._palette_choices["intensity"][value] = (_make_setter(btn), sample, measure)
+            int_grid.attach(btn, idx, 0, 1, 1)
+        ii.append(int_grid)
+        root.append(int_card)
+
+        # Row 2: 2-Column Split — Shell Color Style (left) + Day & Night Cycle (right)
+        split = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12, hexpand=True)
+
+        # Left: Shell Color Styles
+        styles_card, si = self._make_card(spacing=8, pad=14)
+        si.append(make_label("Estilo de cor no GNOME Shell", "bocchi-title"))
+        si.append(make_label("Compare as cores de destaque, relógio e controles.", "bocchi-sub"))
+        self._palette_choices["colors"] = {}
+        for value, name, desc in COLOR_ITEMS:
+            sample = PanelColorSample(compact=True)
+            btn, set_on = self._make_option_tile(
+                name, desc, active=(self.style["colors"] == value),
+                inner_style=True, suffix=sample,
+                on_click=lambda v=value: self._set_style_value("colors", v),
+            )
+            self._palette_choices["colors"][value] = (set_on, sample, None)
+            si.append(btn)
+        split.append(styles_card)
+
+        # Right: Day & Night Cycle Bento Card
+        sched = normalize_schedule(self.style.get("schedule"))
+        self.style["schedule"] = sched
+        dn_card, di = self._make_card(spacing=10, pad=14)
+        dn_card.set_size_request(360, -1)
+        self.dn_card = dn_card
+
+        dn_hdr = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        dn_txt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True)
+        dn_txt.append(make_label("Ciclo Dia e Noite", "bocchi-title"))
+        dn_txt.append(make_label("Escuro de dia · OLED à noite", "bocchi-sub"))
+        dn_hdr.append(dn_txt)
+        self.dn_toggle_btn = self._make_pill_button(
+            "Ligado" if sched["enabled"] else "Desligado",
+            primary=sched["enabled"],
+            on_click=lambda *_: self._toggle_daynight_quick(not normalize_schedule(self.style.get("schedule"))["enabled"]),
+        )
+        dn_hdr.append(self.dn_toggle_btn)
+        di.append(dn_hdr)
+
+        self._schedule_modes = [("custom", "Horário personalizado"), ("night-light", "Luz Noturna")]
+        mode_seg, self._set_sched_mode_seg = self._make_seg_group(
+            self._schedule_modes, sched["mode"], self._on_schedule_mode_clicked,
+            fill=True,
+        )
+        self.sched_mode_seg = mode_seg
+        di.append(mode_seg)
+
+        # Sun [HH:MM] · · · [HH:MM] Moon
+        time_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6, hexpand=True)
+        time_box.add_css_class("bocchi-time-box")
+        sun_ic = Gtk.Image.new_from_icon_name("weather-clear-symbolic")
+        sun_ic.set_pixel_size(18)
+        sun_ic.add_css_class("bocchi-sun-icon")
+        self.spin_day_h = self._make_time_spin(23, sched["day_hour"], self._on_schedule_changed)
+        self.spin_day_m = self._make_time_spin(59, sched["day_minute"], self._on_schedule_changed)
+        connector = DottedTimeConnector()
+        self.spin_night_h = self._make_time_spin(23, sched["night_hour"], self._on_schedule_changed)
+        self.spin_night_m = self._make_time_spin(59, sched["night_minute"], self._on_schedule_changed)
+        moon_ic = Gtk.Image.new_from_icon_name("weather-clear-night-symbolic")
+        moon_ic.set_pixel_size(18)
+        moon_ic.add_css_class("bocchi-moon-icon")
+        for w in (sun_ic, self.spin_day_h, Gtk.Label(label=":"), self.spin_day_m,
+                  connector, self.spin_night_h, Gtk.Label(label=":"), self.spin_night_m, moon_ic):
+            time_box.append(w)
+        self.schedule_time_card = time_box
+        di.append(time_box)
+
+        self.schedule_status_lbl = make_label("", "bocchi-sub", wrap=True)
+        di.append(self.schedule_status_lbl)
+
+        # Wallpapers por turno
+        wp_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        wp_box.append(make_label("Wallpapers por turno (opcional)", "bocchi-title"))
+        self._wp_choices = self._list_carousel_wallpapers()
+        wp_labels = [lbl for _, lbl in self._wp_choices]
+
+        day_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        day_row.append(make_label("☀ Dia", "bocchi-sub"))
+        self.drop_day_wp = Gtk.DropDown(model=Gtk.StringList.new(wp_labels), hexpand=True)
+        self.drop_day_wp.connect("notify::selected", self._on_schedule_changed)
+        day_test = self._make_pill_button("Testar", on_click=lambda *_: self._test_period_wallpaper("day"))
+        day_row.append(self.drop_day_wp)
+        day_row.append(day_test)
+
+        night_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        night_row.append(make_label("☾ Noite", "bocchi-sub"))
+        self.drop_night_wp = Gtk.DropDown(model=Gtk.StringList.new(wp_labels), hexpand=True)
+        self.drop_night_wp.connect("notify::selected", self._on_schedule_changed)
+        night_test = self._make_pill_button("Testar", on_click=lambda *_: self._test_period_wallpaper("night"))
+        night_row.append(self.drop_night_wp)
+        night_row.append(night_test)
+
+        wp_box.append(day_row)
+        wp_box.append(night_row)
+        self.schedule_wp_box = wp_box
+        di.append(wp_box)
+
+        split.append(dn_card)
+        root.append(split)
+
+        return root
+
+    # ------------------------------------------------------------------
+    # TAB 3: APARÊNCIA (Panel + Sidebar GTK4 + Buttons + Blur + Themes)
+    # ------------------------------------------------------------------
+    def _build_appearance_page(self):
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+
+        # Row 1: Panel & Surface (left) + Sidebar GTK4 & Border (right)
+        row1 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12, hexpand=True)
+
+        # Left: Panel Style + Surface
+        panel_card, pi = self._make_card(spacing=10, pad=14)
+        phdr = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        ptxt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1, hexpand=True)
+        ptxt.append(make_label("Painel superior", "bocchi-title"))
+        ptxt.append(make_label("Formato da barra e superfície", "bocchi-sub"))
+        phdr.append(ptxt)
+        surf_seg, _ = self._make_seg_group(
+            SURFACE_ITEMS, self.style["surface"],
+            lambda v: self._set_style_value("surface", v),
+            registry_key="surface",
+        )
+        phdr.append(surf_seg)
+        pi.append(phdr)
+
+        pgrid = Gtk.Grid(column_spacing=8, row_spacing=8, column_homogeneous=True, hexpand=True)
+        self._tile_groups["panel"] = {}
+        for idx, (pid, name, desc, ic) in enumerate(PANEL_ITEMS):
+            btn, set_on = self._make_option_tile(
+                name, desc, icon_name=ic, active=(self.style["panel"] == pid),
+                on_click=lambda v=pid: self._set_style_value("panel", v),
+            )
+            self._tile_groups["panel"][pid] = set_on
+            pgrid.attach(btn, idx % 2, idx // 2, 1, 1)
+        pi.append(pgrid)
+        row1.append(panel_card)
+
+        # Right: GTK4 Sidebar Style + Window Border Width
+        sb_card, si = self._make_card(spacing=10, pad=14)
+        shdr = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        stxt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1, hexpand=True)
+        stxt.append(make_label("Sidebar & Superfícies (GTK 4)", "bocchi-title"))
+        stxt.append(make_label("Nautilus, Configurações e apps Libadwaita", "bocchi-sub"))
+        shdr.append(stxt)
+        si.append(shdr)
+
+        self._tile_groups["gtk_sidebar"] = {}
+        for sid, name, desc in SIDEBAR_ITEMS:
+            btn, set_on = self._make_option_tile(
+                name, desc, active=(self.style["gtk_sidebar"] == sid),
+                on_click=lambda v=sid: self._set_style_value("gtk_sidebar", v),
+            )
+            self._tile_groups["gtk_sidebar"][sid] = set_on
+            si.append(btn)
+
+        bw_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        bw_row.append(make_label("Borda Tiling Shell", "bocchi-sub"))
+        bw_row.append(Gtk.Box(hexpand=True))
+        bw_seg, _ = self._make_seg_group(
+            [(0, "0px"), (1, "1px"), (2, "2px"), (3, "3px")],
+            int(self.style["border_width"]),
+            lambda v: self._set_style_value("border_width", v),
+            registry_key="border_width",
+        )
+        bw_row.append(bw_seg)
+        si.append(bw_row)
+        row1.append(sb_card)
+        root.append(row1)
+
+        # Row 2: Window Buttons (left) + Blur my Shell (right)
+        row2 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12, hexpand=True)
+
+        # Left: Window Buttons
+        wbtn_card, wi = self._make_card(spacing=10, pad=14)
+        wi.append(make_label("Botões da janela", "bocchi-title"))
+
+        wstyle_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        wstyle_row.append(make_label("Estilo", "bocchi-sub"))
+        wstyle_row.append(Gtk.Box(hexpand=True))
+        wstyle_seg, _ = self._make_seg_group(
+            BUTTON_STYLE_ITEMS, self.style["window_buttons"],
+            lambda v: self._set_style_value("window_buttons", v),
+            registry_key="window_buttons",
+        )
+        wstyle_row.append(wstyle_seg)
+        wi.append(wstyle_row)
+
+        wside_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        wside_row.append(make_label("Posição", "bocchi-sub"))
+        wside_row.append(Gtk.Box(hexpand=True))
+        wside_seg, _ = self._make_seg_group(
+            BUTTON_SIDE_ITEMS, self.buttons["side"],
+            lambda v: self._set_style_value("_button_side", v),
+            registry_key="_button_side",
+        )
+        wside_row.append(wside_seg)
+        wi.append(wside_row)
+
+        mm_grid = Gtk.Grid(column_spacing=8, column_homogeneous=True, hexpand=True)
+        t_min, self._set_btn_min, _ = self._make_toggle_tile(
+            "window-minimize-symbolic", "Minimizar", "Na barra de título",
+            self.buttons["minimize"], lambda v: self._on_button_toggle("minimize", v),
+            inner_style=True, vertical=True,
+        )
+        t_max, self._set_btn_max, _ = self._make_toggle_tile(
+            "window-maximize-symbolic", "Maximizar", "Na barra de título",
+            self.buttons["maximize"], lambda v: self._on_button_toggle("maximize", v),
+            inner_style=True, vertical=True,
+        )
+        mm_grid.attach(t_min, 0, 0, 1, 1)
+        mm_grid.attach(t_max, 1, 0, 1, 1)
+        wi.append(mm_grid)
+        row2.append(wbtn_card)
+
+        # Right: Blur my Shell
+        blur_card, bi = self._make_card(spacing=10, pad=14)
+        bi.append(make_label("Blur my Shell", "bocchi-title"))
+
+        b_panel = dconf_read("/org/gnome/shell/extensions/blur-my-shell/panel/blur", "true") == "true"
+        b_apps = dconf_read("/org/gnome/shell/extensions/blur-my-shell/applications/blur", "true") == "true"
+        b_folder = dconf_read("/org/gnome/shell/extensions/blur-my-shell/appfolder/blur", "true") == "true"
+        cur_op = int(dconf_read("/org/gnome/shell/extensions/blur-my-shell/applications/opacity", "212"))
+
+        bgrid = Gtk.Grid(column_spacing=8, row_spacing=8, column_homogeneous=True, hexpand=True)
+        tb_panel, _, _ = self._make_toggle_tile(
+            "view-continuous-symbolic", "Painel", "Blur no topo",
+            b_panel, lambda v: dconf_write("/org/gnome/shell/extensions/blur-my-shell/panel/blur", "true" if v else "false"),
+            inner_style=True, quick_key="blur_panel", vertical=True,
+        )
+        tb_apps, _, _ = self._make_toggle_tile(
+            "weather-fog-symbolic", "Janelas", "Vidro em apps",
+            b_apps, lambda v: self._toggle_blur_apps(v),
+            inner_style=True, quick_key="blur_apps", vertical=True,
+        )
+        tb_folder, _, _ = self._make_toggle_tile(
+            "folder-symbolic", "Pastas", "Grade de apps",
+            b_folder, lambda v: dconf_write("/org/gnome/shell/extensions/blur-my-shell/appfolder/blur", "true" if v else "false"),
+            inner_style=True, vertical=True,
+        )
+        bgrid.attach(tb_panel, 0, 0, 1, 1)
+        bgrid.attach(tb_apps, 1, 0, 1, 1)
+        bgrid.attach(tb_folder, 2, 0, 1, 1)
+        bi.append(bgrid)
+
+        op_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        op_row.append(make_label("Opacidade das janelas", "bocchi-sub"))
+        self.scale_blur_opacity = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 140, 255, 5)
+        self.scale_blur_opacity.set_value(cur_op)
+        self.scale_blur_opacity.set_draw_value(False)
+        self.scale_blur_opacity.set_hexpand(True)
+        self.scale_blur_opacity.set_sensitive(b_apps)
+        self.lbl_blur_opacity = make_label(str(cur_op), "bocchi-status-pill active", xalign=0.5)
+
+        def on_op_changed(scale):
+            val = int(round(scale.get_value()))
+            self.lbl_blur_opacity.set_label(str(val))
+            dconf_write("/org/gnome/shell/extensions/blur-my-shell/applications/opacity", str(val))
+
+        self.scale_blur_opacity.connect("value-changed", on_op_changed)
+        op_row.append(self.scale_blur_opacity)
+        op_row.append(self.lbl_blur_opacity)
+        bi.append(op_row)
+        row2.append(blur_card)
+        root.append(row2)
+
+        # Row 3: System Themes + Cursor Preview + Flatpak + GDM
+        themes_card, ti = self._make_card(spacing=10, pad=14)
+        thdr = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        ttxt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1, hexpand=True)
+        ttxt.append(make_label("Temas do Sistema e Flatpak", "bocchi-title"))
+        ttxt.append(make_label("Cursor, ícones (pastas acompanham o wallpaper), GTK e GNOME Shell.", "bocchi-sub"))
+        thdr.append(ttxt)
+
+        # Live cursor test badge
+        self.cursor_sample = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6, valign=Gtk.Align.CENTER)
+        self.cursor_sample.add_css_class("bocchi-time-box")
+        self.cursor_picture = Gtk.Image(pixel_size=24, valign=Gtk.Align.CENTER)
+        self.cursor_lbl = make_label("Passe o ponteiro", "bocchi-sub")
+        self.cursor_sample.append(self.cursor_picture)
+        self.cursor_sample.append(self.cursor_lbl)
+        thdr.append(self.cursor_sample)
+        ti.append(thdr)
+
+        self.theme_interface = Gio.Settings.new("org.gnome.desktop.interface")
+        self.theme_shell = extension_settings(
+            "user-theme@gnome-shell-extensions.gcampax.github.com",
+            "org.gnome.shell.extensions.user-theme",
+        )
+        self.installed_themes = discover_themes()
+        self.theme_rows = {}
+
+        tgrid = Gtk.Grid(column_spacing=10, row_spacing=8, column_homogeneous=True, hexpand=True)
+        for idx, (key, title) in enumerate((
+            ("cursor-theme", "Cursor"), ("icon-theme", "Ícones"),
+            ("gtk-theme", "Aplicativos GTK"), ("shell", "GNOME Shell"),
+        )):
+            cell = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            cell.append(make_label(title, "bocchi-sub"))
+            settings, setting_key = self._theme_setting(key)
+            if settings is None:
+                cell.append(make_label("Instale User Themes", "bocchi-sub"))
+            else:
+                current = settings.get_string(setting_key).rstrip("/")
+                default = settings.get_default_value(setting_key).unpack()
+                if key == "icon-theme":
+                    current = icon_base_theme(Path(GLib.get_user_data_dir()), current)
+                    self.installed_themes[key].pop(DYNAMIC_ICONS, None)
+                names = sorted({*self.installed_themes[key], current, default}, key=str.casefold)
+                dd = Gtk.DropDown(model=Gtk.StringList.new([n or "Padrão do sistema" for n in names]), hexpand=True)
+                dd.set_selected(names.index(current))
+                cell.append(dd)
+                self.theme_rows[key] = (dd, names, title)
+            tgrid.attach(cell, idx % 2, idx // 2, 1, 1)
+        ti.append(tgrid)
+
+        if "cursor-theme" in self.theme_rows:
+            self.theme_rows["cursor-theme"][0].connect("notify::selected", self._update_cursor_preview)
+            self._update_cursor_preview()
+
+        # Footer: GDM toggle + Flatpak toggle + Apply button
+        tfoot = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        helper = Path("/usr/lib/wallpaper-carousel/gdm_setup.py")
+        gdm_avail = helper.is_file() and Path("/var/lib/wallpaper-carousel/installed").is_file()
+        self.theme_gdm_check = Gtk.CheckButton(
+            label="Aplicar também no GDM",
+            active=gdm_avail,
+            sensitive=gdm_avail,
+            valign=Gtk.Align.CENTER,
+        )
+        self.flatpak_check = Gtk.CheckButton(
+            label="Usar Bocchi Material em Flatpaks GTK",
+            active=flatpak_theme_state().is_file(),
+            sensitive=shutil.which("flatpak") is not None or flatpak_theme_state().is_file(),
+            valign=Gtk.Align.CENTER,
+        )
+        self.flatpak_toggle_id = self.flatpak_check.connect("toggled", self._toggle_flatpak_theme)
+
+        tfoot.append(self.theme_gdm_check)
+        tfoot.append(self.flatpak_check)
+        tfoot.append(Gtk.Box(hexpand=True))
+        apply_themes_btn = self._make_pill_button(
+            "Aplicar temas", primary=True, on_click=lambda b: self._apply_themes(b, helper),
+        )
+        tfoot.append(apply_themes_btn)
+        ti.append(tfoot)
+
+        root.append(themes_card)
+        return root
+
+    # ------------------------------------------------------------------
+    # TAB 4: CARROSSEL (Hero + GPU Transition Visual Tiles + GDM + Island Weather)
+    # ------------------------------------------------------------------
+    def _build_carousel_page(self):
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+
+        carousel_schema = (
+            self.carousel_settings.props.settings_schema
+            if self.carousel_settings is not None else None
+        )
+
+        # Row 1: Accent-Tinted Hero Card
+        hero_card, hi = self._make_card(hero=True, spacing=8, pad=16)
+        hrow = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
+        hrow.append(self._make_icon_badge("preferences-desktop-wallpaper-symbolic", hero=True))
+
+        htxt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3, hexpand=True, valign=Gtk.Align.CENTER)
+        htop = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self.fav_hero_title = make_label("Wallpaper Carousel", "bocchi-hero-title")
+        self.gdm_hero_pill = make_label("GDM", "bocchi-status-pill active", xalign=0.5)
+        self.gdm_hero_pill.set_valign(Gtk.Align.CENTER)
+        htop.append(self.fav_hero_title)
+        htop.append(self.gdm_hero_pill)
+        self.fav_hero_sub = make_label("Favoritos, transições GPU e tela de login.", "bocchi-sub")
+        htxt.append(htop)
+        htxt.append(self.fav_hero_sub)
+        hrow.append(htxt)
+
+        self.carousel_shuffle_btn = self._make_pill_button(
+            "Sortear favorito agora", icon_name="media-playlist-shuffle-symbolic",
+            primary=True, on_click=self._on_shuffle_clicked,
+        )
+        hrow.append(self.carousel_shuffle_btn)
+        hi.append(hrow)
+        root.append(hero_card)
+
+        # Row 2: GPU Transition Visual Picker (goodbye truncated "Di... v"!)
+        if carousel_schema is not None and carousel_schema.has_key("transition-type"):
+            tr_card, tri = self._make_card(spacing=10, pad=14)
+            tr_hdr = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+            tr_txt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1, hexpand=True)
+            tr_txt.append(make_label("Transição de wallpaper na GPU", "bocchi-title"))
+            tr_txt.append(make_label("Aplicada em wallpapers estáticos e do Wallpaper Engine.", "bocchi-sub"))
+            tr_hdr.append(tr_txt)
+
+            self._dur_seg_set = None
+            if carousel_schema.has_key("transition-duration"):
+                cur_dur = self.carousel_settings.get_int("transition-duration")
+                dur_seg, self._dur_seg_set = self._make_seg_group(
+                    [(420, "420ms"), (680, "680ms"), (900, "900ms")],
+                    cur_dur,
+                    lambda ms: self.carousel_settings.set_int("transition-duration", ms),
+                )
+                tr_hdr.append(dur_seg)
+                spin_dur = Gtk.SpinButton(
+                    adjustment=Gtk.Adjustment(lower=250, upper=1400, value=cur_dur, step_increment=50, page_increment=100),
+                    numeric=True,
+                    valign=Gtk.Align.CENTER,
+                )
+                self.carousel_settings.bind("transition-duration", spin_dur, "value", Gio.SettingsBindFlags.DEFAULT)
+                self.carousel_settings.connect("changed::transition-duration", lambda *_: (
+                    self._dur_seg_set(self.carousel_settings.get_int("transition-duration")),
+                    self._update_carousel_hero(),
+                ))
+                tr_hdr.append(spin_dur)
+            tri.append(tr_hdr)
+
+            tgrid = Gtk.Grid(column_spacing=8, row_spacing=8, column_homogeneous=True, hexpand=True)
+            self._transition_tiles = {}
+            cur_tr = self.carousel_settings.get_string("transition-type")
+            for idx, (tid, name, desc, ic) in enumerate(TRANSITION_ITEMS):
+                btn, set_on = self._make_option_tile(
+                    name, desc, icon_name=ic, active=(cur_tr == tid),
+                    on_click=lambda v=tid, n=name: (
+                        self.carousel_settings.set_string("transition-type", v),
+                        self._toast(f"Transição: {n}"),
+                    ),
+                )
+                self._transition_tiles[tid] = set_on
+                tgrid.attach(btn, idx % 4, 0, 1, 1)
+
+            def sync_transition(*_args):
+                val = self.carousel_settings.get_string("transition-type")
+                for k, setter in self._transition_tiles.items():
+                    setter(k == val)
+                self._update_carousel_hero()
+
+            self.carousel_settings.connect("changed::transition-type", sync_transition)
+            tri.append(tgrid)
+            root.append(tr_card)
+
+        # Row 3: 2-Column Bento Split — Carousel Toggles (left) + Bocchi Island Weather (right)
+        split = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12, hexpand=True)
+
+        # Left: Carousel Toggles + Interval
+        left_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, hexpand=True)
+        if self.carousel_settings is not None:
+            cgrid = Gtk.Grid(column_spacing=10, row_spacing=10, column_homogeneous=True, hexpand=True)
+
+            t_boot, set_boot, _ = self._make_toggle_tile(
+                "system-reboot-symbolic", "Aleatório no login", "Sorteia 1 favorito ao iniciar a sessão",
+                self.carousel_settings.get_boolean("random-on-boot"),
+                lambda v: self.carousel_settings.set_boolean("random-on-boot", v),
+            )
+            self.carousel_settings.connect("changed::random-on-boot", lambda *_: set_boot(self.carousel_settings.get_boolean("random-on-boot")))
+
+            t_rot, set_rot, _ = self._make_toggle_tile(
+                "media-playlist-repeat-symbolic", "Troca automática", "Pausa em jogos ou tela cheia",
+                self.carousel_settings.get_boolean("rotate-favorites"),
+                lambda v: self.carousel_settings.set_boolean("rotate-favorites", v),
+            )
+
+            gdm_installed = Path("/var/lib/wallpaper-carousel/installed").is_file()
+            t_gdm, set_gdm, _ = self._make_toggle_tile(
+                "system-lock-screen-symbolic", "Sincronizar GDM",
+                "Tela de login segue o wallpaper" if gdm_installed else "Rode install.sh --gdm-only",
+                self.carousel_settings.get_boolean("sync-gdm") if gdm_installed else False,
+                lambda v: self._toggle_gdm_sync(v),
+                quick_key="gdm_sync", sensitive=gdm_installed,
+            )
+
+            bar_w_on = bool(self.island_settings and self.island_settings.get_boolean("show-bar-weather"))
+            t_barw, _, _ = self._make_toggle_tile(
+                "weather-few-clouds-symbolic", "Clima na barra", "Ícone e temperatura no painel",
+                bar_w_on, lambda v: self._toggle_bar_weather(v),
+                quick_key="bar_weather", sensitive=self.island_settings is not None,
+            )
+
+            cgrid.attach(t_boot, 0, 0, 1, 1)
+            cgrid.attach(t_rot, 1, 0, 1, 1)
+            cgrid.attach(t_gdm, 0, 1, 1, 1)
+            cgrid.attach(t_barw, 1, 1, 1, 1)
+            left_box.append(cgrid)
+
+            # Rotation interval card
+            int_card, iin = self._make_card(spacing=6, pad=12)
+            irow = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+            irow.append(make_label("Intervalo de rotação automática (min)", "bocchi-title"))
+            irow.append(Gtk.Box(hexpand=True))
+            spin_int = Gtk.SpinButton(
+                adjustment=Gtk.Adjustment(
+                    lower=1, upper=1440,
+                    value=self.carousel_settings.get_int("rotate-interval"),
+                    step_increment=5, page_increment=15,
+                ),
+                numeric=True,
+                valign=Gtk.Align.CENTER,
+            )
+            self.carousel_settings.bind("rotate-interval", spin_int, "value", Gio.SettingsBindFlags.DEFAULT)
+            spin_int.set_sensitive(self.carousel_settings.get_boolean("rotate-favorites"))
+            self.carousel_settings.connect("changed::rotate-favorites", lambda *_: (
+                set_rot(self.carousel_settings.get_boolean("rotate-favorites")),
+                spin_int.set_sensitive(self.carousel_settings.get_boolean("rotate-favorites")),
+            ))
+            irow.append(spin_int)
+            iin.append(irow)
+            left_box.append(int_card)
+
+            self.carousel_settings.connect("changed::favorites", lambda *_: self._update_carousel_hero())
+            self.carousel_settings.connect("changed::sync-gdm", lambda *_: self._update_carousel_hero())
+            self._update_carousel_hero()
+        else:
+            miss_card, mi = self._make_card(pad=14)
+            mi.append(make_label("Extensão wallpaper-carousel@alicerce.local não encontrada.", "bocchi-sub"))
+            left_box.append(miss_card)
+        split.append(left_box)
+
+        # Right: Bocchi Island Weather Bento Card
+        if self.island_settings is not None:
+            island_schema = self.island_settings.props.settings_schema
+            w_card, wi = self._make_card(spacing=10, pad=14)
+            w_card.set_hexpand(False)
+            w_card.set_size_request(330, -1)
+
+            whdr = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            whdr.append(self._make_icon_badge("weather-few-clouds-symbolic"))
+            wtxt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1, hexpand=True)
+            wtxt.append(make_label("Bocchi Island · Clima", "bocchi-title"))
+            wtxt.append(make_label("Open-Meteo · previsão e barra", "bocchi-sub"))
+            whdr.append(wtxt)
+            if island_schema.has_key("weather-unit"):
+                cur_u = self.island_settings.get_string("weather-unit")
+                unit_seg, set_unit = self._make_seg_group(
+                    [("celsius", "°C"), ("fahrenheit", "°F")],
+                    cur_u,
+                    lambda u: self.island_settings.set_string("weather-unit", u),
+                )
+                self.island_settings.connect("changed::weather-unit", lambda *_: set_unit(self.island_settings.get_string("weather-unit")))
+                whdr.append(unit_seg)
+            wi.append(whdr)
+
+            if island_schema.has_key("weather-city"):
+                wi.append(make_label("Cidade (vazio = detecção automática por IP)", "bocchi-sub"))
+                crow = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+                city_entry = Gtk.Entry(
+                    text=self.island_settings.get_string("weather-city") or "",
+                    placeholder_text="Automático por IP (ipwho.is)",
+                    hexpand=True,
+                )
+                city_entry.add_css_class("bocchi-entry")
+
+                def save_city(*_a):
+                    val = city_entry.get_text().strip()
+                    self.island_settings.set_string("weather-city", val)
+                    self._toast(f"Cidade definida: {val}" if val else "Localização automática por IP ativada")
+
+                city_entry.connect("activate", save_city)
+                save_btn = self._make_pill_button("Salvar", on_click=save_city)
+                crow.append(city_entry)
+                crow.append(save_btn)
+                wi.append(crow)
+
+            if island_schema.has_key("weather-refresh-minutes"):
+                rrow = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+                rrow.append(make_label("Atualizar a cada (min)", "bocchi-sub"))
+                rrow.append(Gtk.Box(hexpand=True))
+                spin_ref = Gtk.SpinButton(
+                    adjustment=Gtk.Adjustment(
+                        lower=10, upper=180,
+                        value=self.island_settings.get_int("weather-refresh-minutes"),
+                        step_increment=5, page_increment=15,
+                    ),
+                    numeric=True,
+                    valign=Gtk.Align.CENTER,
+                )
+                self.island_settings.bind("weather-refresh-minutes", spin_ref, "value", Gio.SettingsBindFlags.DEFAULT)
+                rrow.append(spin_ref)
+                wi.append(rrow)
+
+            split.append(w_card)
+
+        root.append(split)
+        return root
+
+    # ------------------------------------------------------------------
+    # TAB 5: APPS (Integrations Bento Grid + Setup Health + Initial Setup)
+    # ------------------------------------------------------------------
+    def _build_apps_page(self):
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+
+        apps = detect_apps()
+        integ = normalize_integrations(self.style.get("integrations"))
+        self.style["integrations"] = integ
+
+        # Header Hero bar for Integrations
+        ih_card, ihi = self._make_card(hero=True, spacing=8, pad=14)
+        ihrow = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        ihrow.append(self._make_icon_badge("applications-utilities-symbolic", hero=True))
+        ihtxt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True, valign=Gtk.Align.CENTER)
+        ihtxt.append(make_label("Integrações OKLCH", "bocchi-hero-title"))
+        ihtxt.append(make_label("Clique em qualquer app para sincronizar a paleta com seu wallpaper.", "bocchi-sub"))
+        ihrow.append(ihtxt)
+        sync_btn = self._make_pill_button(
+            "Sincronizar agora", icon_name="view-refresh-symbolic",
+            primary=True,
+            on_click=lambda *_: self._apply_now(force_toast=True, custom_msg="Integrações sincronizadas", force_install=True),
+        )
+        ihrow.append(sync_btn)
+        ihi.append(ihrow)
+        root.append(ih_card)
+
+        # App Integration Bento Tiles Grid (3 cols)
+        app_defs = [
+            ("ptyxis", "utilities-terminal-symbolic", "Ptyxis",
+             "Detectado · paleta ANSI 16 cores" if apps["ptyxis"] else "Não detectado · gera .palette"),
+            ("alacritty", "utilities-terminal-symbolic", "Alacritty",
+             "Detectado · bocchi-material.toml" if apps["alacritty"] else "Não detectado · gera .toml"),
+            ("discord", "user-available-symbolic", "Discord / Vesktop",
+             f"Detectado ({apps['discord_count']} perfil) · Vencord CSS" if apps["discord"] else "Pasta Vencord não encontrada"),
+            ("btop", "utilities-system-monitor-symbolic", "btop",
+             "Detectado · bocchi-material.theme" if apps["btop"] else "btop não encontrado no PATH"),
+            ("editor", "accessories-text-editor-symbolic", "Editor / IDE",
+             f"Detectado ({', '.join(apps['editor_names'])})" if apps["editor"] else "Nenhum VS Code / Antigravity detectado"),
+            ("ytm_rs", "audio-x-generic-symbolic", "YT Music (ytm-rs)",
+             "Detectado · theme.conf com live reload (~2s)" if apps["ytm_rs"] else "ytm-rs não encontrado no PATH"),
+        ]
+
+        agrid = Gtk.Grid(column_spacing=10, row_spacing=10, column_homogeneous=True, hexpand=True)
+        for idx, (key, ic, name, sub) in enumerate(app_defs):
+            tile, set_on, _ = self._make_toggle_tile(
+                ic, name, sub, integ[key],
+                lambda v, k=key: self._on_integration_toggled(k, v),
+                on_text="Sincronizado", off_text="Off",
+            )
+            self._integ_tiles[key] = set_on
+            agrid.attach(tile, idx % 3, idx // 3, 1, 1)
+        root.append(agrid)
+
+        # Bottom Split: Setup Health (left) + Initial Extension Setup (right)
+        split = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12, hexpand=True)
+
+        # Left: Setup Health Bento Card
+        h_card, hi = self._make_card(spacing=10, pad=14)
+        hhdr = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        htxt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1, hexpand=True)
+        htxt.append(make_label("Saúde do Setup", "bocchi-title"))
+        svc_active = subprocess.run(
+            ["systemctl", "--user", "is-active", "wallpaper-carousel-palette.service"],
+            capture_output=True, text=True, check=False,
+        ).stdout.strip() == "active"
+        self.svc_sub_lbl = make_label(
+            "Serviço OKLCH ativo e monitorando wallpapers." if svc_active else "Serviço OKLCH inativo.",
+            "bocchi-sub",
+        )
+        htxt.append(self.svc_sub_lbl)
+        hhdr.append(htxt)
+        restart_btn = self._make_pill_button("Reiniciar daemon", on_click=self._on_restart_service)
+        hhdr.append(restart_btn)
+        hi.append(hhdr)
+
+        ext_flow = Gtk.FlowBox(
+            selection_mode=Gtk.SelectionMode.NONE,
+            max_children_per_line=3,
+            min_children_per_line=2,
+            column_spacing=8,
+            row_spacing=8,
+            homogeneous=True,
+        )
+        ext_root = Path(GLib.get_user_data_dir()) / "gnome-shell/extensions"
+        for label, uuid in (
+            ("Blur my Shell", "blur-my-shell@aunetx"),
+            ("User Themes", "user-theme@gnome-shell-extensions.gcampax.github.com"),
+            ("Tiling Shell", "tilingshell@ferrarodomenico.com"),
+            ("Wallpaper Carousel", "wallpaper-carousel@alicerce.local"),
+            ("Bocchi Island", "bocchi-island@is-suzart"),
+            ("Nandomo Clipboard", "nandomo-clipboard@is-suzart"),
+        ):
+            present = (ext_root / uuid).is_dir() or (Path("/usr/share/gnome-shell/extensions") / uuid).is_dir()
+            chip = make_label(
+                f"{'✓' if present else '!'} {label}",
+                "bocchi-status-pill active" if present else "bocchi-status-pill",
+                xalign=0.5,
+            )
+            ext_flow.append(chip)
+        hi.append(ext_flow)
+        split.append(h_card)
+
+        # Right: Extension Activation / Initial Setup Card
+        s_card, si = self._make_card(spacing=8, pad=14)
+        s_card.set_size_request(340, -1)
+        si.append(make_label("Extensões da Sessão", "bocchi-title"))
+        si.append(make_label("Ative extensões instaladas ou reinicie o tema inicial.", "bocchi-sub"))
+
+        self.setup_shell = Gio.Settings.new("org.gnome.shell")
+        enabled = set(self.setup_shell.get_strv("enabled-extensions"))
+        roots = (GLib.get_user_data_dir(), *GLib.get_system_data_dirs())
+        self.setup_choices = {}
+
+        ext_grid = Gtk.Grid(column_spacing=8, row_spacing=4, column_homogeneous=True)
+        for idx, (title, uuid, recommended) in enumerate(SETUP_EXTENSIONS):
+            installed = any((Path(r) / "gnome-shell/extensions" / uuid / "metadata.json").is_file() for r in roots)
+            chk = Gtk.CheckButton(
+                label=title,
+                active=installed and (uuid in enabled or recommended),
+                sensitive=installed,
+            )
+            self.setup_choices[uuid] = chk
+            ext_grid.attach(chk, idx % 2, idx // 2, 1, 1)
+        si.append(ext_grid)
+
+        self.setup_palette = Gtk.CheckButton(
+            label="Ativar tema e paleta OKLCH do wallpaper",
+            active=not style_config_path().exists(),
+        )
+        si.append(self.setup_palette)
+
+        sfoot = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8, halign=Gtk.Align.END)
+        self.setup_apply = self._make_pill_button("Aplicar extensões", primary=True, on_click=self._apply_setup)
+        sfoot.append(self.setup_apply)
+        si.append(sfoot)
+
+        split.append(s_card)
+        root.append(split)
+
+        return root
+
+    # ------------------------------------------------------------------
+    # Handlers & State Synchronization
+    # ------------------------------------------------------------------
     def _on_wallpaper_changed(self, *_args):
         if self._wp_reload_timer:
             GLib.source_remove(self._wp_reload_timer)
@@ -793,143 +2414,290 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
     def _reload_wallpaper_preview(self):
         self._wp_reload_timer = 0
         self.preview.reload_wallpaper()
-        self._refresh_swatches()
+        self._refresh_dynamic_visuals()
         return GLib.SOURCE_REMOVE
 
-    def _measure_nav_row(self, row):
-        if row is None or not row.get_mapped() or not self._nav_overlay.get_mapped():
-            return None
-        ok, rect = row.compute_bounds(self._nav_overlay)
-        if not ok:
-            return None
-        w = rect.get_width()
-        h = rect.get_height()
-        if w <= 0 or h <= 0:
-            return None
-        return (rect.get_x(), rect.get_y(), w, h)
+    def _toggle_blur_apps(self, enabled):
+        dconf_write("/org/gnome/shell/extensions/blur-my-shell/applications/blur", "true" if enabled else "false")
+        self.scale_blur_opacity.set_sensitive(enabled)
+        for fn in self._quick_toggles.get("blur_apps", []):
+            fn(enabled)
 
-    def _sync_nav_pill(self, animate=True):
-        row = self.nav_list.get_selected_row()
-        target = self._measure_nav_row(row)
-        if target is None:
-            return GLib.SOURCE_REMOVE
+    def _toggle_gdm_sync(self, enabled):
+        if self.carousel_settings is not None:
+            self.carousel_settings.set_boolean("sync-gdm", enabled)
+        for fn in self._quick_toggles.get("gdm_sync", []):
+            fn(enabled)
+        self._update_carousel_hero()
 
-        tx, ty, tw, th = target
-        if self._nav_anim is not None:
-            self._nav_anim.pause()
-            self._nav_anim = None
+    def _toggle_bar_weather(self, enabled):
+        if self.island_settings is not None:
+            self.island_settings.set_boolean("show-bar-weather", enabled)
+        for fn in self._quick_toggles.get("bar_weather", []):
+            fn(enabled)
 
-        if not animate or self._nav_pill_rect is None or not self._nav_pill.get_visible():
-            self._nav_pill_rect = (tx, ty, tw, th)
-            self._nav_pill.set_size_request(max(1, round(tw)), max(1, round(th)))
-            self._nav_fixed.move(self._nav_pill, tx, ty)
-            self._nav_pill.set_visible(True)
-            return GLib.SOURCE_REMOVE
+    def _toggle_daynight_quick(self, enabled):
+        sched = normalize_schedule(self.style.get("schedule"))
+        sched["enabled"] = bool(enabled)
+        self.style["schedule"] = sched
+        for fn in self._quick_toggles.get("daynight", []):
+            fn(enabled)
+        self._refresh_schedule_widgets()
+        self._schedule_apply()
 
-        sx, sy, sw, sh = self._nav_pill_rect
+    def _on_schedule_mode_clicked(self, mode):
+        sched = normalize_schedule(self.style.get("schedule"))
+        sched["mode"] = mode
+        self.style["schedule"] = sched
+        self._set_sched_mode_seg(mode)
+        self._refresh_schedule_widgets()
+        self._schedule_apply()
 
-        def _tick(val):
-            cx = sx + (tx - sx) * val
-            cy = sy + (ty - sy) * val
-            cw = sw + (tw - sw) * val
-            ch = sh + (th - sh) * val
-            self._nav_pill_rect = (cx, cy, cw, ch)
-            self._nav_pill.set_size_request(max(1, round(cw)), max(1, round(ch)))
-            self._nav_fixed.move(self._nav_pill, cx, cy)
-
-        anim = Adw.TimedAnimation.new(
-            self._nav_pill, 0.0, 1.0, 220, Adw.CallbackAnimationTarget.new(_tick),
+    def _make_time_spin(self, upper, value, on_change):
+        spin = Gtk.SpinButton(
+            adjustment=Gtk.Adjustment(lower=0, upper=upper, value=value, step_increment=1, page_increment=5),
+            numeric=True,
+            wrap=True,
+            valign=Gtk.Align.CENTER,
         )
-        anim.set_easing(Adw.Easing.EASE_OUT_CUBIC)
-        self._nav_anim = anim
-        anim.play()
-        return GLib.SOURCE_REMOVE
+        spin.add_css_class("bocchi-time-spin")
+        spin.connect("output", lambda s: (s.set_text(f"{int(s.get_value()):02d}"), True)[1])
+        spin.connect("value-changed", on_change)
+        return spin
 
-    def _on_nav_selected(self, _lb, row):
-        if row is None:
+    def _list_carousel_wallpapers(self):
+        items = [("", "Manter atual (não trocar)")]
+        seen = {""}
+        folder = ""
+        if self.carousel_settings is not None:
+            folder = self.carousel_settings.get_string("folder") or ""
+            for fav in self.carousel_settings.get_strv("favorites"):
+                if fav in seen:
+                    continue
+                if fav.startswith("local:"):
+                    p = Path(fav[len("local:"):])
+                    if p.is_file():
+                        items.append((fav, f"★ {p.name}"))
+                        seen.add(fav)
+                elif fav.startswith("workshop:"):
+                    wid = fav[len("workshop:"):]
+                    items.append((fav, f"★ Workshop #{wid}"))
+                    seen.add(fav)
+        if not folder:
+            for cand in (Path.home() / "Imagens/Wallpapers", Path.home() / "Pictures/Wallpapers"):
+                if cand.is_dir():
+                    folder = str(cand)
+                    break
+        if folder and Path(folder).is_dir():
+            exts = {".png", ".jpg", ".jpeg", ".webp"}
+            for p in sorted(Path(folder).iterdir(), key=lambda x: x.name.lower()):
+                if p.is_file() and p.suffix.lower() in exts:
+                    key = f"local:{p}"
+                    if key not in seen:
+                        items.append((key, p.name))
+                        seen.add(key)
+        return items
+
+    def _on_schedule_changed(self, *_args):
+        if self._updating_ui:
             return
-        idx = row.get_index()
-        prev_idx = self._nav_idx
-        self._nav_idx = idx
-        key = self._page_keys[idx]
-        titles = {
-            "overview": ("Visão Geral", "Prévia ao vivo e presets rápidos"),
-            "setup": ("Configuração inicial", ""),
-            "colors": ("Cores (OKLCH)", "Polaridade, personalidade e intensidade"),
-            "daynight": ("Dia e Noite", "Alternância automática Escuro ↔ OLED e wallpapers por turno"),
-            "panel": ("Painel e Blur", "Formato da barra superior e Blur my Shell"),
-            "themes": ("Temas", "Cursores, ícones, GTK e GNOME Shell"),
-            "windows": ("Janelas e Botões", "Sidebar GTK, borda Tiling Shell e controles da janela"),
-            "integrations": ("Integrações", "Terminais, Discord/Vencord, btop e Editor em OKLCH"),
-            "carousel": ("Carrossel e GDM", "Favoritos, rotação automática e saúde do setup"),
-        }
-        title, sub = titles[key]
-        self.content_title.set_title(title)
-        self.content_title.set_subtitle(sub)
-        if prev_idx >= 0 and prev_idx != idx:
-            self.stack.set_transition_type(
-                Gtk.StackTransitionType.SLIDE_UP if idx > prev_idx else Gtk.StackTransitionType.SLIDE_DOWN
-            )
-            GLib.idle_add(self._sync_nav_pill, True)
+        sched = normalize_schedule(self.style.get("schedule"))
+        sched["day_hour"] = int(self.spin_day_h.get_value())
+        sched["day_minute"] = int(self.spin_day_m.get_value())
+        sched["night_hour"] = int(self.spin_night_h.get_value())
+        sched["night_minute"] = int(self.spin_night_m.get_value())
+        sched["day_wallpaper"] = self._wp_choices[self.drop_day_wp.get_selected()][0]
+        sched["night_wallpaper"] = self._wp_choices[self.drop_night_wp.get_selected()][0]
+        self.style["schedule"] = sched
+        self._refresh_schedule_widgets()
+        self._schedule_apply()
+
+    def _refresh_schedule_widgets(self):
+        sched = normalize_schedule(self.style.get("schedule"))
+        enabled = sched["enabled"]
+        is_custom = sched["mode"] == "custom"
+
+        self.dn_toggle_btn.set_label("Ligado" if enabled else "Desligado")
+        if enabled:
+            self.dn_toggle_btn.remove_css_class("bocchi-pill-tonal")
+            self.dn_toggle_btn.add_css_class("bocchi-pill-primary")
+            self.dn_card.remove_css_class("bocchi-card")
+            self.dn_card.add_css_class("bocchi-hero-card")
         else:
-            self.stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
-            GLib.idle_add(self._sync_nav_pill, False)
-        self.stack.set_visible_child_name(key)
+            self.dn_toggle_btn.remove_css_class("bocchi-pill-primary")
+            self.dn_toggle_btn.add_css_class("bocchi-pill-tonal")
+            self.dn_card.remove_css_class("bocchi-hero-card")
+            self.dn_card.add_css_class("bocchi-card")
 
-    def _select_page(self, name):
-        self.nav_list.select_row(self.nav_list.get_row_at_index(self._page_keys.index(name)))
+        self.sched_mode_seg.set_sensitive(enabled)
+        self.schedule_time_card.set_sensitive(enabled and is_custom)
+        self.schedule_wp_box.set_sensitive(enabled)
+        for fn in self._quick_toggles.get("daynight", []):
+            fn(enabled)
 
-    def _build_setup_page(self):
-        page = Adw.PreferencesPage()
-        extensions = Adw.PreferencesGroup(
-            title="Boas-vindas ao Bocchi Tweaks",
-            description="Escolha as extensões que quer ativar para personalizar o GNOME.",
+        if not enabled:
+            self.schedule_status_lbl.set_label("Desativado — usando a polaridade manual selecionada.")
+            return
+        period = current_period(sched)
+        label = "☀ Dia (Escuro)" if period == "day" else "☾ Noite (OLED)"
+        if is_custom:
+            span = f"{sched['day_hour']:02d}:{sched['day_minute']:02d} → {sched['night_hour']:02d}:{sched['night_minute']:02d}"
+        else:
+            dh, nh = night_light_hours()
+            span = f"Luz Noturna ({int(dh):02d}:{int((dh % 1) * 60):02d} → {int(nh):02d}:{int((nh % 1) * 60):02d})"
+        self.schedule_status_lbl.set_label(f"Ativo agora: {label} · {span}")
+
+    def _test_period_wallpaper(self, period):
+        sched = normalize_schedule(self.style.get("schedule"))
+        target = sched["day_wallpaper"] if period == "day" else sched["night_wallpaper"]
+        if not target:
+            self._toast("Nenhum wallpaper escolhido para este turno.")
+            return
+        self._toast("Aplicando wallpaper do turno…")
+        threading.Thread(
+            target=lambda: apply_period_wallpaper(target, EXT_DIR),
+            daemon=True,
+        ).start()
+
+    def _on_integration_toggled(self, key, active):
+        if self._updating_ui:
+            return
+        integ = normalize_integrations(self.style.get("integrations"))
+        integ[key] = bool(active)
+        self.style["integrations"] = integ
+        self._apply_now(
+            force_toast=True,
+            custom_msg=f"Integração '{key}' {'ativada' if integ[key] else 'desativada'}",
+            force_install=True,
         )
-        self.setup_shell = Gio.Settings.new("org.gnome.shell")
-        enabled = set(self.setup_shell.get_strv("enabled-extensions"))
-        roots = (GLib.get_user_data_dir(), *GLib.get_system_data_dirs())
-        self.setup_choices = {}
-        self.setup_extension_rows = {}
-        for title, uuid, recommended in SETUP_EXTENSIONS:
-            installed = any((Path(root) / "gnome-shell/extensions" / uuid / "metadata.json").is_file()
-                            for root in roots)
-            row = Adw.ActionRow(title=title)
-            check = Gtk.CheckButton(
-                active=installed and (uuid in enabled or recommended),
-                sensitive=installed,
-                valign=Gtk.Align.CENTER,
+
+    def _on_button_toggle(self, kind, active):
+        if self._updating_ui:
+            return
+        self.buttons[kind] = bool(active)
+        write_button_layout(self.buttons["side"], self.buttons["minimize"], self.buttons["maximize"])
+        self.preview.queue_draw()
+
+    def _on_shuffle_clicked(self, _btn):
+        Gio.DBus.session.call(
+            "org.gnome.Shell", "/org/alicerce/WallpaperCarousel",
+            "org.alicerce.WallpaperCarousel", "RotateNow",
+            None, None, Gio.DBusCallFlags.NONE, -1, None, None,
+        )
+        self._toast("Sorteando favorito…")
+
+    def _on_restart_service(self, _btn):
+        subprocess.run(["systemctl", "--user", "restart", "wallpaper-carousel-palette.service"], check=False)
+        self.svc_sub_lbl.set_label("Serviço OKLCH ativo e monitorando wallpapers.")
+        self._toast("Serviço OKLCH reiniciado")
+
+    def _update_carousel_hero(self):
+        if self.carousel_settings is None:
+            return
+        count = len(self.carousel_settings.get_strv("favorites"))
+        self.fav_hero_title.set_label(
+            "Nenhum favorito salvo" if count == 0
+            else f"{count} {'favorito salvo' if count == 1 else 'favoritos salvos'}"
+        )
+        self.carousel_shuffle_btn.set_sensitive(count > 0)
+        self.home_shuffle_btn.set_sensitive(count > 0)
+
+        gdm_on = Path("/var/lib/wallpaper-carousel/installed").is_file() and self.carousel_settings.get_boolean("sync-gdm")
+        self.gdm_hero_pill.set_label("GDM sincronizado" if gdm_on else "GDM manual")
+
+        schema = self.carousel_settings.props.settings_schema
+        t_name = "Zoom Blur"
+        if schema.has_key("transition-type"):
+            cur = self.carousel_settings.get_string("transition-type")
+            for tid, name, _, _ in TRANSITION_ITEMS:
+                if tid == cur:
+                    t_name = name
+                    break
+        dur = self.carousel_settings.get_int("transition-duration") if schema.has_key("transition-duration") else 680
+        self.fav_hero_sub.set_label(f"Transição {t_name} · {dur}ms na GPU")
+
+    def _theme_setting(self, key):
+        return (self.theme_shell, "name") if key == "shell" else (self.theme_interface, key)
+
+    def _update_cursor_preview(self, *_):
+        dd, names, _title = self.theme_rows["cursor-theme"]
+        themes = self.installed_themes["cursor-theme"]
+        theme = themes.get(names[dd.get_selected()])
+        size = self.theme_interface.get_int("cursor-size")
+        texture, cursor = cursor_preview(theme, size, themes)
+        self.cursor_picture.set_from_paintable(texture)
+        self.cursor_sample.set_cursor(cursor)
+        self.cursor_lbl.set_label("Passe o ponteiro" if cursor else "Sem prévia")
+
+    def _toggle_flatpak_theme(self, chk):
+        enabled = chk.get_active()
+        try:
+            if enabled and self.theme_interface.get_string("gtk-theme").rstrip("/") != DYNAMIC_THEME:
+                raise RuntimeError("Selecione e aplique o tema GTK Bocchi-Material primeiro.")
+            set_flatpak_theme(enabled)
+        except (OSError, ValueError, RuntimeError, GLib.Error) as error:
+            chk.handler_block(self.flatpak_toggle_id)
+            chk.set_active(not enabled)
+            chk.handler_unblock(self.flatpak_toggle_id)
+            self._toast(str(error))
+            return
+        self._toast("Tema ativado nos Flatpaks. Reabra os aplicativos GTK."
+                    if enabled else "Acesso do Bocchi removido. Reabra os aplicativos GTK.")
+
+    def _apply_themes(self, button, helper):
+        selections = {}
+        pending = []
+        for key, (dd, names, title) in self.theme_rows.items():
+            name = names[dd.get_selected()]
+            settings, setting_key = self._theme_setting(key)
+            current = settings.get_string(setting_key)
+            if key == "icon-theme":
+                current = icon_base_theme(Path(GLib.get_user_data_dir()), current)
+            if current != name:
+                if not settings.is_writable(setting_key):
+                    self._toast(f"A configuração de {title} está bloqueada.")
+                    return
+                pending.append((settings, setting_key, name))
+            path = self.installed_themes[key].get(name)
+            selections[key] = {"name": name, "path": str(path) if path is not None else None}
+        try:
+            install_gtk4_loader(
+                Path(GLib.get_user_data_dir()),
+                Path(GLib.get_user_state_dir()) / "wallpaper-carousel-palette",
+                enabled=selections["gtk-theme"]["name"] == DYNAMIC_THEME,
             )
-            if not installed:
-                row.set_subtitle("Não instalada")
-            elif uuid in enabled:
-                row.set_subtitle("Já selecionada no GNOME")
-            row.add_prefix(check)
-            row.set_activatable_widget(check)
-            extensions.add(row)
-            self.setup_extension_rows[uuid] = row
-            self.setup_choices[uuid] = check
-        page.add(extensions)
+        except OSError as error:
+            print(f"GTK: {error}", file=sys.stderr)
+            self._toast("Não foi possível atualizar a configuração local do GTK 4.")
+            return
+        for settings, key, name in pending:
+            if not settings.set_string(key, name):
+                self._toast("Não foi possível salvar todos os temas da sessão.")
+                return
+        Gio.Settings.sync()
+        if not self.theme_gdm_check.get_active():
+            self._toast("Temas aplicados à sessão.")
+            return
 
-        options = Adw.PreferencesGroup()
-        self.setup_palette = Adw.SwitchRow(
-            title="Ativar tema e paleta do wallpaper",
-            subtitle="Aplica Bocchi Material e atualiza as cores quando o wallpaper muda.",
-            active=not style_config_path().exists(),
-        )
-        options.add(self.setup_palette)
-        if self.setup_shell.get_boolean("disable-user-extensions"):
-            options.set_description("As extensões do GNOME estão pausadas. Ativar uma seleção retoma as extensões da sessão.")
-        self.setup_apply = Gtk.Button(label="Aplicar configuração")
-        self.setup_apply.add_css_class("suggested-action")
-        self.setup_apply.connect("clicked", self._apply_setup)
-        skip = Gtk.Button(label="Agora não")
-        skip.connect("clicked", self._finish_setup)
-        buttons = Gtk.Box(spacing=8, halign=Gtk.Align.END, margin_top=8)
-        buttons.append(skip)
-        buttons.append(self.setup_apply)
-        options.add(buttons)
-        page.add(options)
-        return page
+        button.set_sensitive(False)
+        payload = json.dumps({"themes": selections, "cursor-size": self.theme_interface.get_int("cursor-size")})
+
+        def sync_gdm():
+            try:
+                subprocess.run(["pkexec", "/usr/bin/python3", "-I", str(helper),
+                                "appearance", "--settings", payload], check=True)
+                message = "Temas aplicados. O GDM usa as escolhas no próximo início."
+            except (OSError, subprocess.CalledProcessError) as error:
+                print(f"GDM: {error}", file=sys.stderr)
+                message = "Temas aplicados à sessão. A sincronização com o GDM falhou."
+            GLib.idle_add(finish, message)
+
+        def finish(message):
+            button.set_sensitive(True)
+            self._toast(message)
+            return GLib.SOURCE_REMOVE
+
+        threading.Thread(target=sync_gdm, daemon=True).start()
 
     def _finish_setup(self, *_):
         try:
@@ -937,7 +2705,6 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
             self.setup_marker.touch()
         except OSError as error:
             print(f"Boas-vindas: {error}", file=sys.stderr)
-        self._select_page("overview")
 
     def _apply_setup(self, _button):
         selected = [uuid for uuid, check in self.setup_choices.items() if check.get_active()]
@@ -954,8 +2721,6 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
                 return
             settings.apply()
             Gio.Settings.sync()
-            for uuid in selected:
-                self.setup_extension_rows[uuid].set_subtitle("Selecionada no GNOME")
         if not self.setup_palette.get_active():
             self._finish_setup()
             self._toast("Configuração salva. Extensões recém-instaladas podem exigir novo login.")
@@ -995,800 +2760,12 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
 
         threading.Thread(target=activate, daemon=True).start()
 
-    def _make_combo(self, title, subtitle, items, key):
-        row = Adw.ComboRow(title=title, subtitle=subtitle)
-        row.set_model(Gtk.StringList.new([label for _, label in items]))
-        keys = [k for k, _ in items]
-
-        def on_changed(r, _pspec):
-            if self._updating_ui:
-                return
-            val = keys[r.get_selected()]
-            if key == "_button_side":
-                self.buttons["side"] = val
-                write_button_layout(self.buttons["side"], self.buttons["minimize"], self.buttons["maximize"])
-                self.preview.queue_draw()
-                self._toast("Posição dos botões atualizada")
-                return
-            self.style[key] = val
-            if key == "polarity" and val == "light":
-                self._toast("Modo claro ativado — separe os óculos escuros 🕶️")
-            self._schedule_apply()
-
-        row.connect("notify::selected", on_changed)
-        self._controls[key] = (row, keys)
-        return row
-
-    def _build_overview_page(self):
-        page = Adw.PreferencesPage()
-
-        prev_group = Adw.PreferencesGroup(title="Prévia ao vivo", description="Reflete seu wallpaper atual e a paleta OKLCH em tempo real.")
-        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        card.append(self.preview)
-        card.append(self.swatch_box)
-        prev_group.add(card)
-        page.add(prev_group)
-
-        presets_group = Adw.PreferencesGroup(title="Presets prontos", description="Aplica uma combinação completa em 1 clique.")
-        grid = Gtk.Grid(column_spacing=10, row_spacing=10, column_homogeneous=True)
-        for idx, (pid, meta) in enumerate(PRESETS.items()):
-            btn = Gtk.Button()
-            btn.add_css_class("card")
-            inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4,
-                            margin_top=12, margin_bottom=12, margin_start=14, margin_end=14)
-            lbl = Gtk.Label(label=meta["title"], xalign=0)
-            lbl.add_css_class("heading")
-            sub = Gtk.Label(label=meta["subtitle"], xalign=0, wrap=True)
-            sub.add_css_class("dim-label")
-            sub.add_css_class("caption")
-            inner.append(lbl)
-            inner.append(sub)
-            btn.set_child(inner)
-            btn.connect("clicked", lambda _b, name=pid: self._apply_preset(name))
-            grid.attach(btn, idx % 2, idx // 2, 1, 1)
-        presets_group.add(grid)
-        page.add(presets_group)
-        return page
-
-    def _build_colors_page(self):
-        page = Adw.PreferencesPage()
-        intensity = Adw.PreferencesGroup(title="Intensidade OKLCH")
-        self.intensity_group = intensity
-        swatches = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True,
-                               min_children_per_line=1, max_children_per_line=3,
-                               column_spacing=8, row_spacing=8)
-        for value, name in INTENSITY_ITEMS:
-            button, sample = self._palette_option("intensity", value, name, compact=False)
-            button.add_css_class("card")
-            button.add_css_class("bocchi-intensity-tile")
-            details = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, hexpand=True,
-                              margin_top=10, margin_bottom=10, margin_start=6, margin_end=9)
-            name_label = Gtk.Label(label=name, xalign=0)
-            name_label.add_css_class("heading")
-            measure = Gtk.Label(xalign=0)
-            measure.add_css_class("caption")
-            measure.add_css_class("dim-label")
-            details.append(sample)
-            details.append(name_label)
-            details.append(measure)
-            button.set_child(details)
-            button.set_hexpand(True)
-            swatches.append(button)
-            self._palette_choices["intensity"][value] = button, sample, measure
-        intensity.add(swatches)
-        page.add(intensity)
-
-        styles = Adw.PreferencesGroup(title="Estilo de cor no GNOME Shell",
-                                      description="Compare as cores de destaque, do relógio e dos controles.")
-        for value, name, description in COLOR_ITEMS:
-            button, sample = self._palette_option("colors", value, name, compact=True)
-            row = Adw.ActionRow(title=name, subtitle=description)
-            row.add_prefix(button)
-            row.add_suffix(sample)
-            row.set_activatable_widget(button)
-            styles.add(row)
-        page.add(styles)
-
-        appearance = Adw.PreferencesGroup(title="Aparência")
-        appearance.add(self._make_combo("Polaridade", "Escuro, OLED ou claro.", POLARITY_ITEMS, "polarity"))
-        page.add(appearance)
-        return page
-
-    def _list_carousel_wallpapers(self):
-        items = [("", "Manter atual (não trocar)")]
-        seen = {""}
-        folder = ""
-        if self.carousel_settings is not None:
-            folder = self.carousel_settings.get_string("folder") or ""
-            for fav in self.carousel_settings.get_strv("favorites"):
-                if fav in seen:
-                    continue
-                if fav.startswith("local:"):
-                    p = Path(fav[len("local:"):])
-                    if p.is_file():
-                        items.append((fav, f"★ {p.name}"))
-                        seen.add(fav)
-                elif fav.startswith("workshop:"):
-                    wid = fav[len("workshop:"):]
-                    items.append((fav, f"★ Workshop #{wid}"))
-                    seen.add(fav)
-        if not folder:
-            for cand in (Path.home() / "Imagens/Wallpapers", Path.home() / "Pictures/Wallpapers"):
-                if cand.is_dir():
-                    folder = str(cand)
-                    break
-        if folder and Path(folder).is_dir():
-            exts = {".png", ".jpg", ".jpeg", ".webp"}
-            for p in sorted(Path(folder).iterdir(), key=lambda x: x.name.lower()):
-                if p.is_file() and p.suffix.lower() in exts:
-                    key = f"local:{p}"
-                    if key not in seen:
-                        items.append((key, p.name))
-                        seen.add(key)
-        return items
-
-    def _make_time_spin(self, upper, value, on_change):
-        spin = Gtk.SpinButton(
-            adjustment=Gtk.Adjustment(lower=0, upper=upper, value=value, step_increment=1, page_increment=5),
-            numeric=True,
-            wrap=True,
-            valign=Gtk.Align.CENTER,
-        )
-        spin.add_css_class("bocchi-time-spin")
-        spin.connect("output", lambda s: (s.set_text(f"{int(s.get_value()):02d}"), True)[1])
-        spin.connect("value-changed", on_change)
-        return spin
-
-    def _build_daynight_page(self):
-        page = Adw.PreferencesPage()
-        sched = normalize_schedule(self.style.get("schedule"))
-        self.style["schedule"] = sched
-
-        main_group = Adw.PreferencesGroup(
-            title="Escuro de dia · OLED à noite",
-            description="Mantém o modo Escuro durante o dia e aprofunda para OLED à noite (modo claro continua proibido 🕶️).",
-        )
-        self.daynight_group = main_group
-        self.sw_schedule_enabled = Adw.SwitchRow(
-            title="Alternância automática Dia / Noite",
-            subtitle="Atualiza automaticamente o estilo a cada virada de turno.",
-            active=sched["enabled"],
-        )
-        self.sw_schedule_enabled.connect("notify::active", self._on_schedule_changed)
-        main_group.add(self.sw_schedule_enabled)
-
-        self._schedule_modes = [("custom", "Horário personalizado"), ("night-light", "Seguir Luz Noturna do GNOME")]
-        self.combo_schedule_mode = Adw.ComboRow(
-            title="Gatilho da troca",
-            subtitle="Defina a hora exata abaixo ou acompanhe a Luz Noturna do GNOME.",
-            model=Gtk.StringList.new([lbl for _, lbl in self._schedule_modes]),
-        )
-        self.combo_schedule_mode.connect("notify::selected", self._on_schedule_changed)
-        main_group.add(self.combo_schedule_mode)
-
-        # Sun [HH:MM] · · · · · · · [HH:MM] Moon visual row
-        time_card = Gtk.Box(
-            orientation=Gtk.Orientation.HORIZONTAL, spacing=10,
-            margin_top=14, margin_bottom=14, margin_start=14, margin_end=14,
-            hexpand=True,
-        )
-        time_card.add_css_class("card")
-
-        sun_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6, valign=Gtk.Align.CENTER)
-        sun_icon = Gtk.Image.new_from_icon_name("weather-clear-symbolic")
-        sun_icon.set_pixel_size(22)
-        sun_icon.add_css_class("bocchi-sun-icon")
-        sun_box.append(sun_icon)
-        self.spin_day_h = self._make_time_spin(23, sched["day_hour"], self._on_schedule_changed)
-        self.spin_day_m = self._make_time_spin(59, sched["day_minute"], self._on_schedule_changed)
-        sun_box.append(self.spin_day_h)
-        sun_box.append(Gtk.Label(label=":"))
-        sun_box.append(self.spin_day_m)
-
-        connector = DottedTimeConnector()
-
-        moon_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6, valign=Gtk.Align.CENTER)
-        self.spin_night_h = self._make_time_spin(23, sched["night_hour"], self._on_schedule_changed)
-        self.spin_night_m = self._make_time_spin(59, sched["night_minute"], self._on_schedule_changed)
-        moon_icon = Gtk.Image.new_from_icon_name("weather-clear-night-symbolic")
-        moon_icon.set_pixel_size(22)
-        moon_icon.add_css_class("bocchi-moon-icon")
-        moon_box.append(self.spin_night_h)
-        moon_box.append(Gtk.Label(label=":"))
-        moon_box.append(self.spin_night_m)
-        moon_box.append(moon_icon)
-
-        time_card.append(sun_box)
-        time_card.append(connector)
-        time_card.append(moon_box)
-        self.schedule_time_card = time_card
-        main_group.add(time_card)
-
-        self.schedule_status_row = Adw.ActionRow(title="Status atual", subtitle="")
-        main_group.add(self.schedule_status_row)
-        page.add(main_group)
-
-        # Optional Day / Night Wallpapers (from Wallpaper Carousel folder & favorites)
-        wp_group = Adw.PreferencesGroup(
-            title="Wallpapers por turno (opcional)",
-            description="Consulta a pasta e favoritos do Wallpaper Carousel. Deixe em 'Manter atual' para alterar apenas Escuro ↔ OLED.",
-        )
-        self._wp_choices = self._list_carousel_wallpapers()
-        wp_labels = [lbl for _, lbl in self._wp_choices]
-
-        self.combo_day_wp = Adw.ComboRow(title="Wallpaper do Dia (☀)", model=Gtk.StringList.new(wp_labels))
-        self.combo_day_wp.connect("notify::selected", self._on_schedule_changed)
-        day_test_btn = Gtk.Button(label="Testar", valign=Gtk.Align.CENTER)
-        day_test_btn.connect("clicked", lambda *_: self._test_period_wallpaper("day"))
-        self.combo_day_wp.add_suffix(day_test_btn)
-        wp_group.add(self.combo_day_wp)
-
-        self.combo_night_wp = Adw.ComboRow(title="Wallpaper da Noite (☾)", model=Gtk.StringList.new(wp_labels))
-        self.combo_night_wp.connect("notify::selected", self._on_schedule_changed)
-        night_test_btn = Gtk.Button(label="Testar", valign=Gtk.Align.CENTER)
-        night_test_btn.connect("clicked", lambda *_: self._test_period_wallpaper("night"))
-        self.combo_night_wp.add_suffix(night_test_btn)
-        wp_group.add(self.combo_night_wp)
-
-        self.schedule_wp_group = wp_group
-        page.add(wp_group)
-        return page
-
-    def _on_schedule_changed(self, *_args):
-        if self._updating_ui:
-            return
-        sched = normalize_schedule(self.style.get("schedule"))
-        sched["enabled"] = self.sw_schedule_enabled.get_active()
-        sched["mode"] = self._schedule_modes[self.combo_schedule_mode.get_selected()][0]
-        sched["day_hour"] = int(self.spin_day_h.get_value())
-        sched["day_minute"] = int(self.spin_day_m.get_value())
-        sched["night_hour"] = int(self.spin_night_h.get_value())
-        sched["night_minute"] = int(self.spin_night_m.get_value())
-        sched["day_wallpaper"] = self._wp_choices[self.combo_day_wp.get_selected()][0]
-        sched["night_wallpaper"] = self._wp_choices[self.combo_night_wp.get_selected()][0]
-        self.style["schedule"] = sched
-        self._refresh_schedule_widgets()
-        self._schedule_apply()
-
-    def _refresh_schedule_widgets(self):
-        sched = normalize_schedule(self.style.get("schedule"))
-        enabled = sched["enabled"]
-        is_custom = sched["mode"] == "custom"
-        self.combo_schedule_mode.set_sensitive(enabled)
-        self.schedule_time_card.set_sensitive(enabled and is_custom)
-        self.schedule_wp_group.set_sensitive(enabled)
-        if not enabled:
-            self.schedule_status_row.set_subtitle("Desativado — usando a polaridade manual escolhida em Cores.")
-            return
-        period = current_period(sched)
-        label = "☀ Dia (Escuro)" if period == "day" else "☾ Noite (OLED)"
-        if is_custom:
-            span = f"{sched['day_hour']:02d}:{sched['day_minute']:02d} → {sched['night_hour']:02d}:{sched['night_minute']:02d}"
-        else:
-            dh, nh = night_light_hours()
-            span = f"Luz Noturna ({int(dh):02d}:{int((dh % 1)*60):02d} → {int(nh):02d}:{int((nh % 1)*60):02d})"
-        self.schedule_status_row.set_subtitle(f"Período ativo agora: {label} · {span}")
-
-    def _test_period_wallpaper(self, period):
-        sched = normalize_schedule(self.style.get("schedule"))
-        target = sched["day_wallpaper"] if period == "day" else sched["night_wallpaper"]
-        if not target:
-            self._toast("Nenhum wallpaper escolhido para este turno.")
-            return
-        self._toast("Aplicando wallpaper do turno…")
-        threading.Thread(
-            target=lambda: apply_period_wallpaper(target, EXT_DIR),
-            daemon=True,
-        ).start()
-
-    def _build_integrations_page(self):
-        page = Adw.PreferencesPage()
-        apps = detect_apps()
-        integ = normalize_integrations(self.style.get("integrations"))
-        self.style["integrations"] = integ
-        self._integ_switches = {}
-
-        term_group = Adw.PreferencesGroup(
-            title="Terminais",
-            description="Gera paletas ANSI 16 cores em OKLCH harmonizadas com o wallpaper atual.",
-        )
-        sw_ptyxis = Adw.SwitchRow(
-            title="Ptyxis",
-            subtitle="Detectado · gera bocchi-material.palette e aplica no perfil padrão." if apps["ptyxis"]
-            else "Não detectado · gerará ~/.local/share/org.gnome.Ptyxis/palettes/bocchi-material.palette.",
-            active=integ["ptyxis"],
-        )
-        sw_alacritty = Adw.SwitchRow(
-            title="Alacritty",
-            subtitle="Detectado · gera bocchi-material.toml com live reload." if apps["alacritty"]
-            else "Não detectado · gerará ~/.config/alacritty/bocchi-material.toml.",
-            active=integ["alacritty"],
-        )
-        term_group.add(sw_ptyxis)
-        term_group.add(sw_alacritty)
-        page.add(term_group)
-
-        apps_group = Adw.PreferencesGroup(
-            title="Apps e Editor",
-            description="Cada integração pode ser ligada ou desligada independentemente sem afetar o restante.",
-        )
-        sw_discord = Adw.SwitchRow(
-            title="Discord / Vesktop (Vencord)",
-            subtitle=(
-                f"Detectado ({apps['discord_count']} perfil) · gera bocchi-material.theme.css (ative em Vencord → Themes)."
-                if apps["discord"]
-                else "Pasta Vencord/Vesktop não encontrada."
-            ),
-            active=integ["discord"],
-        )
-        sw_btop = Adw.SwitchRow(
-            title="btop",
-            subtitle="Detectado · gera bocchi-material.theme e configura btop.conf." if apps["btop"]
-            else "btop não encontrado no PATH.",
-            active=integ["btop"],
-        )
-        editor_sub = (
-            f"Detectado ({', '.join(apps['editor_names'])}) · atualiza workbench.colorCustomizations com live reload."
-            if apps["editor"]
-            else "Nenhum perfil VS Code / Antigravity IDE / VSCodium encontrado em ~/.config/*/User."
-        )
-        sw_editor = Adw.SwitchRow(
-            title="Editor (VS Code / Antigravity IDE / VSCodium)",
-            subtitle=editor_sub,
-            active=integ["editor"],
-        )
-        for key, sw in (
-            ("ptyxis", sw_ptyxis),
-            ("alacritty", sw_alacritty),
-            ("discord", sw_discord),
-            ("btop", sw_btop),
-            ("editor", sw_editor),
-        ):
-            sw.connect("notify::active", self._on_integration_toggled, key)
-            self._integ_switches[key] = sw
-        for sw in (sw_discord, sw_btop, sw_editor):
-            apps_group.add(sw)
-
-        sync_row = Adw.ActionRow(
-            title="Sincronizar integrações agora",
-            subtitle="Regera imediatamente os arquivos dos apps ativados acima.",
-        )
-        sync_btn = Gtk.Button(label="Sincronizar", valign=Gtk.Align.CENTER)
-        sync_btn.add_css_class("suggested-action")
-        sync_btn.connect("clicked", lambda *_: self._apply_now(force_toast=True, custom_msg="Integrações sincronizadas", force_install=True))
-        sync_row.add_suffix(sync_btn)
-        apps_group.add(sync_row)
-        page.add(apps_group)
-        return page
-
-    def _on_integration_toggled(self, row, _pspec, key):
-        if self._updating_ui:
-            return
-        integ = normalize_integrations(self.style.get("integrations"))
-        integ[key] = row.get_active()
-        self.style["integrations"] = integ
-        self._apply_now(force_toast=True, custom_msg=f"Integração '{key}' {'ativada' if integ[key] else 'desativada'}", force_install=True)
-
-    def _palette_option(self, key, value, name, compact):
-        choices = self._palette_choices.setdefault(key, {})
-        button = Gtk.CheckButton(valign=Gtk.Align.CENTER)
-        button.update_property([Gtk.AccessibleProperty.LABEL], [name])
-        if choices:
-            button.set_group(next(iter(choices.values()))[0])
-        button.set_active(self.style[key] == value)
-        button.connect("toggled", self._on_palette_choice, key, value)
-        sample = PanelColorSample(compact)
-        sample.set_valign(Gtk.Align.CENTER)
-        choices[value] = button, sample, None
-        return button, sample
-
-    def _on_palette_choice(self, button, key, value):
-        if button.get_active() and not self._updating_ui and self.style[key] != value:
-            self.style[key] = value
-            self._schedule_apply()
-
-    def _build_panel_page(self):
-        page = Adw.PreferencesPage()
-        panel_group = Adw.PreferencesGroup(title="Painel Superior (GNOME Shell)")
-        panel_group.add(self._make_combo("Formato do painel", "A Ilha Flutuante vira uma barra reta quando uma janela encosta no topo.", PANEL_ITEMS, "panel"))
-        panel_group.add(self._make_combo("Superfície e Transparência", "Define a opacidade da barra e dos popups.", SURFACE_ITEMS, "surface"))
-        page.add(panel_group)
-
-        blur_group = Adw.PreferencesGroup(title="Blur my Shell", description="Ajustes diretos gravados no dconf da extensão.")
-        self.sw_blur_panel = Adw.SwitchRow(title="Blur no painel superior", active=(dconf_read("/org/gnome/shell/extensions/blur-my-shell/panel/blur", "true") == "true"))
-        self.sw_blur_apps = Adw.SwitchRow(title="Blur em janelas", subtitle="Desligue no notebook se quiser economizar bateria/GPU.", active=(dconf_read("/org/gnome/shell/extensions/blur-my-shell/applications/blur", "true") == "true"))
-        self.sw_blur_folder = Adw.SwitchRow(title="Blur em pastas de aplicativos", active=(dconf_read("/org/gnome/shell/extensions/blur-my-shell/appfolder/blur", "true") == "true"))
-        cur_opacity = int(dconf_read("/org/gnome/shell/extensions/blur-my-shell/applications/opacity", "212"))
-        self.spin_blur_opacity = Adw.SpinRow(
-            title="Opacidade das janelas (Blur)",
-            subtitle="Menor = mais transparente (padrão 212).",
-            adjustment=Gtk.Adjustment(lower=140, upper=255, value=cur_opacity, step_increment=5, page_increment=15),
-        )
-        self.sw_blur_panel.connect("notify::active", lambda r, _: dconf_write("/org/gnome/shell/extensions/blur-my-shell/panel/blur", "true" if r.get_active() else "false"))
-        self.sw_blur_apps.connect("notify::active", lambda r, _: dconf_write("/org/gnome/shell/extensions/blur-my-shell/applications/blur", "true" if r.get_active() else "false"))
-        self.sw_blur_folder.connect("notify::active", lambda r, _: dconf_write("/org/gnome/shell/extensions/blur-my-shell/appfolder/blur", "true" if r.get_active() else "false"))
-        self.spin_blur_opacity.connect("notify::value", lambda r, _: dconf_write("/org/gnome/shell/extensions/blur-my-shell/applications/opacity", str(int(r.get_value()))))
-        self.sw_blur_apps.bind_property("active", self.spin_blur_opacity, "sensitive", GObject.BindingFlags.SYNC_CREATE)
-        for w in (self.sw_blur_panel, self.sw_blur_apps, self.spin_blur_opacity, self.sw_blur_folder):
-            blur_group.add(w)
-        page.add(blur_group)
-        return page
-
-    def _build_themes_page(self):
-        page = Adw.PreferencesPage()
-        group = Adw.PreferencesGroup(title="Temas instalados")
-        self.theme_interface = Gio.Settings.new("org.gnome.desktop.interface")
-        self.theme_shell = extension_settings(
-            "user-theme@gnome-shell-extensions.gcampax.github.com",
-            "org.gnome.shell.extensions.user-theme",
-        )
-        self.installed_themes = discover_themes()
-        self.theme_rows = {}
-        for key, title in (
-            ("cursor-theme", "Cursor"), ("icon-theme", "Ícones"),
-            ("gtk-theme", "Aplicativos GTK"), ("shell", "GNOME Shell"),
-        ):
-            settings, setting_key = self._theme_setting(key)
-            if settings is None:
-                group.add(Adw.ActionRow(title=title, subtitle="Instale a extensão User Themes."))
-                continue
-            current = settings.get_string(setting_key).rstrip("/")
-            default = settings.get_default_value(setting_key).unpack()
-            if key == "icon-theme":
-                current = icon_base_theme(Path(GLib.get_user_data_dir()), current)
-                self.installed_themes[key].pop(DYNAMIC_ICONS, None)
-            names = sorted({*self.installed_themes[key], current, default}, key=str.casefold)
-            row = Adw.ComboRow(title=title, model=Gtk.StringList.new(
-                [name or "Padrão do sistema" for name in names]))
-            if key == "icon-theme":
-                row.set_subtitle("As pastas acompanham as cores do papel de parede.")
-            row.set_selected(names.index(current))
-            group.add(row)
-            self.theme_rows[key] = row, names
-
-        page.add(group)
-        preview_group = Adw.PreferencesGroup(title="Prévia do cursor")
-        self.cursor_sample = Adw.ActionRow(title="Área de teste")
-        self.cursor_picture = Gtk.Image(pixel_size=32, valign=Gtk.Align.CENTER)
-        self.cursor_sample.add_suffix(self.cursor_picture)
-        preview_group.add(self.cursor_sample)
-        page.add(preview_group)
-        self.theme_rows["cursor-theme"][0].connect("notify::selected", self._update_cursor_preview)
-        self._update_cursor_preview()
-
-        actions = Adw.PreferencesGroup()
-        helper = Path("/usr/lib/wallpaper-carousel/gdm_setup.py")
-        gdm_available = helper.is_file() and Path("/var/lib/wallpaper-carousel/installed").is_file()
-        self.theme_gdm = Adw.SwitchRow(
-            title="Aplicar também à tela de login (GDM)",
-            subtitle=("Solicita autorização de administrador." if gdm_available
-                      else "Atualize o complemento com install.sh --gdm-only."),
-            sensitive=gdm_available, active=gdm_available,
-        )
-        actions.add(self.theme_gdm)
-        apply_row = Adw.ActionRow(title="Salvar temas selecionados")
-        button = Gtk.Button(label="Aplicar", valign=Gtk.Align.CENTER)
-        button.add_css_class("suggested-action")
-        button.connect("clicked", self._apply_themes, helper)
-        apply_row.add_suffix(button)
-        apply_row.set_activatable_widget(button)
-        actions.add(apply_row)
-        page.add(actions)
-
-        flatpak = Adw.PreferencesGroup(title="Flatpak")
-        self.flatpak_theme_row = Adw.SwitchRow(
-            title="Usar Bocchi Material nos Flatpaks GTK",
-            subtitle="Dá aos Flatpaks da sua conta acesso de leitura à configuração GTK 4 e aos arquivos do tema.",
-            active=flatpak_theme_state().is_file(),
-            sensitive=shutil.which("flatpak") is not None or flatpak_theme_state().is_file(),
-        )
-        self.flatpak_toggle_id = self.flatpak_theme_row.connect("notify::active", self._toggle_flatpak_theme)
-        flatpak.add(self.flatpak_theme_row)
-        page.add(flatpak)
-        return page
-
-    def _toggle_flatpak_theme(self, row, _):
-        enabled = row.get_active()
-        try:
-            if enabled and self.theme_interface.get_string("gtk-theme").rstrip("/") != DYNAMIC_THEME:
-                raise RuntimeError("Selecione e aplique o tema GTK Bocchi-Material primeiro.")
-            set_flatpak_theme(enabled)
-        except (OSError, ValueError, RuntimeError, GLib.Error) as error:
-            row.handler_block(self.flatpak_toggle_id)
-            row.set_active(not enabled)
-            row.handler_unblock(self.flatpak_toggle_id)
-            self._toast(str(error))
-            return
-        self._toast("Tema ativado nos Flatpaks. Reabra os aplicativos GTK."
-                    if enabled else "Acesso do Bocchi removido. Reabra os aplicativos GTK.")
-
-    def _theme_setting(self, key):
-        return (self.theme_shell, "name") if key == "shell" else (self.theme_interface, key)
-
-    def _update_cursor_preview(self, *_):
-        row, names = self.theme_rows["cursor-theme"]
-        themes = self.installed_themes["cursor-theme"]
-        theme = themes.get(names[row.get_selected()])
-        size = self.theme_interface.get_int("cursor-size")
-        texture, cursor = cursor_preview(theme, size, themes)
-        self.cursor_picture.set_from_paintable(texture)
-        self.cursor_sample.set_cursor(cursor)
-        self.cursor_sample.set_subtitle(
-            "Passe o ponteiro aqui." if cursor else "Prévia indisponível para este tema."
-        )
-
-    def _apply_themes(self, button, helper):
-        selections = {}
-        pending = []
-        for key, (row, names) in self.theme_rows.items():
-            name = names[row.get_selected()]
-            settings, setting_key = self._theme_setting(key)
-            current = settings.get_string(setting_key)
-            if key == "icon-theme":
-                current = icon_base_theme(Path(GLib.get_user_data_dir()), current)
-            if current != name:
-                if not settings.is_writable(setting_key):
-                    self._toast(f"A configuração de {row.get_title()} está bloqueada.")
-                    return
-                pending.append((settings, setting_key, name))
-            path = self.installed_themes[key].get(name)
-            selections[key] = {"name": name, "path": str(path) if path is not None else None}
-        try:
-            install_gtk4_loader(
-                Path(GLib.get_user_data_dir()),
-                Path(GLib.get_user_state_dir()) / "wallpaper-carousel-palette",
-                enabled=selections["gtk-theme"]["name"] == DYNAMIC_THEME,
-            )
-        except OSError as error:
-            print(f"GTK: {error}", file=sys.stderr)
-            self._toast("Não foi possível atualizar a configuração local do GTK 4.")
-            return
-        for settings, key, name in pending:
-            if not settings.set_string(key, name):
-                self._toast("Não foi possível salvar todos os temas da sessão.")
-                return
-        Gio.Settings.sync()
-        if not self.theme_gdm.get_active():
-            self._toast("Temas aplicados à sessão.")
-            return
-
-        button.set_sensitive(False)
-        payload = json.dumps({"themes": selections, "cursor-size": self.theme_interface.get_int("cursor-size")})
-
-        def sync_gdm():
-            try:
-                subprocess.run(["pkexec", "/usr/bin/python3", "-I", str(helper),
-                                "appearance", "--settings", payload], check=True)
-                message = "Temas aplicados. O GDM usa as escolhas no próximo início."
-            except (OSError, subprocess.CalledProcessError) as error:
-                print(f"GDM: {error}", file=sys.stderr)
-                message = "Temas aplicados à sessão. A sincronização com o GDM falhou."
-            GLib.idle_add(finish, message)
-
-        def finish(message):
-            button.set_sensitive(True)
-            self._toast(message)
-            return GLib.SOURCE_REMOVE
-
-        threading.Thread(target=sync_gdm, daemon=True).start()
-
-    def _build_windows_page(self):
-        page = Adw.PreferencesPage()
-        gtk_group = Adw.PreferencesGroup(title="Aparência das Janelas")
-        gtk_group.add(self._make_combo("Sidebar GTK (Nautilus / Ajustes)", "Bento flutuante, discreta ou preenchida no accent.", SIDEBAR_ITEMS, "gtk_sidebar"))
-        self.spin_border = Adw.SpinRow(
-            title="Borda dinâmica da janela (Tiling Shell)",
-            subtitle="Espessura em pixels (0 desativa a borda).",
-            adjustment=Gtk.Adjustment(lower=0, upper=3, value=int(self.style["border_width"]), step_increment=1),
-        )
-        self.spin_border.connect("notify::value", self._on_border_changed)
-        gtk_group.add(self.spin_border)
-        page.add(gtk_group)
-
-        btn_group = Adw.PreferencesGroup(title="Botões da Janela", description="Posição, visibilidade e estilo dos controles na barra de título.")
-        btn_group.add(self._make_combo("Posição dos botões", "Direita (GNOME) ou Esquerda (macOS).", BUTTON_SIDE_ITEMS, "_button_side"))
-        self.sw_btn_min = Adw.SwitchRow(title="Mostrar botão Minimizar", active=self.buttons["minimize"])
-        self.sw_btn_max = Adw.SwitchRow(title="Mostrar botão Maximizar", active=self.buttons["maximize"])
-        self.sw_btn_min.connect("notify::active", self._on_button_toggle)
-        self.sw_btn_max.connect("notify::active", self._on_button_toggle)
-        btn_group.add(self.sw_btn_min)
-        btn_group.add(self.sw_btn_max)
-        btn_group.add(self._make_combo("Estilo visual dos botões (GTK4)", "Graphite clássico, bolinhas macOS, cores OKLCH ou minimalista.", BUTTON_STYLE_ITEMS, "window_buttons"))
-        page.add(btn_group)
-        return page
-
-    def _build_carousel_page(self):
-        page = Adw.PreferencesPage()
-        carousel_schema = (
-            self.carousel_settings.props.settings_schema
-            if self.carousel_settings is not None else None
-        )
-        if carousel_schema is not None and carousel_schema.has_key("transition-type"):
-            trans_group = Adw.PreferencesGroup(
-                title="Transição do wallpaper",
-                description="Efeito GPU aplicado ao trocar wallpapers estáticos e do Wallpaper Engine.",
-            )
-            t_keys = [k for k, _ in TRANSITION_ITEMS]
-            t_row = Adw.ComboRow(
-                title="Estilo da transição",
-                subtitle="Zoom Blur, Circular Grow a partir do cursor, Diagonal Wipe ou Organic Burn.",
-                model=Gtk.StringList.new([label for _, label in TRANSITION_ITEMS]),
-            )
-
-            def sync_transition(*_args):
-                cur = self.carousel_settings.get_string("transition-type")
-                idx = t_keys.index(cur) if cur in t_keys else 0
-                if t_row.get_selected() != idx:
-                    t_row.set_selected(idx)
-
-            def on_transition_selected(_row, _pspec):
-                idx = t_row.get_selected()
-                if 0 <= idx < len(t_keys):
-                    val = t_keys[idx]
-                    if self.carousel_settings.get_string("transition-type") != val:
-                        self.carousel_settings.set_string("transition-type", val)
-                        self._toast(f"Transição: {TRANSITION_ITEMS[idx][1]}")
-
-            sync_transition()
-            t_row.connect("notify::selected", on_transition_selected)
-            self.carousel_settings.connect("changed::transition-type", sync_transition)
-            trans_group.add(t_row)
-
-            if carousel_schema.has_key("transition-duration"):
-                spin_dur = Adw.SpinRow(
-                    title="Duração da transição (ms)",
-                    subtitle="Controla a velocidade da animação na GPU.",
-                    adjustment=Gtk.Adjustment(
-                        lower=250,
-                        upper=1400,
-                        value=self.carousel_settings.get_int("transition-duration"),
-                        step_increment=50,
-                        page_increment=100,
-                    ),
-                )
-                self.carousel_settings.bind("transition-duration", spin_dur, "value", Gio.SettingsBindFlags.DEFAULT)
-                trans_group.add(spin_dur)
-            page.add(trans_group)
-
-        fav_group = Adw.PreferencesGroup(title="Wallpaper Carousel e Favoritos")
-        if self.carousel_settings is not None:
-            self.fav_group = fav_group
-            sw_boot = Adw.SwitchRow(title="Aleatório ao iniciar a sessão", subtitle="Sorteia um favorito no boot/login (não dispara ao desbloquear).")
-            self.carousel_settings.bind("random-on-boot", sw_boot, "active", Gio.SettingsBindFlags.DEFAULT)
-            sw_rot = Adw.SwitchRow(title="Trocar automaticamente entre favoritos", subtitle="Adiado automaticamente durante jogos ou apps em tela cheia.")
-            self.carousel_settings.bind("rotate-favorites", sw_rot, "active", Gio.SettingsBindFlags.DEFAULT)
-            spin_int = Adw.SpinRow(
-                title="Intervalo de rotação (minutos)",
-                adjustment=Gtk.Adjustment(lower=1, upper=1440, value=self.carousel_settings.get_int("rotate-interval"), step_increment=5, page_increment=15),
-            )
-            self.carousel_settings.bind("rotate-interval", spin_int, "value", Gio.SettingsBindFlags.DEFAULT)
-            sw_rot.bind_property("active", spin_int, "sensitive", GObject.BindingFlags.SYNC_CREATE)
-
-            shuffle_row = Adw.ActionRow(title="Sortear favorito agora", subtitle="Aplica um wallpaper aleatório da sua lista de favoritos.")
-            shuffle_btn = Gtk.Button(label="Sortear", valign=Gtk.Align.CENTER)
-            shuffle_btn.add_css_class("suggested-action")
-            shuffle_btn.connect("clicked", self._on_shuffle_clicked)
-            shuffle_row.add_suffix(shuffle_btn)
-
-            gdm_installed = Path("/var/lib/wallpaper-carousel/installed").is_file()
-            sw_gdm = Adw.SwitchRow(
-                title="Sincronizar tela de login (GDM)",
-                subtitle="Ativo — acompanha o wallpaper atual." if gdm_installed else "Complemento GDM não instalado (rode install.sh --gdm-only).",
-                sensitive=gdm_installed,
-            )
-            self.carousel_settings.bind("sync-gdm", sw_gdm, "active", Gio.SettingsBindFlags.DEFAULT)
-
-            for w in (sw_boot, sw_rot, spin_int, shuffle_row, sw_gdm):
-                fav_group.add(w)
-            self._update_fav_count(shuffle_btn)
-            self.carousel_settings.connect("changed::favorites", lambda *_: self._update_fav_count(shuffle_btn))
-        else:
-            fav_group.set_description("Extensão wallpaper-carousel@alicerce.local não encontrada.")
-        page.add(fav_group)
-
-        if self.island_settings is not None:
-            island_schema = self.island_settings.props.settings_schema
-            island_group = Adw.PreferencesGroup(
-                title="Bocchi Island (Media e Weather)",
-                description="Hub central no relógio da barra superior com player Media hero e previsão Weather.",
-            )
-            if island_schema.has_key("weather-city"):
-                city_row = Adw.EntryRow(
-                    title="Cidade do clima (vazio = auto por IP)",
-                    text=self.island_settings.get_string("weather-city") or "",
-                    show_apply_button=True,
-                )
-                city_row.connect("apply", lambda r: (
-                    self.island_settings.set_string("weather-city", r.get_text().strip()),
-                    self._toast("Cidade do clima atualizada"),
-                ))
-                island_group.add(city_row)
-            if island_schema.has_key("weather-unit"):
-                unit_keys = ["celsius", "fahrenheit"]
-                unit_row = Adw.ComboRow(
-                    title="Unidade de temperatura",
-                    model=Gtk.StringList.new(["Celsius (°C)", "Fahrenheit (°F)"]),
-                )
-                cur_u = self.island_settings.get_string("weather-unit")
-                unit_row.set_selected(unit_keys.index(cur_u) if cur_u in unit_keys else 0)
-                unit_row.connect("notify::selected", lambda r, _p: (
-                    self.island_settings.set_string("weather-unit", unit_keys[r.get_selected()])
-                    if 0 <= r.get_selected() < len(unit_keys) else None
-                ))
-                island_group.add(unit_row)
-            if island_schema.has_key("show-bar-weather"):
-                sw_bar_w = Adw.SwitchRow(
-                    title="Mostrar temperatura na barra superior",
-                    subtitle="Exibe o ícone e a temperatura ao lado do relógio.",
-                )
-                self.island_settings.bind("show-bar-weather", sw_bar_w, "active", Gio.SettingsBindFlags.DEFAULT)
-                island_group.add(sw_bar_w)
-            page.add(island_group)
-
-        health_group = Adw.PreferencesGroup(title="Saúde do Setup", description="Status dos componentes do Bocchi Material nesta máquina.")
-        svc_active = subprocess.run(["systemctl", "--user", "is-active", "wallpaper-carousel-palette.service"],
-                                    capture_output=True, text=True, check=False).stdout.strip() == "active"
-        svc_row = Adw.ActionRow(title="Serviço OKLCH (wallpaper-carousel-palette)", subtitle="Ativo e monitorando wallpapers" if svc_active else "Inativo")
-        restart_btn = Gtk.Button(label="Reiniciar", valign=Gtk.Align.CENTER)
-        restart_btn.connect("clicked", self._on_restart_service)
-        svc_row.add_suffix(restart_btn)
-        health_group.add(svc_row)
-
-        ext_root = Path(GLib.get_user_data_dir()) / "gnome-shell/extensions"
-        for label, uuid in (
-            ("Blur my Shell", "blur-my-shell@aunetx"),
-            ("User Themes", "user-theme@gnome-shell-extensions.gcampax.github.com"),
-            ("Tiling Shell", "tilingshell@ferrarodomenico.com"),
-            ("Wallpaper Carousel", "wallpaper-carousel@alicerce.local"),
-            ("Bocchi Island", "bocchi-island@is-suzart"),
-            ("Nandomo Clipboard", "nandomo-clipboard@is-suzart"),
-        ):
-            present = (ext_root / uuid).is_dir() or (Path("/usr/share/gnome-shell/extensions") / uuid).is_dir()
-            row = Adw.ActionRow(title=label, subtitle="Instalada" if present else "Não instalada")
-            icon = Gtk.Image.new_from_icon_name("emblem-ok-symbolic" if present else "dialog-warning-symbolic")
-            row.add_suffix(icon)
-            health_group.add(row)
-        page.add(health_group)
-        return page
-
-    def _update_fav_count(self, btn):
-        count = len(self.carousel_settings.get_strv("favorites"))
-        self.fav_group.set_description(
-            "Nenhum favorito salvo · aperte F ou clique na estrela no carrossel."
-            if count == 0 else f"{count} {'favorito salvo' if count == 1 else 'favoritos salvos'}."
-        )
-        btn.set_sensitive(count > 0)
-
-    def _on_border_changed(self, row, _pspec):
-        if self._updating_ui:
-            return
-        self.style["border_width"] = int(row.get_value())
-        self._schedule_apply()
-
-    def _on_button_toggle(self, _row, _pspec):
-        if self._updating_ui:
-            return
-        self.buttons["minimize"] = self.sw_btn_min.get_active()
-        self.buttons["maximize"] = self.sw_btn_max.get_active()
-        write_button_layout(self.buttons["side"], self.buttons["minimize"], self.buttons["maximize"])
-        self.preview.queue_draw()
-
-    def _on_shuffle_clicked(self, _btn):
-        Gio.DBus.session.call(
-            "org.gnome.Shell", "/org/alicerce/WallpaperCarousel",
-            "org.alicerce.WallpaperCarousel", "RotateNow",
-            None, None, Gio.DBusCallFlags.NONE, -1, None, None,
-        )
-        self._toast("Sorteando favorito…")
-
-    def _on_restart_service(self, _btn):
-        subprocess.run(["systemctl", "--user", "restart", "wallpaper-carousel-palette.service"], check=False)
-        self._toast("Serviço OKLCH reiniciado")
-
     def _apply_preset(self, name):
         keep_sched = self.style.get("schedule")
         keep_integ = self.style.get("integrations")
+        keep_seed = self.style.get("seed_index", 0)
         self.style = dict(PRESETS[name]["style"])
+        self.style["seed_index"] = keep_seed
         if keep_sched is not None:
             self.style["schedule"] = keep_sched
         if keep_integ is not None:
@@ -1799,88 +2776,124 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
     def _sync_ui_from_state(self):
         self._updating_ui = True
         try:
-            for key, (row, keys) in self._controls.items():
+            for key, setters in self._seg_setters.items():
                 val = self.buttons["side"] if key == "_button_side" else self.style.get(key)
-                if val in keys:
-                    row.set_selected(keys.index(val))
+                for fn in setters:
+                    fn(val)
+
+            for key, group in self._tile_groups.items():
+                cur = self.style.get(key)
+                for val, set_on in group.items():
+                    set_on(val == cur)
+
             for key, choices in self._palette_choices.items():
-                choices[self.style[key]][0].set_active(True)
-            self.spin_border.set_value(int(self.style["border_width"]))
-            self.sw_btn_min.set_active(self.buttons["minimize"])
-            self.sw_btn_max.set_active(self.buttons["maximize"])
+                cur = self.style.get(key)
+                for val, (set_on, _sample, _measure) in choices.items():
+                    set_on(val == cur)
+
+            # Active preset detection
+            for pid, set_on in self._preset_tiles.items():
+                match = all(self.style.get(k) == v for k, v in PRESETS[pid]["style"].items())
+                set_on(match)
+
+            self._set_btn_min(self.buttons["minimize"])
+            self._set_btn_max(self.buttons["maximize"])
 
             sched = normalize_schedule(self.style.get("schedule"))
-            self.sw_schedule_enabled.set_active(sched["enabled"])
-            mode_keys = [k for k, _ in self._schedule_modes]
-            if sched["mode"] in mode_keys:
-                self.combo_schedule_mode.set_selected(mode_keys.index(sched["mode"]))
+            self._set_sched_mode_seg(sched["mode"])
             self.spin_day_h.set_value(sched["day_hour"])
             self.spin_day_m.set_value(sched["day_minute"])
             self.spin_night_h.set_value(sched["night_hour"])
             self.spin_night_m.set_value(sched["night_minute"])
             wp_keys = [k for k, _ in self._wp_choices]
-            self.combo_day_wp.set_selected(wp_keys.index(sched["day_wallpaper"]) if sched["day_wallpaper"] in wp_keys else 0)
-            self.combo_night_wp.set_selected(wp_keys.index(sched["night_wallpaper"]) if sched["night_wallpaper"] in wp_keys else 0)
+            self.drop_day_wp.set_selected(wp_keys.index(sched["day_wallpaper"]) if sched["day_wallpaper"] in wp_keys else 0)
+            self.drop_night_wp.set_selected(wp_keys.index(sched["night_wallpaper"]) if sched["night_wallpaper"] in wp_keys else 0)
 
             integ = normalize_integrations(self.style.get("integrations"))
-            for key, sw in self._integ_switches.items():
-                sw.set_active(integ[key])
+            for key, set_on in self._integ_tiles.items():
+                set_on(integ[key])
         finally:
             self._updating_ui = False
-        self._refresh_schedule_widgets()
-        self._refresh_swatches()
-        self.preview.queue_draw()
 
-    def _refresh_swatches(self):
-        self.intensity_group.set_description(
+        self._refresh_schedule_widgets()
+        self._refresh_dynamic_visuals()
+
+    def _refresh_dynamic_visuals(self):
+        self._apply_window_palette_css()
+        self.intensity_sub.set_label(
             "Compare o croma OKLCH da cor principal usando o wallpaper atual."
             if self.preview.has_wallpaper_palette else
             "Amostras de referência até que um wallpaper esteja disponível."
         )
+
+        # Update seed dots
+        swatches = self.preview.seed_swatches()
+        cur_seed = int(self.style.get("seed_index", 0))
+        for idx, btn, dot in self._seed_dots:
+            dot.set_color(swatches[idx])
+            if idx == cur_seed:
+                btn.add_css_class("active")
+            else:
+                btn.remove_css_class("active")
+
+        # Update panel color samples
         for key, choices in self._palette_choices.items():
-            for value, (button, sample, measure) in choices.items():
+            for value, (_set_on, sample, measure) in choices.items():
                 variant = {**self.style, key: value}
                 readout = sample.set_palette(self.preview.shell_palette(variant), variant["colors"])
                 if measure is not None:
                     measure.set_label(readout)
-                    button.update_property([Gtk.AccessibleProperty.DESCRIPTION], [readout])
+
+        # Update 5 OKLCH swatches + Hero card summary
         child = self.swatch_box.get_first_child()
         while child is not None:
             nxt = child.get_next_sibling()
             self.swatch_box.remove(child)
             child = nxt
+
+        eff = effective_style(self.style)
         g, s, f = self.preview.current_palette()
+        light = eff["polarity"] == "light"
+        acc_hex = g["63a6a5"] if light else g["83b9b8"]
+        self.hero_hex_lbl.set_label(f"#{acc_hex}")
+
+        pol_name = {"dark": "Escuro", "oled": "OLED", "light": "Claro"}.get(eff["polarity"], "Escuro")
+        surf_name = {"glass": "Vidro", "oled": "OLED", "solid": "Sólido"}.get(eff["surface"], "Vidro")
+        sb_name = {"bento": "Bento Flutuante", "clean": "Clean + Bento", "colorful": "Accent"}.get(eff["gtk_sidebar"], "Bento")
+        fav_count = len(self.carousel_settings.get_strv("favorites")) if self.carousel_settings else 0
+        self.hero_title_lbl.set_label(f"{pol_name} · {surf_name}")
+        self.hero_sub_lbl.set_label(f"{sb_name} · {fav_count} favoritos · Cor {cur_seed + 1}")
+
         for name, hex_code in (
-            ("Fundo", g["313744"]),
-            ("Barra", g["292e38"]),
-            ("Accent", g["83b9b8"]),
-            ("Secundária", s.get("c89dbf", g["83b9b8"])),
+            ("Fundo", g["f9fafb"] if light else g["313744"]),
+            ("Barra", g["f3f4f6"] if light else g["292e38"]),
+            ("Accent", acc_hex),
+            ("Secund.", s.get("c89dbf", acc_hex)),
             ("Pastas", f["74aeac"]),
         ):
-            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-            chip = Gtk.DrawingArea(content_height=22)
-            chip.set_draw_func(lambda _a, cr, w, h, hx=hex_code: (
-                rounded_rect(cr, 0, 0, w, h, 6),
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+            chip = Gtk.DrawingArea(content_height=20)
+            rim_rgba = (0, 0, 0, 0.14) if light else (1, 1, 1, 0.15)
+            chip.set_draw_func(lambda _a, cr, w, h, hx=hex_code, rim=rim_rgba: (
+                rounded_rect(cr, 0.5, 0.5, w - 1, h - 1, 6),
                 cr.set_source_rgb(*hex_to_rgb_f(hx)),
-                cr.fill(),
+                cr.fill_preserve(),
+                cr.set_source_rgba(*rim),
+                cr.set_line_width(1.0),
+                cr.stroke(),
             ))
-            lbl_n = Gtk.Label(label=name)
-            lbl_n.add_css_class("caption")
-            lbl_n.add_css_class("dim-label")
-            lbl_h = Gtk.Label(label=f"#{hex_code}")
-            lbl_h.add_css_class("caption")
-            lbl_h.add_css_class("monospace")
             box.append(chip)
-            box.append(lbl_n)
-            box.append(lbl_h)
+            box.append(make_label(name, "bocchi-sub", xalign=0.5))
+            box.append(make_label(f"#{hex_code}", "bocchi-mono", xalign=0.5))
             self.swatch_box.append(box)
+
+        self.preview.queue_draw()
 
     def _toast(self, message):
         self.toast_overlay.add_toast(Adw.Toast.new(message))
 
     def _schedule_apply(self):
-        self._refresh_swatches()
-        self.preview.queue_draw()
+        self._refresh_dynamic_visuals()
         if self._apply_timer:
             GLib.source_remove(self._apply_timer)
         self._apply_timer = GLib.timeout_add(240, self._trigger_apply)
@@ -1925,8 +2938,13 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
     def _on_apply_done(self, force_toast, custom_msg):
         self._applying = False
         eff = effective_style(self.style)
-        self.sw_blur_apps.set_active(eff["surface"] != "solid")
-        self.sw_blur_panel.set_active(eff["panel"] != "ghost")
+        apps_blur = eff["surface"] != "solid"
+        panel_blur = eff["panel"] != "ghost"
+        self.scale_blur_opacity.set_sensitive(apps_blur)
+        for fn in self._quick_toggles.get("blur_apps", []):
+            fn(apps_blur)
+        for fn in self._quick_toggles.get("blur_panel", []):
+            fn(panel_blur)
         if force_toast or custom_msg:
             self._toast(custom_msg or "Bocchi Material atualizado")
         if self._dirty:
@@ -1938,28 +2956,17 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
 class BocchiTweaksApp(Adw.Application):
     __gtype_name__ = "BocchiTweaksApp"
 
-    def __init__(self, smoke_test=False):
+    def __init__(self, smoke_test=False, initial_tab=None):
         super().__init__(application_id="com.bocchi.Tweaks", flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
         self._smoke_test = smoke_test
-
-    def do_startup(self):
-        Adw.Application.do_startup(self)
-        css = Gtk.CssProvider.new()
-        css.load_from_string(
-            ".bocchi-intensity-tile { border-radius: 12px; }\n"
-            ".bocchi-sun-icon { color: #f4d35e; }\n"
-            ".bocchi-moon-icon { color: #82bce7; }\n"
-            ".bocchi-time-spin { min-width: 54px; }\n"
-            ".bocchi-nav-indicator { background-color: alpha(@accent_bg_color, 0.22); border-radius: 11px; }\n"
-        )
-        Gtk.StyleContext.add_provider_for_display(
-            Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
-        )
+        self._initial_tab = initial_tab
 
     def do_activate(self):
         win = self.props.active_window
         if not win:
             win = BocchiTweaksWindow(self)
+        if self._initial_tab in win._tab_keys:
+            win._select_tab(self._initial_tab, animate=False)
         win.present()
         if self._smoke_test:
             GLib.timeout_add(350, lambda: (print("Bocchi Tweaks GUI OK!"), self.quit(), False)[2])
@@ -1967,8 +2974,17 @@ class BocchiTweaksApp(Adw.Application):
 
 def main():
     smoke = "--smoke-test" in sys.argv[1:]
-    argv = [a for a in sys.argv if a != "--smoke-test"]
-    app = BocchiTweaksApp(smoke_test=smoke)
+    tab = None
+    argv = [sys.argv[0]]
+    it = iter(sys.argv[1:])
+    for arg in it:
+        if arg == "--smoke-test":
+            continue
+        if arg == "--tab":
+            tab = next(it, None)
+            continue
+        argv.append(arg)
+    app = BocchiTweaksApp(smoke_test=smoke, initial_tab=tab)
     return app.run(argv)
 
 
