@@ -23,18 +23,15 @@
 .nd-search {
     background-color: rgba(255, 255, 255, 0.075);
     border: 1.5px solid rgba(255, 255, 255, 0.1);
-    border-radius: 10px;
+    border-radius: 14px;
     padding: 7px 12px;
     color: #f3f5f9;
     font-size: 13px;
     caret-color: #f3f5f9;
-    selection-background-color: -st-accent-color;
-    selected-color: -st-accent-fg-color;
+    transition-duration: 160ms;
 }
 
 .nd-search:focus {
-    background-color: rgba(255, 255, 255, 0.11);
-    border-color: -st-accent-color;
     box-shadow: none;
 }
 
@@ -45,26 +42,24 @@
 }
 
 .nd-icon-btn {
-    border-radius: 9px;
+    border-radius: 12px;
     padding: 7px;
     color: rgba(235, 240, 248, 0.8);
-    transition-duration: 120ms;
+    transition-duration: 160ms;
 }
 
 .nd-icon-btn:hover {
-    background-color: rgba(255, 255, 255, 0.11);
-    color: #ffffff;
+    opacity: 0.90;
 }
 
 .nd-icon-btn:focus {
-    box-shadow: inset 0 0 0 2px -st-accent-color;
+    box-shadow: none;
 }
 
 .nd-top-btn {
-    background-color: rgba(255, 255, 255, 0.06);
-    border: 1px solid rgba(255, 255, 255, 0.07);
-    min-width: 34px;
-    min-height: 34px;
+    border-radius: 12px;
+    min-width: 36px;
+    min-height: 36px;
 }
 
 .nd-paused-btn {
@@ -77,36 +72,37 @@
     icon-size: 16px;
 }
 
-/* Row 2: Segmented Pill Tab Bar */
+/* Row 2: Segmented Pill Tab Bar (Bocchi Material) */
 .nd-tabbar {
-    background-color: rgba(255, 255, 255, 0.055);
-    border: 1px solid rgba(255, 255, 255, 0.07);
-    border-radius: 11px;
+    border-radius: 14px;
     padding: 4px;
 }
 
+.nd-tab-indicator {
+    border-radius: 10px;
+}
+
 .nd-tab {
-    border-radius: 8px;
+    border-radius: 10px;
     padding: 7px 6px;
-    color: rgba(230, 235, 245, 0.72);
-    transition-duration: 120ms;
+    background-color: transparent;
+    border: none;
+    transition-duration: 160ms;
 }
 
 .nd-tab:hover {
-    background-color: rgba(255, 255, 255, 0.07);
-    color: #ffffff;
+    background-color: rgba(255, 255, 255, 0.05);
 }
 
 .nd-tab:checked {
-    background-color: rgba(255, 255, 255, 0.16);
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    color: #ffffff;
+    background-color: transparent;
+    border: none;
+    box-shadow: none;
     font-weight: 700;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
 }
 
 .nd-tab:focus {
-    box-shadow: inset 0 0 0 2px -st-accent-color;
+    box-shadow: none;
 }
 
 .nd-tab-inner {
@@ -144,38 +140,28 @@
 }
 
 .nd-mini-pill {
-    padding: 3px 9px;
-    border-radius: 99px;
+    height: 26px;
+    padding: 0 11px;
+    border-radius: 13px;
     font-size: 11.5px;
-    color: rgba(226, 232, 242, 0.72);
-    background-color: rgba(255, 255, 255, 0.05);
+    transition-duration: 150ms;
 }
 
 .nd-mini-pill:hover {
-    background-color: rgba(255, 255, 255, 0.11);
-    color: #ffffff;
-}
-
-.nd-mini-pill:checked {
-    background-color: st-transparentize(-st-accent-color, 0.74);
-    color: #f3f5f9;
-    font-weight: 700;
+    opacity: 0.90;
 }
 
 .nd-clear-btn {
-    padding: 4px 11px;
-    border-radius: 7px;
-    font-size: 12px;
-    font-weight: 600;
-    color: rgba(235, 240, 248, 0.85);
-    background-color: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(255, 255, 255, 0.09);
+    height: 28px;
+    padding: 0 13px;
+    border-radius: 14px;
+    font-size: 11.5px;
+    font-weight: 700;
+    transition-duration: 150ms;
 }
 
 .nd-clear-btn:hover {
-    background-color: rgba(224, 27, 36, 0.24);
-    border-color: rgba(246, 97, 81, 0.45);
-    color: #ffb3aa;
+    opacity: 0.88;
 }
 
 /* Row 4: Scroll area & Group labels */
@@ -195,29 +181,16 @@
     padding: 4px 2px 0 2px;
 }
 
-/* Clipboard Cards (Windows 11 style) */
+/* Clipboard Cards (Bocchi Bento) */
 .nd-card {
-    background-color: rgba(255, 255, 255, 0.068);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 12px;
-    padding: 6px 6px 6px 8px;
+    border-radius: 14px;
+    padding: 6px 6px 6px 10px;
     spacing: 6px;
-    transition-duration: 120ms;
+    transition-duration: 150ms;
 }
 
 .nd-card:hover {
-    background-color: rgba(255, 255, 255, 0.105);
-    border-color: rgba(255, 255, 255, 0.15);
-}
-
-.nd-card-pinned {
-    background-color: st-transparentize(-st-accent-color, 0.90);
-    border-color: st-transparentize(-st-accent-color, 0.72);
-}
-
-.nd-card-pinned:hover {
-    background-color: st-transparentize(-st-accent-color, 0.85);
-    border-color: st-transparentize(-st-accent-color, 0.58);
+    opacity: 0.94;
 }
 
 .nd-card-main {
@@ -295,69 +268,47 @@
 .nd-emoji-tile {
     font-size: 21px;
     min-height: 40px;
-    border-radius: 9px;
-    background-color: rgba(255, 255, 255, 0.035);
-    transition-duration: 100ms;
+    border-radius: 10px;
+    background-color: rgba(255, 255, 255, 0.04);
+    transition-duration: 120ms;
 }
 
 .nd-emoji-tile:hover {
-    background-color: rgba(255, 255, 255, 0.13);
+    background-color: rgba(255, 255, 255, 0.12);
 }
 
-.nd-emoji-tile:focus {
-    box-shadow: inset 0 0 0 2px -st-accent-color;
-}
-
-/* Kaomoji Grid (Windows 11 3-column rounded cards) */
+/* Kaomoji Grid (Bocchi Bento 3-column rounded cards) */
 .nd-kaomoji-tile {
     min-height: 42px;
     padding: 6px 8px;
-    border-radius: 10px;
-    background-color: rgba(255, 255, 255, 0.062);
-    border: 1px solid rgba(255, 255, 255, 0.06);
-    color: #eff3fa;
-    transition-duration: 100ms;
+    border-radius: 12px;
+    transition-duration: 120ms;
 }
 
 .nd-kaomoji-tile:hover {
-    background-color: rgba(255, 255, 255, 0.13);
-    border-color: rgba(255, 255, 255, 0.16);
-}
-
-.nd-kaomoji-tile:focus {
-    background-color: st-transparentize(-st-accent-color, 0.80);
-    border-color: -st-accent-color;
-    box-shadow: inset 0 0 0 1px -st-accent-color;
+    opacity: 0.92;
 }
 
 .nd-kaomoji-label {
     font-size: 12.5px;
-    color: #f0f4fa;
 }
 
 /* Kaomoji Bottom Category Bar */
 .nd-catbar {
     spacing: 4px;
-    padding-top: 4px;
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    padding-top: 6px;
 }
 
 .nd-cat-pill {
-    padding: 5px 4px;
-    border-radius: 8px;
+    height: 28px;
+    padding: 0 6px;
+    border-radius: 14px;
     font-size: 11.5px;
-    color: rgba(220, 228, 240, 0.68);
+    transition-duration: 150ms;
 }
 
 .nd-cat-pill:hover {
-    background-color: rgba(255, 255, 255, 0.09);
-    color: #ffffff;
-}
-
-.nd-cat-pill:checked {
-    background-color: st-transparentize(-st-accent-color, 0.75);
-    color: #f3f5f9;
-    font-weight: 700;
+    opacity: 0.90;
 }
 
 /* GIF Grid */
@@ -383,37 +334,40 @@
     padding: 4px;
 }
 
-/* Empty State */
+/* Empty State (Bocchi Material circular accent badge) */
 .nd-empty-box {
-    spacing: 8px;
-    padding: 56px 24px;
+    spacing: 6px;
+    padding: 52px 24px;
+}
+
+.nd-empty-badge {
+    width: 48px;
+    height: 48px;
+    border-radius: 999px;
+    margin-bottom: 4px;
 }
 
 .nd-empty-icon {
-    icon-size: 36px;
-    color: rgba(215, 224, 238, 0.34);
-    padding-bottom: 4px;
+    icon-size: 22px;
 }
 
 .nd-empty-title {
     font-size: 14px;
     font-weight: 700;
-    color: rgba(235, 240, 248, 0.86);
 }
 
 .nd-empty-sub {
-    font-size: 12px;
-    color: rgba(220, 228, 240, 0.75);
+    font-size: 11.5px;
+    opacity: 0.75;
 }
 
 .nd-accent-btn {
     margin-top: 8px;
-    padding: 7px 16px;
-    border-radius: 9px;
-    background-color: -st-accent-color;
-    color: -st-accent-fg-color;
+    height: 32px;
+    padding: 0 16px;
+    border-radius: 16px;
     font-weight: 700;
-    font-size: 12.5px;
+    font-size: 12px;
 }
 
 /* Footer */

@@ -15,7 +15,7 @@ from palette_colors import STYLE_CHOICES, load_style, save_style, style_config_p
 PRESETS = {
     "desktop": {
         "panel": "pills", "colors": "dual", "intensity": "balanced",
-        "polarity": "dark", "surface": "glass", "gtk_sidebar": "colorful",
+        "polarity": "dark", "surface": "glass", "gtk_sidebar": "bento",
         "window_buttons": "graphite", "border_width": 2,
     },
     "notebook": {
@@ -107,7 +107,7 @@ def interactive():
     if updated["polarity"] == "light":
         print("   (ok, corajoso... separe os óculos escuros 🕶️)")
     updated["surface"] = prompt_choice("5. Superfície / Blur my Shell", "surface", current["surface"])
-    updated["gtk_sidebar"] = prompt_choice("6. Sidebar GTK (colorful / clean)", "gtk_sidebar", current["gtk_sidebar"])
+    updated["gtk_sidebar"] = prompt_choice("6. Sidebar GTK (bento / clean / colorful)", "gtk_sidebar", current["gtk_sidebar"])
     updated["window_buttons"] = prompt_choice("7. Estilo dos botões de janela (GTK4)", "window_buttons", current["window_buttons"])
     updated["border_width"] = prompt_choice("8. Borda das janelas Tiling Shell (px, 0=desliga)", "border_width", current["border_width"])
     apply_now(updated)

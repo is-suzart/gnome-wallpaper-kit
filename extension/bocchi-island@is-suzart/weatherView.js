@@ -6,6 +6,7 @@ import {contrastOnHex, hexToRgb, hexToRgbaCss} from './palette.js';
 import {wmoInfo} from './weatherService.js';
 
 const WEEKDAYS_PT = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+const MONTHS_SHORT_PT = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 
 function roundedRect(cr, x, y, w, h, r) {
     const rad = Math.min(r, w / 2, h / 2);
@@ -241,7 +242,9 @@ export class WeatherView {
     _syncClock() {
         const now = new Date();
         const pad = n => String(n).padStart(2, '0');
-        this._dateLine.text = `${now.getFullYear()} - ${pad(now.getMonth() + 1)} - ${pad(now.getDate())}`;
+        const wd = WEEKDAYS_PT[now.getDay()];
+        const mon = MONTHS_SHORT_PT[now.getMonth()];
+        this._dateLine.text = `${wd}, ${now.getDate()} ${mon}`;
         this._timeLine.text = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
         this._phaseLine.text = dayPhaseLabel(now.getHours());
     }

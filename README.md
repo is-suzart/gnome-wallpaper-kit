@@ -72,7 +72,7 @@ cd gnome-wallpaper-kit
 
 ```bash
 ./install.sh --preset notebook --yes   # Clean pro notebook (Barra Vidro + Mono + Sidebar discreta)
-./install.sh --preset desktop --yes    # Setup completo (Pílulas + Dual + Vidro + Sidebar Accent)
+./install.sh --preset desktop --yes    # Setup completo (Pílulas + Dual + Vidro + Sidebar Bento)
 ./install.sh --preset island --yes     # Ilha Flutuante + Dual Puro + Vidro
 ./install.sh --preset oled --yes       # Fantasma + Soft + OLED Profundo + Borda 1px
 ```
@@ -95,7 +95,7 @@ wallpaper-style set panel=ghost colors=mono surface=oled gtk_sidebar=clean borde
 | `intensity` | `subtle` · `balanced` · `vibrant` |
 | `polarity` | `dark` · `oled` · `light` |
 | `surface` | `glass` · `oled` · `solid` |
-| `gtk_sidebar` | `colorful` · `clean` |
+| `gtk_sidebar` | `bento` · `clean` · `colorful` |
 | `window_buttons` | `graphite` · `macos` · `accent` · `minimal` |
 | `border_width` | `0` · `1` · `2` · `3` |
 | `seed_index` | `0` (padrão) · `1` · `2` · `3` (cores alternativas do wallpaper) |

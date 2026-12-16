@@ -1,3 +1,6 @@
+// Canonical shared OKLCH palette & Bocchi Material Bento token helpers.
+// Source of truth: shared/palette.js (synced into extensions via scripts/sync-shared.sh).
+
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
@@ -49,9 +52,37 @@ export function contrastOnHex(hex) {
     return lum > 0.54 ? '#15181e' : '#f8fafc';
 }
 
+export function bocchiSurfaceCss(pal, alphaDark = 0.88, alphaLight = 0.94) {
+    const bg = hexToRgbaCss(pal.surface, pal.light ? alphaLight : alphaDark);
+    const border = hexToRgbaCss(pal.fg, pal.light ? 0.11 : 0.10);
+    return `background-color: ${bg}; border: 1px solid ${border};`;
+}
+
+export function bocchiCardCss(pal) {
+    const bg = hexToRgbaCss(pal.card, pal.light ? 0.88 : 0.72);
+    const border = hexToRgbaCss(pal.fg, pal.light ? 0.09 : 0.08);
+    return `background-color: ${bg}; border: 1px solid ${border};`;
+}
+
+export function bocchiAccentCardCss(pal) {
+    const bg = hexToRgbaCss(pal.accent, pal.light ? 0.22 : 0.18);
+    const border = hexToRgbaCss(pal.accent, pal.light ? 0.34 : 0.30);
+    return `background-color: ${bg}; border: 1px solid ${border};`;
+}
+
+export function bocchiTonalPillCss(pal, active = false) {
+    if (active) {
+        return `background-color: ${hexToRgbaCss(pal.accent, pal.light ? 0.24 : 0.22)}; ` +
+            `color: ${pal.accent}; border: none;`;
+    }
+    return `background-color: ${hexToRgbaCss(pal.cardAlt, pal.light ? 0.90 : 0.78)}; ` +
+        `color: ${pal.fg}; border: none;`;
+}
+
 export class PaletteWatcher {
-    constructor(onChange) {
+    constructor(onChange, tag = 'Bocchi') {
         this._onChange = onChange;
+        this._tag = tag;
         this._iface = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
         this._ifaceId = this._iface.connect('changed::color-scheme', () => this._schedule());
         this._stateDir = GLib.build_filenamev([GLib.get_user_state_dir(), 'wallpaper-carousel-palette']);
@@ -68,7 +99,7 @@ export class PaletteWatcher {
                 this._monitorId = this._monitor.connect('changed', () => this._schedule());
             }
         } catch (error) {
-            console.warn(`Bocchi Island (palette): ${error.message}`);
+            console.warn(`${this._tag} (palette): ${error.message}`);
         }
     }
 

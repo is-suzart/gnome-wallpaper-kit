@@ -35,7 +35,7 @@ DEFAULT_STYLE = {
     "intensity": "balanced",     # subtle | balanced | vibrant
     "polarity": "dark",          # dark | oled | light
     "surface": "glass",          # glass | oled | solid
-    "gtk_sidebar": "colorful",   # colorful | clean
+    "gtk_sidebar": "bento",      # bento | clean | colorful
     "window_buttons": "graphite",# graphite | macos | accent | minimal
     "border_width": 2,           # 0 | 1 | 2 | 3
     "seed_index": 0,             # 0 (primary) | 1 | 2 | 3 (alternate wallpaper colors)
@@ -47,7 +47,7 @@ STYLE_CHOICES = {
     "intensity": ("subtle", "balanced", "vibrant"),
     "polarity": ("dark", "oled", "light"),
     "surface": ("glass", "oled", "solid"),
-    "gtk_sidebar": ("colorful", "clean"),
+    "gtk_sidebar": ("bento", "clean", "colorful"),
     "window_buttons": ("graphite", "macos", "accent", "minimal"),
     "border_width": (0, 1, 2, 3),
     "seed_index": (0, 1, 2, 3),
@@ -476,11 +476,228 @@ def _window_buttons_css(mode):
     return ""
 
 
+def _bento_gtk_css(cfg):
+    light = cfg["polarity"] == "light"
+    base = "@wc_f3f4f6" if light else "@wc_23272f"
+    card = "@wc_f9fafb" if light else "@wc_313744"
+    accent = "@wc_63a6a5" if light else "@wc_83b9b8"
+    fg = "rgba(22, 28, 38, 0.90)" if light else "rgba(255, 255, 255, 0.90)"
+    fg_mid = "rgba(22, 28, 38, 0.76)" if light else "rgba(255, 255, 255, 0.78)"
+    fg_dim = "rgba(22, 28, 38, 0.45)" if light else "rgba(255, 255, 255, 0.45)"
+    fg_dis = "rgba(22, 28, 38, 0.30)" if light else "rgba(255, 255, 255, 0.32)"
+    border = "rgba(22, 28, 38, 0.10)" if light else "rgba(255, 255, 255, 0.08)"
+    hover_bg = "rgba(22, 28, 38, 0.06)" if light else "rgba(255, 255, 255, 0.06)"
+    scroll_trough = "rgba(22, 28, 38, 0.06)" if light else "rgba(255, 255, 255, 0.06)"
+    scroll_slider = "rgba(22, 28, 38, 0.28)" if light else "rgba(255, 255, 255, 0.30)"
+    scroll_hover = "rgba(22, 28, 38, 0.45)" if light else "rgba(255, 255, 255, 0.48)"
+    return f"""/* sidebar & surfaces: Bocchi Material Bento (floating rounded cards) */
+.sidebar-pane,
+.content-pane {{
+  background-color: {base};
+  color: {fg};
+  border: none;
+  box-shadow: none;
+}}
+
+.sidebar-pane headerbar,
+.content-pane headerbar {{
+  background-color: transparent;
+  box-shadow: none;
+  border: none;
+}}
+
+.sidebar-pane toolbarview > scrolledwindow,
+.sidebar-pane toolbarview > placessidebar > scrolledwindow,
+.sidebar-pane toolbarview > stacksidebar.sidebar > scrolledwindow {{
+  background-color: {card};
+  color: {fg};
+  margin: 4px 8px 12px 10px;
+  padding: 4px 2px;
+  border-radius: 16px;
+  border: 1px solid {border};
+  box-shadow: none;
+}}
+
+.sidebar-pane toolbarview > scrolledwindow .navigation-sidebar,
+.sidebar-pane toolbarview > placessidebar > scrolledwindow .navigation-sidebar,
+.sidebar-pane toolbarview > stacksidebar.sidebar > scrolledwindow .navigation-sidebar,
+listview.view.navigation-sidebar {{
+  background-color: transparent;
+  color: {fg};
+}}
+
+.sidebar-pane toolbarview > scrolledwindow .navigation-sidebar > row,
+.sidebar-pane toolbarview > placessidebar > scrolledwindow .navigation-sidebar > row,
+.sidebar-pane toolbarview > stacksidebar.sidebar > scrolledwindow .navigation-sidebar > row,
+.sidebar-pane placessidebar .navigation-sidebar > row,
+.sidebar-pane placessidebar .navigation-sidebar > row label.sidebar-label,
+.sidebar-pane placessidebar .navigation-sidebar > row image.sidebar-icon,
+.sidebar-pane placessidebar .navigation-sidebar > row.sidebar-new-bookmark-row,
+.sidebar-pane placessidebar .navigation-sidebar > row.sidebar-new-bookmark-row image.sidebar-icon,
+listview.view.navigation-sidebar > row {{
+  color: {fg_mid};
+  border-radius: 11px;
+  transition: background-color 180ms cubic-bezier(0.22, 1, 0.36, 1), color 180ms ease;
+}}
+
+.sidebar-pane toolbarview > scrolledwindow .navigation-sidebar > row:hover,
+.sidebar-pane toolbarview > placessidebar > scrolledwindow .navigation-sidebar > row:hover,
+.sidebar-pane toolbarview > stacksidebar.sidebar > scrolledwindow .navigation-sidebar > row:hover,
+.sidebar-pane placessidebar .navigation-sidebar > row:hover,
+.sidebar-pane placessidebar .navigation-sidebar > row:hover label.sidebar-label,
+.sidebar-pane placessidebar .navigation-sidebar > row:hover image.sidebar-icon,
+listview.view.navigation-sidebar > row:hover {{
+  background-color: {hover_bg};
+  color: {fg};
+}}
+
+.sidebar-pane toolbarview > scrolledwindow .navigation-sidebar > row:selected,
+.sidebar-pane toolbarview > placessidebar > scrolledwindow .navigation-sidebar > row:selected,
+.sidebar-pane toolbarview > stacksidebar.sidebar > scrolledwindow .navigation-sidebar > row:selected,
+.sidebar-pane placessidebar .navigation-sidebar > row:selected,
+.sidebar-pane placessidebar .navigation-sidebar > row:selected label.sidebar-label,
+.sidebar-pane placessidebar .navigation-sidebar > row:selected image.sidebar-icon,
+listview.view.navigation-sidebar > row:selected {{
+  background-color: alpha({accent}, 0.22);
+  color: {accent};
+  font-weight: 700;
+}}
+
+.sidebar-pane toolbarview > scrolledwindow .navigation-sidebar > row:selected:hover,
+.sidebar-pane toolbarview > placessidebar > scrolledwindow .navigation-sidebar > row:selected:hover,
+.sidebar-pane placessidebar .navigation-sidebar > row:selected:hover,
+listview.view.navigation-sidebar > row:selected:hover {{
+  background-color: alpha({accent}, 0.30);
+  color: {accent};
+}}
+
+.sidebar-pane toolbarview > scrolledwindow .navigation-sidebar > row:disabled,
+.sidebar-pane toolbarview > placessidebar > scrolledwindow .navigation-sidebar > row:disabled,
+.sidebar-pane placessidebar .navigation-sidebar > row:disabled,
+.sidebar-pane placessidebar .navigation-sidebar > row label.sidebar-label:disabled,
+.sidebar-pane placessidebar .navigation-sidebar > row image.sidebar-icon:disabled,
+listview.view.navigation-sidebar > row:disabled {{
+  color: {fg_dis};
+}}
+
+.sidebar-pane toolbarview > scrolledwindow .navigation-sidebar .dim-label,
+.sidebar-pane toolbarview > scrolledwindow .navigation-sidebar row label.subtitle,
+.sidebar-pane toolbarview > placessidebar > scrolledwindow .navigation-sidebar .dim-label,
+listview.view.navigation-sidebar .dim-label,
+listview.view.navigation-sidebar row label.subtitle {{
+  color: {fg_dim};
+}}
+
+.sidebar-pane placessidebar .navigation-sidebar > row button.sidebar-button,
+.sidebar-pane toolbarview > scrolledwindow .navigation-sidebar > row button,
+listview.view.navigation-sidebar > row button,
+placessidebar .navigation-sidebar > row:selected button.sidebar-button {{
+  color: {fg_mid};
+}}
+
+.sidebar-pane placessidebar .navigation-sidebar > row button.sidebar-button:hover,
+.sidebar-pane toolbarview > scrolledwindow .navigation-sidebar > row button:hover,
+listview.view.navigation-sidebar > row button:hover,
+placessidebar .navigation-sidebar > row:selected button.sidebar-button:hover {{
+  color: {fg};
+}}
+
+.sidebar-pane toolbarview > scrolledwindow scrollbar > range > trough,
+.sidebar-pane toolbarview > placessidebar > scrolledwindow scrollbar > range > trough,
+.sidebar-pane toolbarview > stacksidebar.sidebar > scrolledwindow scrollbar > range > trough {{
+  background-color: {scroll_trough};
+}}
+
+.sidebar-pane toolbarview > scrolledwindow scrollbar > range > trough > slider,
+.sidebar-pane toolbarview > placessidebar > scrolledwindow scrollbar > range > trough > slider,
+.sidebar-pane toolbarview > stacksidebar.sidebar > scrolledwindow scrollbar > range > trough > slider {{
+  background-color: {scroll_slider};
+}}
+
+.sidebar-pane toolbarview > scrolledwindow scrollbar > range > trough > slider:hover,
+.sidebar-pane toolbarview > placessidebar > scrolledwindow scrollbar > range > trough > slider:hover,
+.sidebar-pane toolbarview > stacksidebar.sidebar > scrolledwindow scrollbar > range > trough > slider:hover {{
+  background-color: {scroll_hover};
+}}
+
+/* Bento cards across Libadwaita (Bocchi Tweaks, Settings, etc.) */
+list.boxed-list,
+.card {{
+  background-color: {card};
+  border: 1px solid {border};
+  border-radius: 16px;
+  box-shadow: none;
+}}
+
+list.boxed-list > row:first-child {{
+  border-top-left-radius: 15px;
+  border-top-right-radius: 15px;
+}}
+
+list.boxed-list > row:last-child {{
+  border-bottom-left-radius: 15px;
+  border-bottom-right-radius: 15px;
+}}
+
+/* Nautilus right Bento file canvas + pill pathbar */
+.nautilus-window .nautilus-grid-view,
+.nautilus-window .nautilus-list-view,
+.nautilus-window .nautilus-network-view,
+.nautilus-window placesview,
+.nautilus-window tabview stack statuspage {{
+  background-color: {card};
+  border: 1px solid {border};
+  border-radius: 16px;
+  margin: 4px 10px 12px 2px;
+}}
+
+.nautilus-window .nautilus-grid-view .view,
+.nautilus-window .nautilus-list-view columnview.view,
+.nautilus-window .nautilus-network-view columnview.view {{
+  background-color: transparent;
+  border-radius: 15px;
+}}
+
+.nautilus-window .nautilus-pathbar,
+.nautilus-window #NautilusPathBar {{
+  background-color: {card};
+  border: 1px solid {border};
+  border-radius: 999px;
+}}
+
+/* Bocchi Tweaks sliding active sidebar pill */
+.bocchi-nav-indicator {{
+  background-color: alpha({accent}, 0.22);
+  border-radius: 11px;
+}}
+
+.sidebar-pane toolbarview > scrolledwindow .bocchi-sliding-sidebar > row:selected,
+.sidebar-pane toolbarview > scrolledwindow .bocchi-sliding-sidebar > row:selected:hover {{
+  background-color: transparent;
+}}
+"""
+
+
 def gtk_overrides_css(style=None):
     cfg = normalize_style(style)
     parts = []
-    if cfg["gtk_sidebar"] != "clean":
-        parts.append("/* sidebar: colorful (Bocchi Material default) */\n")
+    if cfg["gtk_sidebar"] == "bento":
+        parts.append(_bento_gtk_css(cfg))
+    elif cfg["gtk_sidebar"] != "clean":
+        parts.append(
+            "/* sidebar: colorful (Bocchi Material) */\n"
+            ".navigation-sidebar > row {\n"
+            "  transition: background-color 180ms cubic-bezier(0.22, 1, 0.36, 1), color 180ms ease;\n"
+            "}\n"
+            ".bocchi-nav-indicator {\n"
+            "  background-color: @wc_313744;\n"
+            "  border-radius: 11px;\n"
+            "}\n"
+            ".sidebar-pane toolbarview > scrolledwindow .bocchi-sliding-sidebar > row:selected,\n"
+            ".sidebar-pane toolbarview > scrolledwindow .bocchi-sliding-sidebar > row:selected:hover {\n"
+            "  background-color: transparent;\n"
+            "}\n"
+        )
     else:
         parts.append(
             "/* sidebar: clean subtle dark with crisp light typography */\n"
@@ -501,6 +718,7 @@ def gtk_overrides_css(style=None):
             ".sidebar-pane placessidebar .navigation-sidebar > row.sidebar-new-bookmark-row image.sidebar-icon,\n"
             "listview.view.navigation-sidebar > row {\n"
             "  color: rgba(255, 255, 255, 0.82);\n"
+            "  transition: background-color 180ms cubic-bezier(0.22, 1, 0.36, 1), color 180ms ease;\n"
             "}\n\n"
             ".sidebar-pane toolbarview > scrolledwindow .navigation-sidebar > row:hover,\n"
             ".sidebar-pane toolbarview > placessidebar > scrolledwindow .navigation-sidebar > row:hover,\n"
@@ -589,6 +807,14 @@ def gtk_overrides_css(style=None):
             ".sidebar-pane toolbarview > placessidebar > scrolledwindow scrollbar > range > trough > slider:hover,\n"
             ".sidebar-pane toolbarview > stacksidebar.sidebar > scrolledwindow scrollbar > range > trough > slider:hover {\n"
             "  background-color: rgba(255, 255, 255, 0.55);\n"
+            "}\n\n"
+            ".bocchi-nav-indicator {\n"
+            "  background-color: alpha(@wc_83b9b8, 0.22);\n"
+            "  border-radius: 11px;\n"
+            "}\n\n"
+            ".sidebar-pane toolbarview > scrolledwindow .bocchi-sliding-sidebar > row:selected,\n"
+            ".sidebar-pane toolbarview > scrolledwindow .bocchi-sliding-sidebar > row:selected:hover {\n"
+            "  background-color: transparent;\n"
             "}\n"
         )
     parts.append(_window_buttons_css(cfg["window_buttons"]))

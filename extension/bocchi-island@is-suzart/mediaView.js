@@ -598,17 +598,20 @@ export class MediaView {
         cr.lineTo(pad + trackW, mid);
         cr.stroke();
 
-        // Played wavy squiggle (left of thumb)
+        // Played wavy squiggle (left of thumb) with smoothstep taper at both ends
         if (thumbX > pad + 2) {
             const amp = playing ? 4.2 : 1.8;
             const freq = 0.24;
             cr.setLineWidth(2.8);
             cr.setSourceRGBA(ar, ag, ab, 0.98);
-            cr.moveTo(pad, mid + Math.sin(pad * freq - this._phase) * amp);
-            const endX = Math.max(pad, thumbX - 4);
-            for (let x = pad + 2; x <= endX; x += 2) {
-                const taper = Math.min(1, (x - pad) / 14, (endX - x) / 10);
-                const y = mid + Math.sin(x * freq - this._phase) * amp * Math.max(0.15, taper);
+            cr.moveTo(pad, mid);
+            const endX = Math.max(pad, thumbX - 5);
+            for (let x = pad + 1; x <= endX; x += 1) {
+                const tIn = Math.min(1, (x - pad) / 16);
+                const tOut = Math.min(1, (endX - x) / 12);
+                const t = Math.min(tIn, tOut);
+                const env = t * t * (3 - 2 * t);
+                const y = mid + Math.sin((x - pad) * freq - this._phase) * amp * env;
                 cr.lineTo(x, y);
             }
             cr.stroke();

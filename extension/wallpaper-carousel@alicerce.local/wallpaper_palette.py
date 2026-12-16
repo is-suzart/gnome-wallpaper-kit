@@ -163,7 +163,7 @@ def install_gtk4_loader(data_home, state, enabled=True):
     overrides_uri = (state / "current/gtk-overrides.css").as_uri()
     managed = (
         "/* temas-gtk4: inicio */\n"
-        f'@media (prefers-color-scheme: light) {{ @import url("{light_uri}"); }}\n'
+        f'@media (prefers-color-scheme: light) {{ @import url("{light_uri}"); @import url("{overrides_uri}"); }}\n'
         f'@media (prefers-color-scheme: dark) {{ @import url("{dark_uri}"); @import url("{overrides_uri}"); }}\n'
         "/* temas-gtk4: fim */\n"
     )

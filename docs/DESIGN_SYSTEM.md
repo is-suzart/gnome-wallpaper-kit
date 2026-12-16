@@ -24,7 +24,7 @@ O serviço `wallpaper-carousel-palette.service` gera a paleta ativa em:
 ~/.local/state/wallpaper-carousel-palette/current/palette.css
 ```
 
-Extensões do GNOME Shell observam esse diretório em tempo real via `PaletteWatcher` (ver [palette.js](../extension/bocchi-island@is-suzart/palette.js)), com debounce de `180ms` e fallback automático para Dark/Light conforme `org.gnome.desktop.interface color-scheme`.
+Extensões do GNOME Shell compartilham a **mesma fonte única de verdade** em [shared/palette.js](../shared/palette.js) (`PaletteWatcher`, `hexToRgb`, `hexToRgbaCss`, `contrastOnHex`, `bocchiSurfaceCss`, `bocchiCardCss`, `bocchiAccentCardCss`, `bocchiTonalPillCss`), sincronizada automaticamente para `bocchi-island@is-suzart`, `nandomo-clipboard@is-suzart` e `wallpaper-carousel@alicerce.local` via [scripts/sync-shared.sh](../scripts/sync-shared.sh) (executado também pelo `install.sh`), com debounce de `180ms` e fallback automático para Dark/Light conforme `org.gnome.desktop.interface color-scheme`.
 
 ### Tokens semânticos
 

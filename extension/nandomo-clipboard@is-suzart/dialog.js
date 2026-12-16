@@ -16,6 +16,14 @@ import {
     normalize,
 } from './catalog.js';
 import {animateOnHover} from './gif-hover.js';
+import {
+    bocchiAccentCardCss,
+    bocchiCardCss,
+    bocchiSurfaceCss,
+    contrastOnHex,
+    hexToRgbaCss,
+    PaletteWatcher,
+} from './palette.js';
 import {formatBytes, textItem} from './storage.js';
 
 const TARGET = St.ClipboardType.CLIPBOARD;
@@ -29,6 +37,8 @@ const TABS = [
     {id: 'kaomoji', label: 'Kaomojis', glyph: '( )'},
     {id: 'gif', label: 'GIFs', icon: 'video-x-generic-symbolic'},
 ];
+const TAB_INDEX = new Map(TABS.map((t, i) => [t.id, i]));
+const TAB_ANIM_MS = 220;
 
 const SEARCH_HINTS = {
     history: 'Buscar no histórico…',
@@ -119,9 +129,18 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
         this.gifDebounceId = 0;
         this.feedback = '';
         this.suppressSearch = false;
+        this._animGen = 0;
+        this._indicatorAnimating = false;
+        this._indicatorIdleId = 0;
+        this._tabAllocSignalId = 0;
+        this._searchFocused = false;
+
+        this._paletteWatcher = new PaletteWatcher(pal => this._applyPalette(pal), 'Nandomo Clipboard');
+        this._palette = this._paletteWatcher.palette;
 
         this._build();
         this._setupAppearance();
+        this._applyPalette(this._palette);
         this._unsubscribe = this.store.subscribe(() => {
             if (this.isOpen) {
                 this._syncHeaderState();
@@ -131,11 +150,23 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
 
         this.connect('closed', () => {
             this.isOpen = false;
+            this._cancelTabAnim();
             this.cancelMedia();
             if (this.tab === 'gif') this.rows.destroy_all_children();
         });
 
         this.connect('destroy', () => {
+            this._cancelTabAnim();
+            if (this._indicatorIdleId) {
+                GLib.Source.remove(this._indicatorIdleId);
+                this._indicatorIdleId = 0;
+            }
+            if (this._tabAllocSignalId && this._tabGrid) {
+                this._tabGrid.disconnect(this._tabAllocSignalId);
+                this._tabAllocSignalId = 0;
+            }
+            this._paletteWatcher?.destroy();
+            this._paletteWatcher = null;
             this.cancelMedia();
             this._unsubscribe?.();
             this._unsubscribe = null;
@@ -145,44 +176,187 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
 
     _setupAppearance() {
         const surface = this.contentLayout.get_parent();
-        const themeSample = new St.BoxLayout({style_class: 'modal-dialog', visible: false});
-        this.dialogLayout.add_child(themeSample);
+        this._surface = surface;
 
         this._lightbox.destroy();
         this._lightbox = null;
 
         // The blur samples the stage behind the panel, so it must paint directly.
         surface.set_offscreen_redirect(Clutter.OffscreenRedirect.AUTOMATIC_FOR_OPACITY);
-        const blur = new Shell.BlurEffect({
+        this._blur = new Shell.BlurEffect({
             mode: Shell.BlurMode.BACKGROUND,
             radius: 36,
         });
-        surface.add_effect_with_name('nd-glass', blur);
+        surface.add_effect_with_name('nd-glass', this._blur);
 
         const stSettings = St.Settings.get();
-        const themeContext = St.ThemeContext.get_for_stage(global.stage);
-        const sync = () => {
-            const node = themeSample.get_theme_node();
-            const bg = node.get_background_color();
-            const fg = node.get_foreground_color();
-            const light = bg.alpha > 0
-                ? bg.red * 0.2126 + bg.green * 0.7152 + bg.blue * 0.0722 > 128
-                : fg.red * 0.2126 + fg.green * 0.7152 + fg.blue * 0.0722 < 128;
-            const [red, green, blue] = bg.alpha > 0
-                ? [bg.red, bg.green, bg.blue]
-                : light ? [250, 250, 251] : [37, 37, 41];
-            const glass = !stSettings.high_contrast;
-            const opacity = glass ? (light ? 0.82 : 0.74) : 1;
-            surface.set_style(`background-color: rgba(${red}, ${green}, ${blue}, ${opacity});`);
-            if (light) surface.add_style_class_name('nd-light');
-            else surface.remove_style_class_name('nd-light');
-            blur.brightness = light ? 1 : 0.86;
-            blur.enabled = glass;
-        };
-        // Refresh after St invalidates theme nodes, including when User Themes reloads.
-        themeContext.connectObject('changed', sync, GObject.ConnectFlags.AFTER, this);
-        stSettings.connectObject('notify::high-contrast', sync, this);
-        sync();
+        stSettings.connectObject('notify::high-contrast', () => this._applyPalette(this._palette), this);
+    }
+
+    _animationsEnabled() {
+        try {
+            return St.Settings.get().enable_animations !== false;
+        } catch {
+            return true;
+        }
+    }
+
+    _applyPalette(pal) {
+        this._palette = pal;
+        if (!pal) return;
+
+        const glass = !St.Settings.get().high_contrast;
+        if (this._surface) {
+            const bgCss = glass
+                ? bocchiSurfaceCss(pal, 0.80, 0.90)
+                : `background-color: ${pal.surface}; border: 1px solid ${hexToRgbaCss(pal.fg, 0.16)};`;
+            this._surface.set_style(`${bgCss} border-radius: 20px;`);
+            if (pal.light) this._surface.add_style_class_name('nd-light');
+            else this._surface.remove_style_class_name('nd-light');
+        }
+        if (this._blur) {
+            this._blur.brightness = pal.light ? 1.0 : 0.86;
+            this._blur.enabled = glass;
+        }
+
+        const cardCss = bocchiCardCss(pal);
+        this._syncSearchStyle();
+        for (const btn of [this.pauseBtn, this._prefsBtn, this._closeBtn]) {
+            if (!btn) continue;
+            if (btn === this.pauseBtn && this.store.paused) {
+                btn.set_style(
+                    `background-color: ${hexToRgbaCss(pal.secondary, pal.light ? 0.24 : 0.22)}; ` +
+                    `border: 1px solid ${hexToRgbaCss(pal.secondary, 0.45)}; color: ${pal.secondary};`
+                );
+            } else {
+                btn.set_style(`${cardCss} color: ${pal.fg};`);
+            }
+        }
+
+        this._tabWrap?.set_style(cardCss);
+        this._tabIndicator?.set_style(
+            `background-color: ${hexToRgbaCss(pal.accent, pal.light ? 0.24 : 0.22)};`
+        );
+        this._syncTabStyles(false);
+
+        this.sectionTitle?.set_style(`color: ${pal.fg};`);
+        this._gifBarTitle?.set_style(`color: ${pal.fg};`);
+        this.clearBtn?.set_style(
+            `background-color: ${hexToRgbaCss(pal.cardAlt, pal.light ? 0.90 : 0.80)}; ` +
+            `color: ${pal.fg}; border: none;`
+        );
+        this.categoryBar?.set_style(`border-top: 1px solid ${hexToRgbaCss(pal.fg, pal.light ? 0.10 : 0.08)};`);
+        this._footer?.set_style(`border-top: 1px solid ${hexToRgbaCss(pal.fg, pal.light ? 0.10 : 0.08)};`);
+        this.statusLabel?.set_style(`color: ${pal.muted};`);
+        this.shortcutHint?.set_style(`color: ${pal.muted};`);
+
+        if (this.isOpen)
+            this.render();
+    }
+
+    _syncSearchStyle() {
+        const pal = this._palette;
+        if (!pal || !this.search) return;
+        const bg = hexToRgbaCss(pal.deep, pal.light ? 0.72 : 0.62);
+        const border = this._searchFocused
+            ? pal.accent
+            : hexToRgbaCss(pal.fg, pal.light ? 0.12 : 0.10);
+        this.search.set_style(
+            `background-color: ${bg}; border: 1.5px solid ${border}; ` +
+            `color: ${pal.fg}; caret-color: ${pal.accent};`
+        );
+        this._searchIcon?.set_style(`color: ${this._searchFocused ? pal.accent : pal.muted};`);
+    }
+
+    _scheduleIndicatorSync() {
+        if (this._indicatorIdleId)
+            return;
+        this._indicatorIdleId = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+            this._indicatorIdleId = 0;
+            this._positionTabIndicator(false);
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _measureTabBtn(tabId) {
+        const btn = this.tabButtons?.get(tabId);
+        if (!btn || !this._tabBarStack)
+            return null;
+        const b0 = btn.get_allocation_box();
+        const w = Math.round(b0.get_width());
+        const h = Math.round(b0.get_height());
+        if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0)
+            return null;
+        let x = 0;
+        let y = 0;
+        let cur = btn;
+        while (cur && cur !== this._tabBarStack) {
+            const b = cur.get_allocation_box();
+            x += b.get_x();
+            y += b.get_y();
+            cur = cur.get_parent();
+        }
+        if (cur !== this._tabBarStack || !Number.isFinite(x) || !Number.isFinite(y))
+            return null;
+        return {x: Math.round(x), y: Math.round(y), w, h};
+    }
+
+    _positionTabIndicator(animate) {
+        if (!this._tabIndicator)
+            return;
+        const rect = this._measureTabBtn(this.tab);
+        if (!rect)
+            return;
+
+        this._tabIndicator.remove_all_transitions();
+        if (!animate || !this._tabIndicator.visible || !this._animationsEnabled()) {
+            this._indicatorAnimating = false;
+            this._tabIndicator.set_position(rect.x, rect.y);
+            this._tabIndicator.set_size(rect.w, rect.h);
+            this._tabIndicator.visible = true;
+            return;
+        }
+
+        const gen = this._animGen;
+        this._indicatorAnimating = true;
+        this._tabIndicator.ease({
+            x: rect.x,
+            y: rect.y,
+            width: rect.w,
+            height: rect.h,
+            duration: TAB_ANIM_MS,
+            mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+            onStopped: () => {
+                if (this._animGen === gen)
+                    this._indicatorAnimating = false;
+            },
+        });
+    }
+
+    _syncTabStyles(animateIndicator = false) {
+        const pal = this._palette;
+        if (!pal || !this.tabButtons) return;
+        for (const [id, btn] of this.tabButtons) {
+            const active = id === this.tab;
+            if (active) btn.add_style_pseudo_class('checked');
+            else btn.remove_style_pseudo_class('checked');
+            btn.set_style(
+                `color: ${active ? pal.accent : pal.muted}; ` +
+                `font-weight: ${active ? '700' : '500'};`
+            );
+        }
+        this._positionTabIndicator(animateIndicator);
+    }
+
+    _cancelTabAnim() {
+        this._animGen += 1;
+        this._indicatorAnimating = false;
+        this._tabIndicator?.remove_all_transitions();
+        if (this.scroll) {
+            this.scroll.remove_all_transitions();
+            this.scroll.opacity = 255;
+            this.scroll.translation_x = 0;
+        }
     }
 
     _build() {
@@ -203,10 +377,19 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
             x_expand: true,
             style_class: 'nd-search',
         });
-        this.search.set_primary_icon(new St.Icon({
+        this._searchIcon = new St.Icon({
             icon_name: 'edit-find-symbolic',
             style_class: 'nd-search-icon',
-        }));
+        });
+        this.search.set_primary_icon(this._searchIcon);
+        this.search.clutter_text.connect('key-focus-in', () => {
+            this._searchFocused = true;
+            this._syncSearchStyle();
+        });
+        this.search.clutter_text.connect('key-focus-out', () => {
+            this._searchFocused = false;
+            this._syncSearchStyle();
+        });
         this.search.clutter_text.connect('text-changed', () => {
             if (this.suppressSearch) return;
             this.page = 0;
@@ -239,7 +422,7 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
         );
         topBar.add_child(this.pauseBtn);
 
-        const prefsBtn = makeIconButton(
+        this._prefsBtn = makeIconButton(
             'emblem-system-symbolic',
             'Preferências',
             () => {
@@ -248,21 +431,43 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
             },
             'nd-top-btn'
         );
-        topBar.add_child(prefsBtn);
+        topBar.add_child(this._prefsBtn);
 
-        const closeBtn = makeIconButton(
+        this._closeBtn = makeIconButton(
             'window-close-symbolic',
             'Fechar',
             () => this.close(),
             'nd-top-btn'
         );
-        topBar.add_child(closeBtn);
+        topBar.add_child(this._closeBtn);
         root.add_child(topBar);
 
-        // Row 2: Segmented Tab Bar
-        const tabWrap = new St.Bin({style_class: 'nd-tabbar', x_expand: true});
+        // Row 2: Segmented Tab Bar with sliding Material 3 pill indicator
+        this._tabWrap = new St.Bin({style_class: 'nd-tabbar', x_expand: true});
+        this._tabBarStack = new St.Widget({
+            layout_manager: new Clutter.BinLayout(),
+            x_expand: true,
+        });
+        this._tabIndicatorLayer = new St.Widget({
+            layout_manager: new Clutter.FixedLayout(),
+            x_expand: true,
+            y_expand: true,
+            x_align: Clutter.ActorAlign.FILL,
+            y_align: Clutter.ActorAlign.FILL,
+            reactive: false,
+        });
+        this._tabIndicator = new St.Widget({
+            style_class: 'nd-tab-indicator',
+            reactive: false,
+            visible: false,
+        });
+        this._tabIndicatorLayer.add_child(this._tabIndicator);
+        this._tabBarStack.add_child(this._tabIndicatorLayer);
+
         const {grid: tabGrid, layout: tabLayout} = makeHomogeneousGrid(4, 0);
-        tabWrap.set_child(tabGrid);
+        this._tabGrid = tabGrid;
+        this._tabBarStack.add_child(tabGrid);
+        this._tabWrap.set_child(this._tabBarStack);
         this.tabButtons = new Map();
         TABS.forEach((def, index) => {
             const inner = new St.BoxLayout({
@@ -295,7 +500,11 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
             tabLayout.attach(btn, index, 0, 1, 1);
             this.tabButtons.set(def.id, btn);
         });
-        root.add_child(tabWrap);
+        this._tabAllocSignalId = tabGrid.connect('notify::allocation', () => {
+            if (!this._indicatorAnimating)
+                this._scheduleIndicatorSync();
+        });
+        root.add_child(this._tabWrap);
 
         // Row 3: Section sub-header (used on Histórico tab)
         this.sectionBar = new St.BoxLayout({style_class: 'nd-section-bar', x_expand: true});
@@ -346,11 +555,12 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
 
         // Row 3b: GIF copy mode sub-header (used on GIFs tab)
         this.gifBar = new St.BoxLayout({style_class: 'nd-section-bar', x_expand: true});
-        this.gifBar.add_child(new St.Label({
+        this._gifBarTitle = new St.Label({
             text: 'Copiar GIF como',
             style_class: 'nd-section-title',
             y_align: Clutter.ActorAlign.CENTER,
-        }));
+        });
+        this.gifBar.add_child(this._gifBarTitle);
         this.gifBar.add_child(new St.Widget({x_expand: true}));
         const gifModeBox = new St.BoxLayout({style_class: 'nd-filter-pills', y_align: Clutter.ActorAlign.CENTER});
         this.gifModeFileBtn = new St.Button({
@@ -376,7 +586,13 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
         this.gifBar.add_child(gifModeBox);
         root.add_child(this.gifBar);
 
-        // Row 4: Scrollable content area
+        // Row 4: Clipped scrollable content area for smooth tab transitions
+        this._scrollClip = new St.Bin({
+            x_expand: true,
+            x_align: Clutter.ActorAlign.FILL,
+            y_align: Clutter.ActorAlign.FILL,
+            clip_to_allocation: true,
+        });
         this.scroll = new St.ScrollView({
             style_class: 'nd-scroll',
             overlay_scrollbars: true,
@@ -390,7 +606,8 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
             x_expand: true,
         });
         this.scroll.set_child(this.rows);
-        root.add_child(this.scroll);
+        this._scrollClip.set_child(this.scroll);
+        root.add_child(this._scrollClip);
 
         // Row 5: Kaomoji bottom category pill bar (Windows 11 style)
         this.categoryBar = new St.BoxLayout({style_class: 'nd-catbar', x_expand: true});
@@ -415,6 +632,7 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
 
         // Row 6: Footer status + pagination
         const footer = new St.BoxLayout({style_class: 'nd-footer', x_expand: true});
+        this._footer = footer;
         this.statusLabel = new St.Label({
             text: '',
             style_class: 'nd-status',
@@ -498,10 +716,12 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
         this.suppressSearch = false;
         this.scroll.vadjustment.value = 0;
         this._syncHeaderState();
+        this._syncTabStyles(false);
         this.initialKeyFocus = this.search;
         if (!super.open()) return false;
         this.isOpen = true;
         this.render();
+        this._scheduleIndicatorSync();
         this.search.grab_key_focus();
         return true;
     }
@@ -509,11 +729,14 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
     close() {
         if (!this.isOpen) return;
         this.isOpen = false;
+        this._cancelTabAnim();
         this.cancelMedia();
         super.close();
     }
 
     selectTab(tabId) {
+        const prevTab = this.tab;
+        const changed = prevTab !== tabId;
         this.cancelMedia();
         this.tab = tabId;
         this.page = 0;
@@ -524,7 +747,26 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
         this.search.set_text('');
         this.suppressSearch = false;
         this.scroll.vadjustment.value = 0;
+
+        this._animGen += 1;
+        this._syncTabStyles(changed && this.isOpen);
         this.render();
+
+        if (changed && this.isOpen && this._animationsEnabled()) {
+            const prevIdx = TAB_INDEX.get(prevTab) ?? 0;
+            const nextIdx = TAB_INDEX.get(tabId) ?? 0;
+            const dir = nextIdx >= prevIdx ? 1 : -1;
+            this.scroll.remove_all_transitions();
+            this.scroll.opacity = 0;
+            this.scroll.translation_x = dir * 24;
+            this.scroll.ease({
+                opacity: 255,
+                translation_x: 0,
+                duration: 200,
+                mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+            });
+        }
+
         if (this.isOpen) {
             this.search.grab_key_focus();
             if (tabId === 'gif') this.searchGifs();
@@ -539,6 +781,17 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
             : 'media-playback-pause-symbolic';
         if (paused) this.pauseBtn.add_style_class_name('nd-paused-btn');
         else this.pauseBtn.remove_style_class_name('nd-paused-btn');
+        const pal = this._palette;
+        if (pal) {
+            if (paused) {
+                this.pauseBtn.set_style(
+                    `background-color: ${hexToRgbaCss(pal.secondary, pal.light ? 0.24 : 0.22)}; ` +
+                    `border: 1px solid ${hexToRgbaCss(pal.secondary, 0.45)}; color: ${pal.secondary};`
+                );
+            } else {
+                this.pauseBtn.set_style(`${bocchiCardCss(pal)} color: ${pal.fg};`);
+            }
+        }
     }
 
     _filteredHistory() {
@@ -577,13 +830,8 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
 
         this.filterBox.visible = hasPins;
         this.filterPinnedBtn.label = `Fixados (${this.store.pins.length})`;
-        if (this.historyFilter === 'all') {
-            this.filterAllBtn.add_style_pseudo_class('checked');
-            this.filterPinnedBtn.remove_style_pseudo_class('checked');
-        } else {
-            this.filterAllBtn.remove_style_pseudo_class('checked');
-            this.filterPinnedBtn.add_style_pseudo_class('checked');
-        }
+        this._stylePill(this.filterAllBtn, this.historyFilter === 'all');
+        this._stylePill(this.filterPinnedBtn, this.historyFilter === 'pinned');
         this.clearBtn.visible = this.store.history.length > 0 && this.historyFilter === 'all';
 
         const query = this.search.get_text().trim();
@@ -621,11 +869,32 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
         this._updateStatus(total);
     }
 
+    _stylePill(btn, active) {
+        if (active) btn.add_style_pseudo_class('checked');
+        else btn.remove_style_pseudo_class('checked');
+        const pal = this._palette;
+        if (!pal) return;
+        if (active) {
+            btn.set_style(
+                `background-color: ${pal.accent}; color: ${contrastOnHex(pal.accent)}; ` +
+                'border: none; font-weight: 700;'
+            );
+        } else {
+            btn.set_style(
+                `background-color: ${hexToRgbaCss(pal.cardAlt, pal.light ? 0.85 : 0.65)}; ` +
+                `color: ${pal.muted}; border: none; font-weight: 600;`
+            );
+        }
+    }
+
     _createHistoryCard(item, pinned) {
+        const pal = this._palette;
         const card = new St.BoxLayout({
             style_class: pinned ? 'nd-card nd-card-pinned' : 'nd-card',
             x_expand: true,
         });
+        if (pal)
+            card.set_style(pinned ? bocchiAccentCardCss(pal) : bocchiCardCss(pal));
 
         const mainBtn = new St.Button({
             style_class: 'nd-card-main',
@@ -645,16 +914,19 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
                 y_align: Clutter.ActorAlign.CENTER,
             });
             const title = new St.Label({text: item.title, style_class: 'nd-card-title'});
+            if (pal) title.set_style(`color: ${pal.fg};`);
             title.clutter_text.ellipsize = Pango.EllipsizeMode.END;
             info.add_child(title);
             const parts = [];
             if (item.width && item.height) parts.push(`${item.width} × ${item.height}`);
             if (item.size) parts.push(formatBytes(item.size));
             if (parts.length) {
-                info.add_child(new St.Label({
+                const sub = new St.Label({
                     text: parts.join('  ·  '),
                     style_class: 'nd-card-sub',
-                }));
+                });
+                if (pal) sub.set_style(`color: ${pal.muted};`);
+                info.add_child(sub);
             }
             box.add_child(info);
             mainBtn.set_child(box);
@@ -666,6 +938,7 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
                 x_align: Clutter.ActorAlign.START,
                 y_align: Clutter.ActorAlign.CENTER,
             });
+            if (pal) label.set_style(`color: ${pal.fg};`);
             label.clutter_text.line_wrap = true;
             label.clutter_text.line_wrap_mode = Pango.WrapMode.WORD_CHAR;
             label.clutter_text.ellipsize = Pango.EllipsizeMode.END;
@@ -691,6 +964,14 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
             },
             pinned ? 'nd-card-action nd-pin-active' : 'nd-card-action'
         );
+        if (pal && pinned) {
+            pinBtn.set_style(
+                `background-color: ${hexToRgbaCss(pal.accent, pal.light ? 0.24 : 0.22)}; ` +
+                `color: ${pal.accent};`
+            );
+        } else if (pal) {
+            pinBtn.set_style(`color: ${pal.muted};`);
+        }
         const delBtn = makeIconButton(
             'user-trash-symbolic',
             'Remover item',
@@ -702,6 +983,7 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
             },
             'nd-card-action nd-delete-btn'
         );
+        if (pal) delBtn.set_style(`color: ${pal.muted};`);
         actions.add_child(pinBtn);
         actions.add_child(delBtn);
         card.add_child(actions);
@@ -765,10 +1047,8 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
     }
 
     _renderKaomojis() {
-        for (const [id, btn] of this.categoryButtons) {
-            if (id === this.kaomojiCategory) btn.add_style_pseudo_class('checked');
-            else btn.remove_style_pseudo_class('checked');
-        }
+        for (const [id, btn] of this.categoryButtons)
+            this._stylePill(btn, id === this.kaomojiCategory);
 
         const query = normalize(this.search.get_text().trim());
         const terms = query ? query.split(/\s+/) : [];
@@ -813,6 +1093,7 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
     }
 
     _createKaomojiTile(value) {
+        const pal = this._palette;
         const display = value.replace(/\n/g, ' ');
         const label = new St.Label({
             text: display,
@@ -820,6 +1101,7 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
             x_align: Clutter.ActorAlign.CENTER,
             y_align: Clutter.ActorAlign.CENTER,
         });
+        if (pal) label.set_style(`color: ${pal.fg};`);
         label.clutter_text.single_line_mode = true;
         label.clutter_text.ellipsize = Pango.EllipsizeMode.END;
         const btn = new St.Button({
@@ -829,6 +1111,7 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
             x_expand: true,
             style_class: 'nd-kaomoji-tile',
         });
+        if (pal) btn.set_style(bocchiCardCss(pal));
         btn.connect('clicked', () => this.copyKaomoji(value));
         return btn;
     }
@@ -904,10 +1187,13 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
     }
 
     _addGroupLabel(text) {
-        this.rows.add_child(new St.Label({text, style_class: 'nd-group-label'}));
+        const lbl = new St.Label({text, style_class: 'nd-group-label'});
+        if (this._palette) lbl.set_style(`color: ${this._palette.muted};`);
+        this.rows.add_child(lbl);
     }
 
     _addEmptyState(iconName, title, subtitle, action = null) {
+        const pal = this._palette;
         const box = new St.BoxLayout({
             orientation: Clutter.Orientation.VERTICAL,
             style_class: 'nd-empty-box',
@@ -916,18 +1202,36 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
             x_align: Clutter.ActorAlign.CENTER,
             y_align: Clutter.ActorAlign.CENTER,
         });
-        box.add_child(new St.Icon({icon_name: iconName, style_class: 'nd-empty-icon'}));
-        box.add_child(new St.Label({
+        const badge = new St.Bin({
+            style_class: 'nd-empty-badge',
+            x_align: Clutter.ActorAlign.CENTER,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        const icon = new St.Icon({icon_name: iconName, icon_size: 22, style_class: 'nd-empty-icon'});
+        if (pal) {
+            badge.set_style(
+                `background-color: ${hexToRgbaCss(pal.accent, pal.light ? 0.16 : 0.14)}; ` +
+                `border: 1px solid ${hexToRgbaCss(pal.accent, 0.22)};`
+            );
+            icon.set_style(`color: ${pal.accent};`);
+        }
+        badge.set_child(icon);
+        box.add_child(badge);
+
+        const titleLbl = new St.Label({
             text: title,
             style_class: 'nd-empty-title',
             x_align: Clutter.ActorAlign.CENTER,
-        }));
+        });
+        if (pal) titleLbl.set_style(`color: ${pal.fg};`);
+        box.add_child(titleLbl);
         if (subtitle) {
             const sub = new St.Label({
                 text: subtitle,
                 style_class: 'nd-empty-sub',
                 x_align: Clutter.ActorAlign.CENTER,
             });
+            if (pal) sub.set_style(`color: ${pal.muted};`);
             sub.clutter_text.line_wrap = true;
             box.add_child(sub);
         }
@@ -938,6 +1242,11 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
                 style_class: 'nd-accent-btn',
                 x_align: Clutter.ActorAlign.CENTER,
             });
+            if (pal) {
+                btn.set_style(
+                    `background-color: ${pal.accent}; color: ${contrastOnHex(pal.accent)}; border: none;`
+                );
+            }
             btn.connect('clicked', action.callback);
             box.add_child(btn);
         }
@@ -983,13 +1292,8 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
 
     _syncGifMode() {
         const mode = this.settings.get_string('gif-copy-mode') === 'link' ? 'link' : 'file';
-        if (mode === 'link') {
-            this.gifModeLinkBtn.add_style_pseudo_class('checked');
-            this.gifModeFileBtn.remove_style_pseudo_class('checked');
-        } else {
-            this.gifModeLinkBtn.remove_style_pseudo_class('checked');
-            this.gifModeFileBtn.add_style_pseudo_class('checked');
-        }
+        this._stylePill(this.gifModeLinkBtn, mode === 'link');
+        this._stylePill(this.gifModeFileBtn, mode !== 'link');
     }
 
     async copyGifBytes(bytes, title, cancellable = null) {

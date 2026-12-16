@@ -2,6 +2,7 @@ import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GObject from 'gi://GObject';
 import Pango from 'gi://Pango';
+import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as ModalDialog from 'resource:///org/gnome/shell/ui/modalDialog.js';
@@ -9,6 +10,13 @@ import {Cards} from './cards.js';
 import {listImages} from './catalog.js';
 import {favoriteKey, getFavorites, isFavorite, listFavorites, toggleFavorite} from './favorites.js';
 import {position} from './model.js';
+import {
+    bocchiCardCss,
+    bocchiSurfaceCss,
+    contrastOnHex,
+    hexToRgbaCss,
+    PaletteWatcher,
+} from './palette.js';
 import {activateWallpaperItem} from './rotation.js';
 import {configuredFolder} from './wallpaper.js';
 import {currentUri} from './background.js';
@@ -31,8 +39,11 @@ export const Carousel = GObject.registerClass(class Carousel extends ModalDialog
         this.loading = false;
         this.workshopEnabled = this.settings.get_boolean('engine-enabled') && hasEngine();
         this.closed = true;
+        this._paletteWatcher = new PaletteWatcher(pal => this._applyPalette(pal), 'Wallpaper Carousel');
+        this._palette = this._paletteWatcher.palette;
         this._build();
         this._setupGlass();
+        this._applyPalette(this._palette);
         this._favChangedId = this.settings.connect('changed::favorites', () => this._updateShuffleButton());
         this.connect('closed', () => {
             this.closed = true;
@@ -41,6 +52,8 @@ export const Carousel = GObject.registerClass(class Carousel extends ModalDialog
         this.connect('destroy', () => {
             if (this._favChangedId) this.settings.disconnect(this._favChangedId);
             this._favChangedId = 0;
+            this._paletteWatcher?.destroy();
+            this._paletteWatcher = null;
             this.cancel?.cancel();
             this.popModal();
             this.cards.destroy();
@@ -73,21 +86,76 @@ export const Carousel = GObject.registerClass(class Carousel extends ModalDialog
             x_align: Clutter.ActorAlign.CENTER,
             y_align: Clutter.ActorAlign.END,
         });
+        this._surface = this.contentLayout.get_parent();
+        this._surface.set_offscreen_redirect(Clutter.OffscreenRedirect.AUTOMATIC_FOR_OPACITY);
+        this._blur = new Shell.BlurEffect({
+            mode: Shell.BlurMode.BACKGROUND,
+            radius: 32,
+        });
+        this._surface.add_effect_with_name('wc-glass', this._blur);
+    }
+
+    _applyPalette(pal) {
+        this._palette = pal;
+        if (!pal) return;
+        const glass = !St.Settings.get().high_contrast;
+        if (this._surface) {
+            const bgCss = glass
+                ? bocchiSurfaceCss(pal, 0.82, 0.92)
+                : `background-color: ${pal.surface}; border: 1px solid ${hexToRgbaCss(pal.fg, 0.16)};`;
+            this._surface.set_style(`${bgCss} border-radius: 20px;`);
+        }
+        if (this._blur) {
+            this._blur.brightness = pal.light ? 1.0 : 0.86;
+            this._blur.enabled = glass;
+        }
+        this._titleLabel?.set_style(`color: ${pal.fg};`);
+        this._syncSourcePills();
+        const iconCss = `${bocchiCardCss(pal)} color: ${pal.fg};`;
+        for (const btn of [this.shuffleButton, this._prefsBtn, this._closeBtn])
+            btn?.set_style(iconCss);
+        this.caption?.set_style(`color: ${pal.fg};`);
+        this.hint?.set_style(`color: ${pal.muted};`);
+        this.applyButton?.set_style(
+            `background-color: ${pal.accent}; color: ${contrastOnHex(pal.accent)}; border: none;`
+        );
+        this.cards?.setPalette(pal);
+    }
+
+    _syncSourcePills() {
+        const pal = this._palette;
+        if (!pal || !this.sources) return;
+        for (const [id, button] of this.sources) {
+            const active = this.currentSource === id;
+            button.checked = active;
+            if (active) {
+                button.set_style(
+                    `background-color: ${pal.accent}; color: ${contrastOnHex(pal.accent)}; ` +
+                    'border: none; font-weight: 700;'
+                );
+            } else {
+                button.set_style(
+                    `background-color: ${hexToRgbaCss(pal.cardAlt, pal.light ? 0.88 : 0.72)}; ` +
+                    `color: ${pal.muted}; border: none; font-weight: 600;`
+                );
+            }
+        }
     }
 
     _build() {
         const top = new St.BoxLayout({x_expand: true, style_class: 'wc-toolbar'});
-        top.add_child(new St.Label({text: 'Wallpapers', style_class: 'wc-title', x_expand: true,
-            y_align: Clutter.ActorAlign.CENTER}));
+        this._titleLabel = new St.Label({text: 'Wallpapers', style_class: 'wc-title', x_expand: true,
+            y_align: Clutter.ActorAlign.CENTER});
+        top.add_child(this._titleLabel);
         this.sources = new Map();
         for (const [source, label] of [['local', 'Imagens'], ['workshop', 'Workshop'], ['favorites', 'Favoritos']]) {
-            const button = new St.Button({label, style_class: 'button wc-pill', can_focus: true});
+            const button = new St.Button({label, style_class: 'wc-pill', can_focus: true});
             button.connect('clicked', () => this._loadSource(source));
             this.sources.set(source, button);
             top.add_child(button);
         }
         this.setWorkshopEnabled(this.workshopEnabled);
-        this.shuffleButton = new St.Button({style_class: 'button wc-icon', can_focus: true,
+        this.shuffleButton = new St.Button({style_class: 'wc-icon', can_focus: true,
             accessible_name: 'Sortear favorito', child: new St.Icon({icon_name: 'media-playlist-shuffle-symbolic'})});
         this.shuffleButton.connect('clicked', () => {
             if (!this.onShuffle) return;
@@ -96,14 +164,14 @@ export const Carousel = GObject.registerClass(class Carousel extends ModalDialog
         });
         top.add_child(this.shuffleButton);
         this._updateShuffleButton();
-        const prefs = new St.Button({style_class: 'button wc-icon', can_focus: true,
+        this._prefsBtn = new St.Button({style_class: 'wc-icon', can_focus: true,
             accessible_name: 'Preferências', child: new St.Icon({icon_name: 'emblem-system-symbolic'})});
-        prefs.connect('clicked', () => { this.close(); this.preferences(); });
-        top.add_child(prefs);
-        const close = new St.Button({style_class: 'button wc-icon', can_focus: true,
+        this._prefsBtn.connect('clicked', () => { this.close(); this.preferences(); });
+        top.add_child(this._prefsBtn);
+        this._closeBtn = new St.Button({style_class: 'wc-icon', can_focus: true,
             accessible_name: 'Fechar', child: new St.Icon({icon_name: 'window-close-symbolic'})});
-        close.connect('clicked', () => this.close());
-        top.add_child(close);
+        this._closeBtn.connect('clicked', () => this.close());
+        top.add_child(this._closeBtn);
         this.contentLayout.add_child(top);
         this.cardsStage = new St.Widget({style_class: 'wc-stage', clip_to_allocation: true});
         this.contentLayout.add_child(this.cardsStage);
@@ -136,7 +204,7 @@ export const Carousel = GObject.registerClass(class Carousel extends ModalDialog
 
         this.applyButton = new St.Button({
             label: 'Aplicar',
-            style_class: 'button wc-apply',
+            style_class: 'wc-apply',
             can_focus: true,
             y_align: Clutter.ActorAlign.CENTER,
         });
@@ -256,8 +324,7 @@ export const Carousel = GObject.registerClass(class Carousel extends ModalDialog
         const cancel = this.cancel;
         const workshop = source === 'workshop';
         const favorites = source === 'favorites';
-        for (const [id, button] of this.sources)
-            button.checked = source === id;
+        this._syncSourcePills();
         this.caption.text = favorites ? 'Carregando favoritos…'
             : (workshop ? 'Carregando Workshop…' : 'Carregando imagens…');
         this.hint.text = '';

@@ -344,6 +344,14 @@ install_local_assets() {
   cp -a "$ROOT/icons/WhiteSur-Graphite-Teal" "$ICONS_DIR/WhiteSur-Graphite-Teal"
   ok "Base de ícones dinâmicos WhiteSur instalada."
 
+  if [[ -x "$ROOT/scripts/sync-shared.sh" ]]; then
+    bash "$ROOT/scripts/sync-shared.sh"
+  elif [[ -f "$ROOT/shared/palette.js" ]]; then
+    for u in "$EXT_UUID" "$CLIPBOARD_UUID" "$ISLAND_UUID"; do
+      [[ -d "$ROOT/extension/$u" ]] && cp -f "$ROOT/shared/palette.js" "$ROOT/extension/$u/palette.js"
+    done
+  fi
+
   rm -rf "${EXT_DIR:?}/$EXT_UUID"
   cp -a "$ROOT/extension/$EXT_UUID" "$EXT_DIR/$EXT_UUID"
   glib-compile-schemas --strict "$EXT_DIR/$EXT_UUID/schemas"

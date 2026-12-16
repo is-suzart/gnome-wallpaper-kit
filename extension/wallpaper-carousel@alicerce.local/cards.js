@@ -3,15 +3,33 @@ import Gio from 'gi://Gio';
 import Graphene from 'gi://Graphene';
 import St from 'gi://St';
 import {geometry, neighbours} from './model.js';
+import {hexToRgbaCss} from './palette.js';
 
 export class Cards {
     constructor(parent, choose, isFavorite = () => false) {
         this.parent = parent;
         this.choose = choose;
         this.isFavorite = isFavorite;
+        this.palette = null;
         this.items = [];
         this.cards = new Map();
         this.dead = false;
+    }
+
+    setPalette(pal) {
+        this.palette = pal;
+        for (const [n, card] of this.cards)
+            this._styleCard(card, n === this.index);
+    }
+
+    _styleCard(card, selected) {
+        const pal = this.palette;
+        if (!pal) return;
+        const bg = hexToRgbaCss(pal.card, pal.light ? 0.90 : 0.78);
+        const border = selected
+            ? pal.accent
+            : hexToRgbaCss(pal.fg, pal.light ? 0.14 : 0.12);
+        card.actor.set_style(`background-color: ${bg}; border: 2px solid ${border};`);
     }
 
     refreshFavorite(n) {
@@ -62,6 +80,7 @@ export class Cards {
                 card.actor.add_style_pseudo_class('selected');
             else
                 card.actor.remove_style_pseudo_class('selected');
+            this._styleCard(card, n === index);
         }
         const ordered = [...this.cards.keys()].sort((a, b) => Math.abs(b - index) - Math.abs(a - index));
         for (const n of ordered)

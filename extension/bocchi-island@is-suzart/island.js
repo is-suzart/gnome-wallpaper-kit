@@ -7,14 +7,17 @@ import {MprisManager} from './mpris.js';
 import {OverviewView} from './overviewView.js';
 import {hexToRgbaCss, PaletteWatcher} from './palette.js';
 import {SettingsView} from './settingsView.js';
+import {SystemService} from './systemService.js';
+import {SystemView} from './systemView.js';
 import {WeatherService, wmoInfo} from './weatherService.js';
 import {WeatherView} from './weatherView.js';
 
 const TABS = [
-    {id: 'overview', label: 'Overview', icon: 'view-grid-symbolic'},
-    {id: 'media', label: 'Media', icon: 'audio-x-generic-symbolic'},
-    {id: 'weather', label: 'Weather', icon: 'weather-clear-symbolic'},
-    {id: 'settings', label: 'Settings', icon: 'emblem-system-symbolic'},
+    {id: 'overview', label: 'Início', icon: 'view-grid-symbolic'},
+    {id: 'media', label: 'Mídia', icon: 'audio-x-generic-symbolic'},
+    {id: 'weather', label: 'Clima', icon: 'weather-clear-symbolic'},
+    {id: 'system', label: 'Sistema', icon: 'utilities-system-monitor-symbolic'},
+    {id: 'settings', label: 'Ajustes', icon: 'emblem-system-symbolic'},
 ];
 
 const TAB_INDEX = new Map(TABS.map((t, i) => [t.id, i]));
@@ -54,6 +57,9 @@ export class BocchiIsland {
             this._overviewView?.updateWeather(data);
             this._updateBarWeather(data);
         });
+        this._system = new SystemService(state => {
+            this._systemView?.update(state);
+        });
 
         this._overviewView = new OverviewView({
             dateMenu: this._dateMenu,
@@ -64,6 +70,11 @@ export class BocchiIsland {
         });
         this._mediaView = new MediaView(this._mpris, this._palette);
         this._weatherView = new WeatherView(this._weather, this._palette);
+        this._systemView = new SystemView(
+            this._system,
+            this._palette,
+            () => this._dateMenu?.menu?.close()
+        );
         this._settingsView = new SettingsView(
             this._palette,
             () => this._dateMenu?.menu?.close(),
@@ -73,6 +84,7 @@ export class BocchiIsland {
         this._views.set('overview', this._overviewView);
         this._views.set('media', this._mediaView);
         this._views.set('weather', this._weatherView);
+        this._views.set('system', this._systemView);
         this._views.set('settings', this._settingsView);
 
         this._mountIntoDateMenu();
@@ -201,10 +213,8 @@ export class BocchiIsland {
                 this._weather.refresh(false);
             } else {
                 this._cancelAnimations();
-                this._overviewView.setVisible(false);
-                this._mediaView.setVisible(false);
-                this._weatherView.setVisible(false);
-                this._settingsView.setVisible(false);
+                for (const view of this._views.values())
+                    view.setVisible(false);
             }
         });
     }
@@ -475,10 +485,8 @@ export class BocchiIsland {
         if (this._divider)
             this._divider.set_style(`background-color: ${hexToRgbaCss(palette.fg, palette.light ? 0.10 : 0.08)};`);
         this._syncTabStyles(false);
-        this._overviewView.applyPalette(palette);
-        this._mediaView.applyPalette(palette);
-        this._weatherView.applyPalette(palette);
-        this._settingsView.applyPalette(palette);
+        for (const view of this._views.values())
+            view.applyPalette(palette);
     }
 
     destroy() {
@@ -512,11 +520,13 @@ export class BocchiIsland {
 
         this._mediaView.destroy();
         this._weatherView.destroy();
+        this._systemView.destroy();
         this._settingsView.destroy();
         if (this.root) {
             this.root.destroy();
             this.root = null;
         }
+        this._system.destroy();
         this._weather.destroy();
         this._mpris.destroy();
         this._paletteWatcher.destroy();

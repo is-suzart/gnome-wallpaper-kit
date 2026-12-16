@@ -51,10 +51,10 @@ SETUP_EXTENSIONS = (
 PRESETS = {
     "desktop": {
         "title": "Desktop",
-        "subtitle": "Pílulas · Dual · Vidro · Sidebar Accent",
+        "subtitle": "Pílulas · Dual · Vidro · Bento Flutuante",
         "style": {
             "panel": "pills", "colors": "dual", "intensity": "balanced",
-            "polarity": "dark", "surface": "glass", "gtk_sidebar": "colorful",
+            "polarity": "dark", "surface": "glass", "gtk_sidebar": "bento",
             "window_buttons": "graphite", "border_width": 2,
         },
     },
@@ -116,8 +116,9 @@ SURFACE_ITEMS = [
     ("solid", "Sólido Leve (economiza bateria)"),
 ]
 SIDEBAR_ITEMS = [
-    ("colorful", "Accent preenchido (colorido)"),
+    ("bento", "Bento Flutuante (cards Bocchi Material)"),
     ("clean", "Escura discreta (minimalista)"),
+    ("colorful", "Accent preenchido (colorido)"),
 ]
 BUTTON_STYLE_ITEMS = [
     ("graphite", "Graphite (padrão)"),
@@ -497,17 +498,23 @@ class DesktopPreview(Gtk.DrawingArea):
                     cr.set_source_rgba(1, 1, 1, 0.22 if kind != "close" else 0.35)
                     cr.fill()
 
-            # Sidebar (colorful vs clean!)
+            # Sidebar (bento | clean | colorful)
+            sb_mode = style["gtk_sidebar"]
             sb_x, sb_y = win_x + 7, win_y + 30
             sb_w, sb_h = min(84, win_w * 0.30), win_h - 38
-            rounded_rect(cr, sb_x, sb_y, sb_w, sb_h, 8)
-            is_clean = style["gtk_sidebar"] == "clean"
-            cr.set_source_rgb(*hex_to_rgb_f(bar_hex if is_clean else acc_hex))
+            rounded_rect(cr, sb_x, sb_y, sb_w, sb_h, 9 if sb_mode == "bento" else 8)
+            is_neutral = sb_mode in ("bento", "clean")
+            cr.set_source_rgb(*hex_to_rgb_f(bar_hex if is_neutral else acc_hex))
             cr.fill()
+            if sb_mode == "bento":
+                rounded_rect(cr, sb_x + 0.5, sb_y + 0.5, sb_w - 1, sb_h - 1, 9)
+                cr.set_source_rgba(1, 1, 1, 0.14)
+                cr.set_line_width(1.0)
+                cr.stroke()
 
             # Selected row in sidebar
             rounded_rect(cr, sb_x + 5, sb_y + 6, sb_w - 10, 16, 6)
-            if is_clean:
+            if is_neutral:
                 cr.set_source_rgba(*hex_to_rgb_f(acc_hex), 0.24)
             else:
                 cr.set_source_rgb(*hex_to_rgb_f(bg_hex))
@@ -520,11 +527,23 @@ class DesktopPreview(Gtk.DrawingArea):
                 rounded_rect(cr, sb_x + 12, ry, sb_w - 28, 4, 2)
                 if row_i == 0:
                     cr.set_source_rgb(*hex_to_rgb_f(acc_hex))
-                elif is_clean:
+                elif is_neutral:
                     cr.set_source_rgba(1, 1, 1, 0.65)
                 else:
                     cr.set_source_rgba(0, 0, 0, 0.65)
                 cr.fill()
+
+            # Right Bento content card in preview when gtk_sidebar == bento
+            if sb_mode == "bento":
+                cx0 = sb_x + sb_w + 7
+                cw0 = win_x + win_w - cx0 - 7
+                rounded_rect(cr, cx0, sb_y, cw0, sb_h, 9)
+                cr.set_source_rgba(*hex_to_rgb_f(bar_hex), 0.82)
+                cr.fill()
+                rounded_rect(cr, cx0 + 0.5, sb_y + 0.5, cw0 - 1, sb_h - 1, 9)
+                cr.set_source_rgba(1, 1, 1, 0.12)
+                cr.set_line_width(1.0)
+                cr.stroke()
 
             # Folder icons in grid
             gx0 = sb_x + sb_w + 14
@@ -657,7 +676,11 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
         self.toast_overlay = Adw.ToastOverlay()
         self.set_content(self.toast_overlay)
 
-        self.split = Adw.NavigationSplitView()
+        self.split = Adw.NavigationSplitView(
+            min_sidebar_width=252,
+            max_sidebar_width=288,
+            sidebar_width_fraction=0.28,
+        )
         self.toast_overlay.set_child(self.split)
 
         # Sidebar navigation
@@ -668,6 +691,7 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
 
         self.nav_list = Gtk.ListBox()
         self.nav_list.add_css_class("navigation-sidebar")
+        self.nav_list.add_css_class("bocchi-sliding-sidebar")
         self.nav_list.set_selection_mode(Gtk.SelectionMode.SINGLE)
         self.nav_list.connect("row-selected", self._on_nav_selected)
 
@@ -683,17 +707,36 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
             ("carousel", "Carrossel e GDM", "preferences-desktop-wallpaper-symbolic"),
         ]
         self._page_keys = []
+        self._nav_idx = -1
+        self._nav_pill_rect = None
+        self._nav_anim = None
         for key, label, icon in pages_meta:
             row = Gtk.ListBoxRow()
             box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12,
                           margin_top=8, margin_bottom=8, margin_start=10, margin_end=10)
             box.append(Gtk.Image.new_from_icon_name(icon))
-            box.append(Gtk.Label(label=label, xalign=0))
+            lbl = Gtk.Label(label=label, xalign=0, ellipsize=3)
+            box.append(lbl)
             row.set_child(box)
             self.nav_list.append(row)
             self._page_keys.append(key)
 
-        sidebar_scroll = Gtk.ScrolledWindow(child=self.nav_list, vexpand=True)
+        self._nav_fixed = Gtk.Fixed(can_target=False)
+        self._nav_pill = Gtk.Box(can_target=False, can_focus=False, visible=False)
+        self._nav_pill.add_css_class("bocchi-nav-indicator")
+        self._nav_fixed.put(self._nav_pill, 0, 0)
+
+        self._nav_overlay = Gtk.Overlay(child=self._nav_fixed)
+        self._nav_overlay.add_overlay(self.nav_list)
+        self._nav_overlay.set_measure_overlay(self.nav_list, True)
+        self.nav_list.connect("map", lambda *_: GLib.idle_add(self._sync_nav_pill, False))
+        self.connect("notify::default-width", lambda *_: GLib.idle_add(self._sync_nav_pill, False))
+
+        sidebar_scroll = Gtk.ScrolledWindow(
+            child=self._nav_overlay,
+            vexpand=True,
+            hscrollbar_policy=Gtk.PolicyType.NEVER,
+        )
         sidebar_toolbar.set_content(sidebar_scroll)
         self.split.set_sidebar(Adw.NavigationPage.new(sidebar_toolbar, "Bocchi Tweaks"))
 
@@ -707,7 +750,10 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
         content_header.pack_end(refresh_btn)
         content_toolbar.add_top_bar(content_header)
 
-        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
+        self.stack = Gtk.Stack(
+            transition_type=Gtk.StackTransitionType.CROSSFADE,
+            transition_duration=200,
+        )
         self.preview = DesktopPreview(lambda: (self.style, self.buttons))
         self.swatch_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8, homogeneous=True)
         self._controls = {}
@@ -750,10 +796,61 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
         self._refresh_swatches()
         return GLib.SOURCE_REMOVE
 
+    def _measure_nav_row(self, row):
+        if row is None or not row.get_mapped() or not self._nav_overlay.get_mapped():
+            return None
+        ok, rect = row.compute_bounds(self._nav_overlay)
+        if not ok:
+            return None
+        w = rect.get_width()
+        h = rect.get_height()
+        if w <= 0 or h <= 0:
+            return None
+        return (rect.get_x(), rect.get_y(), w, h)
+
+    def _sync_nav_pill(self, animate=True):
+        row = self.nav_list.get_selected_row()
+        target = self._measure_nav_row(row)
+        if target is None:
+            return GLib.SOURCE_REMOVE
+
+        tx, ty, tw, th = target
+        if self._nav_anim is not None:
+            self._nav_anim.pause()
+            self._nav_anim = None
+
+        if not animate or self._nav_pill_rect is None or not self._nav_pill.get_visible():
+            self._nav_pill_rect = (tx, ty, tw, th)
+            self._nav_pill.set_size_request(max(1, round(tw)), max(1, round(th)))
+            self._nav_fixed.move(self._nav_pill, tx, ty)
+            self._nav_pill.set_visible(True)
+            return GLib.SOURCE_REMOVE
+
+        sx, sy, sw, sh = self._nav_pill_rect
+
+        def _tick(val):
+            cx = sx + (tx - sx) * val
+            cy = sy + (ty - sy) * val
+            cw = sw + (tw - sw) * val
+            ch = sh + (th - sh) * val
+            self._nav_pill_rect = (cx, cy, cw, ch)
+            self._nav_pill.set_size_request(max(1, round(cw)), max(1, round(ch)))
+            self._nav_fixed.move(self._nav_pill, cx, cy)
+
+        anim = Adw.TimedAnimation.new(
+            self._nav_pill, 0.0, 1.0, 220, Adw.CallbackAnimationTarget.new(_tick),
+        )
+        anim.set_easing(Adw.Easing.EASE_OUT_CUBIC)
+        self._nav_anim = anim
+        anim.play()
+        return GLib.SOURCE_REMOVE
+
     def _on_nav_selected(self, _lb, row):
         if row is None:
             return
         idx = row.get_index()
+        prev_idx = self._nav_idx
+        self._nav_idx = idx
         key = self._page_keys[idx]
         titles = {
             "overview": ("Visão Geral", "Prévia ao vivo e presets rápidos"),
@@ -769,6 +866,14 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
         title, sub = titles[key]
         self.content_title.set_title(title)
         self.content_title.set_subtitle(sub)
+        if prev_idx >= 0 and prev_idx != idx:
+            self.stack.set_transition_type(
+                Gtk.StackTransitionType.SLIDE_UP if idx > prev_idx else Gtk.StackTransitionType.SLIDE_DOWN
+            )
+            GLib.idle_add(self._sync_nav_pill, True)
+        else:
+            self.stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+            GLib.idle_add(self._sync_nav_pill, False)
         self.stack.set_visible_child_name(key)
 
     def _select_page(self, name):
@@ -1470,7 +1575,7 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
     def _build_windows_page(self):
         page = Adw.PreferencesPage()
         gtk_group = Adw.PreferencesGroup(title="Aparência das Janelas")
-        gtk_group.add(self._make_combo("Sidebar GTK (Nautilus / Ajustes)", "Preenchida na cor do wallpaper ou escura discreta.", SIDEBAR_ITEMS, "gtk_sidebar"))
+        gtk_group.add(self._make_combo("Sidebar GTK (Nautilus / Ajustes)", "Bento flutuante, discreta ou preenchida no accent.", SIDEBAR_ITEMS, "gtk_sidebar"))
         self.spin_border = Adw.SpinRow(
             title="Borda dinâmica da janela (Tiling Shell)",
             subtitle="Espessura em pixels (0 desativa a borda).",
@@ -1845,9 +1950,10 @@ class BocchiTweaksApp(Adw.Application):
             ".bocchi-sun-icon { color: #f4d35e; }\n"
             ".bocchi-moon-icon { color: #82bce7; }\n"
             ".bocchi-time-spin { min-width: 54px; }\n"
+            ".bocchi-nav-indicator { background-color: alpha(@accent_bg_color, 0.22); border-radius: 11px; }\n"
         )
         Gtk.StyleContext.add_provider_for_display(
-            Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_USER + 1,
+            Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
         )
 
     def do_activate(self):

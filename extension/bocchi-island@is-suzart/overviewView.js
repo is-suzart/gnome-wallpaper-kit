@@ -285,7 +285,7 @@ export class OverviewView {
             accessible_name: 'Faixa anterior',
             child: new St.Icon({icon_name: 'media-skip-backward-symbolic', icon_size: 13}),
         });
-        this._mediaPrevBtn.connect('clicked', () => this._mpris?.previous());
+        this._mediaPrevBtn.connect('clicked', () => this._mpris?.activePlayer?.previous());
 
         this._mediaPlayIcon = new St.Icon({icon_name: 'media-playback-start-symbolic', icon_size: 14});
         this._mediaPlayBtn = new St.Button({
@@ -294,7 +294,7 @@ export class OverviewView {
             accessible_name: 'Reproduzir ou pausar',
             child: this._mediaPlayIcon,
         });
-        this._mediaPlayBtn.connect('clicked', () => this._mpris?.playPause());
+        this._mediaPlayBtn.connect('clicked', () => this._mpris?.activePlayer?.playPause());
 
         this._mediaNextBtn = new St.Button({
             style_class: 'bi-ov-media-btn',
@@ -302,7 +302,7 @@ export class OverviewView {
             accessible_name: 'Próxima faixa',
             child: new St.Icon({icon_name: 'media-skip-forward-symbolic', icon_size: 13}),
         });
-        this._mediaNextBtn.connect('clicked', () => this._mpris?.next());
+        this._mediaNextBtn.connect('clicked', () => this._mpris?.activePlayer?.next());
 
         for (const b of [this._mediaPrevBtn, this._mediaPlayBtn, this._mediaNextBtn])
             mediaBtns.add_child(b);
