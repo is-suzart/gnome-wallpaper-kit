@@ -18,6 +18,12 @@ gi.require_version("GdkPixbuf", "2.0")
 import cairo  # noqa: E402
 from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 
+BENTO_SOURCE = Path(__file__).resolve().parents[1] / "shared/bento/components"
+BENTO_INSTALLED = Path(GLib.get_user_data_dir()) / "bocchi-bento"
+BENTO_DIR = BENTO_SOURCE if BENTO_SOURCE.is_dir() else BENTO_INSTALLED
+sys.path.insert(0, str(BENTO_DIR))
+from gtk_tab_indicator import TabIndicator  # noqa: E402
+
 EXT_DIR = Path(GLib.get_user_data_dir()) / "gnome-shell/extensions/wallpaper-carousel@alicerce.local"
 if str(EXT_DIR) not in sys.path:
     sys.path.insert(0, str(EXT_DIR))
@@ -763,6 +769,7 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
         self._applying = False
         self._dirty = False
 
+        self._bento_css = (BENTO_DIR / "gtk.css").read_text(encoding="utf-8")
         self._palette_css = Gtk.CssProvider.new()
         Gtk.StyleContext.add_provider_for_display(
             Gdk.Display.get_default(), self._palette_css, Gtk.STYLE_PROVIDER_PRIORITY_USER,
@@ -792,16 +799,9 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
         self._tab_keys = [k for k, _, _ in TOP_TABS]
         self._tab_btns = {}
         self._tab_idx = -1
-        self._tab_pill_rect = None
-        self._tab_anim = None
 
         tab_track = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, valign=Gtk.Align.CENTER)
         tab_track.add_css_class("bocchi-tab-track")
-
-        self._tab_fixed = Gtk.Fixed(can_target=False)
-        self._tab_pill = Gtk.Box(can_target=False, can_focus=False, visible=False)
-        self._tab_pill.add_css_class("bocchi-tab-indicator")
-        self._tab_fixed.put(self._tab_pill, 0, 0)
 
         self._tab_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
         for key, label, icon_name in TOP_TABS:
@@ -818,12 +818,10 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
             self._tab_row.append(btn)
             self._tab_btns[key] = btn
 
-        self._tab_overlay = Gtk.Overlay(child=self._tab_fixed)
-        self._tab_overlay.add_overlay(self._tab_row)
-        self._tab_overlay.set_measure_overlay(self._tab_row, True)
+        self._tab_indicator = TabIndicator(self._tab_row)
         self._tab_row.connect("map", lambda *_: GLib.idle_add(self._sync_tab_pill, False))
         self.connect("notify::default-width", lambda *_: GLib.idle_add(self._sync_tab_pill, False))
-        tab_track.append(self._tab_overlay)
+        tab_track.append(self._tab_indicator.actor)
         header.set_title_widget(tab_track)
 
         refresh_btn = Gtk.Button(icon_name="view-refresh-symbolic", tooltip_text="Reaplicar tema agora",
@@ -907,9 +905,17 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
         hero_bg_hi = hex_to_rgba_css(accent, 0.21 if light else 0.20)
         hero_border = hex_to_rgba_css(accent, 0.36 if light else 0.30)
         pill_bg = hex_to_rgba_css(accent, 0.18 if light else 0.22)
-        pill_bg_hi = hex_to_rgba_css(accent, 0.26 if light else 0.30)
 
+        if light:
+            self.add_css_class("bocchi-bento-light")
+        else:
+            self.remove_css_class("bocchi-bento-light")
         css = f"""
+@define-color bento_fg {fg};
+@define-color bento_card {card};
+@define-color bento_control {card_hi};
+@define-color bento_accent {accent};
+@define-color bento_action {accent};
 window.bocchi-tweaks-win {{
   background-color: {canvas};
   color: {fg};
@@ -946,10 +952,6 @@ window.bocchi-tweaks-win headerbar {{
   border-radius: 14px;
   padding: 3px;
 }}
-.bocchi-tab-indicator {{
-  background-color: {pill_bg};
-  border-radius: 11px;
-}}
 button.bocchi-tab-btn {{
   background-color: transparent;
   background-image: none;
@@ -975,12 +977,6 @@ button.bocchi-tab-btn.active:hover {{
 .bocchi-divider {{
   background-color: {border};
   min-height: 1px;
-}}
-.bocchi-card {{
-  background-color: {card};
-  border: 1px solid {border};
-  border-radius: 16px;
-  color: {fg};
 }}
 .bocchi-hero-card {{
   background-color: {hero_bg};
@@ -1106,36 +1102,6 @@ button.bocchi-pill-primary:hover {{
 button.bocchi-pill-primary:disabled {{
   opacity: 0.45;
 }}
-button.bocchi-pill-tonal {{
-  background-color: {pill_bg};
-  background-image: none;
-  color: {accent};
-  border: none;
-  box-shadow: none;
-  border-radius: 999px;
-  padding: 7px 14px;
-  font-size: 12px;
-  font-weight: 700;
-  transition: background-color 150ms ease;
-}}
-button.bocchi-pill-tonal:hover {{
-  background-color: {pill_bg_hi};
-}}
-button.bocchi-circle-btn {{
-  background-color: {subtle_bg_hi};
-  background-image: none;
-  color: {fg};
-  border: none;
-  box-shadow: none;
-  border-radius: 999px;
-  min-width: 30px;
-  min-height: 30px;
-  padding: 0;
-}}
-button.bocchi-circle-btn:hover {{
-  background-color: {pill_bg};
-  color: {accent};
-}}
 .bocchi-title {{
   font-weight: 800;
   font-size: 13px;
@@ -1192,59 +1158,15 @@ button.bocchi-seed-dot.active {{
 .bocchi-moon-icon {{ color: #82bce7; }}
 .bocchi-time-spin {{ min-width: 54px; }}
 """
-        self._palette_css.load_from_string(css)
+        self._palette_css.load_from_string(css + self._bento_css)
 
     # ------------------------------------------------------------------
     # Top Tab Sliding Indicator (horizontal, Bocchi Island style)
     # ------------------------------------------------------------------
-    def _measure_tab_btn(self, btn):
-        if btn is None or not btn.get_mapped() or not self._tab_overlay.get_mapped():
-            return None
-        ok, rect = btn.compute_bounds(self._tab_overlay)
-        if not ok:
-            return None
-        w, h = rect.get_width(), rect.get_height()
-        if w <= 0 or h <= 0:
-            return None
-        return (rect.get_x(), rect.get_y(), w, h)
-
     def _sync_tab_pill(self, animate=True):
-        if self._tab_idx < 0:
-            return GLib.SOURCE_REMOVE
-        btn = self._tab_btns.get(self._tab_keys[self._tab_idx])
-        target = self._measure_tab_btn(btn)
-        if target is None:
-            return GLib.SOURCE_REMOVE
-
-        tx, ty, tw, th = target
-        if self._tab_anim is not None:
-            self._tab_anim.pause()
-            self._tab_anim = None
-
-        if not animate or self._tab_pill_rect is None or not self._tab_pill.get_visible():
-            self._tab_pill_rect = (tx, ty, tw, th)
-            self._tab_pill.set_size_request(max(1, round(tw)), max(1, round(th)))
-            self._tab_fixed.move(self._tab_pill, tx, ty)
-            self._tab_pill.set_visible(True)
-            return GLib.SOURCE_REMOVE
-
-        sx, sy, sw, sh = self._tab_pill_rect
-
-        def _tick(val):
-            cx = sx + (tx - sx) * val
-            cy = sy + (ty - sy) * val
-            cw = sw + (tw - sw) * val
-            ch = sh + (th - sh) * val
-            self._tab_pill_rect = (cx, cy, cw, ch)
-            self._tab_pill.set_size_request(max(1, round(cw)), max(1, round(ch)))
-            self._tab_fixed.move(self._tab_pill, cx, cy)
-
-        anim = Adw.TimedAnimation.new(
-            self._tab_pill, 0.0, 1.0, 220, Adw.CallbackAnimationTarget.new(_tick),
-        )
-        anim.set_easing(Adw.Easing.EASE_OUT_CUBIC)
-        self._tab_anim = anim
-        anim.play()
+        if self._tab_idx >= 0:
+            button = self._tab_btns[self._tab_keys[self._tab_idx]]
+            self._tab_indicator.select(button, animate)
         return GLib.SOURCE_REMOVE
 
     def _select_tab(self, key, animate=True):

@@ -1,8 +1,9 @@
 import Clutter from 'gi://Clutter';
-import GLib from 'gi://GLib';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {MediaView} from './mediaView.js';
+import {TabIndicator} from './bento/tabIndicator.js';
+import {TAB_DURATION_MS} from './bento/motion.js';
 import {MprisManager} from './mpris.js';
 import {OverviewView} from './overviewView.js';
 import {hexToRgbaCss, PaletteWatcher} from './palette.js';
@@ -21,7 +22,6 @@ const TABS = [
 ];
 
 const TAB_INDEX = new Map(TABS.map((t, i) => [t.id, i]));
-const TAB_ANIM_MS = 230;
 const TAB_OUT_MS = 150;
 const SLIDE_IN_PX = 32;
 const SLIDE_OUT_PX = 26;
@@ -34,9 +34,6 @@ export class BocchiIsland {
         this._activeTab = 'overview';
         this._isOpen = false;
         this._animGen = 0;
-        this._indicatorAnimating = false;
-        this._indicatorIdleId = 0;
-        this._tabAllocSignalId = 0;
         this._tabButtons = new Map();
         this._views = new Map();
         this._barWeather = null;
@@ -107,28 +104,6 @@ export class BocchiIsland {
             x_expand: true,
         });
 
-        // Top tab bar with a sliding Material 3 active indicator pill underneath
-        this._tabBarWrap = new St.Widget({
-            layout_manager: new Clutter.BinLayout(),
-            x_expand: true,
-        });
-
-        this._tabIndicatorLayer = new St.Widget({
-            layout_manager: new Clutter.FixedLayout(),
-            x_expand: true,
-            y_expand: true,
-            x_align: Clutter.ActorAlign.FILL,
-            y_align: Clutter.ActorAlign.FILL,
-            reactive: false,
-        });
-        this._tabIndicator = new St.Widget({
-            style_class: 'bi-tab-indicator',
-            reactive: false,
-            visible: false,
-        });
-        this._tabIndicatorLayer.add_child(this._tabIndicator);
-        this._tabBarWrap.add_child(this._tabIndicatorLayer);
-
         this._tabBar = new St.BoxLayout({
             style_class: 'bi-tabbar',
             x_expand: true,
@@ -171,12 +146,8 @@ export class BocchiIsland {
             this._tabButtons.set(tab.id, {btn, iconPill, icon, label});
             this._tabBar.add_child(btn);
         }
-        this._tabBarWrap.add_child(this._tabBar);
-        this._tabAllocSignalId = this._tabBar.connect('notify::allocation', () => {
-            if (!this._indicatorAnimating)
-                this._scheduleIndicatorSync();
-        });
-        this.root.add_child(this._tabBarWrap);
+        this._tabIndicator = new TabIndicator(this._tabBar);
+        this.root.add_child(this._tabIndicator.actor);
 
         this._divider = new St.Widget({style_class: 'bi-divider', x_expand: true});
         this.root.add_child(this._divider);
@@ -209,7 +180,7 @@ export class BocchiIsland {
             if (isOpen) {
                 const defaultTab = this._mpris.isPlaying() ? 'media' : 'overview';
                 this._setTab(defaultTab, false);
-                this._scheduleIndicatorSync();
+                this._tabIndicator.syncAfterLayout();
                 this._weather.refresh(false);
             } else {
                 this._cancelAnimations();
@@ -279,76 +250,9 @@ export class BocchiIsland {
         }
     }
 
-    _scheduleIndicatorSync() {
-        if (this._indicatorIdleId)
-            return;
-        this._indicatorIdleId = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
-            this._indicatorIdleId = 0;
-            this._positionTabIndicator(false);
-            return GLib.SOURCE_REMOVE;
-        });
-    }
-
-    _measureTabPill(tabId) {
-        const refs = this._tabButtons.get(tabId);
-        if (!refs?.iconPill || !this._tabBarWrap)
-            return null;
-        const box0 = refs.iconPill.get_allocation_box();
-        const w = Math.round(box0.get_width());
-        const h = Math.round(box0.get_height());
-        if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0)
-            return null;
-
-        let x = 0;
-        let y = 0;
-        let cur = refs.iconPill;
-        while (cur && cur !== this._tabBarWrap) {
-            const b = cur.get_allocation_box();
-            x += b.get_x();
-            y += b.get_y();
-            cur = cur.get_parent();
-        }
-        if (cur !== this._tabBarWrap || !Number.isFinite(x) || !Number.isFinite(y))
-            return null;
-        return {x: Math.round(x), y: Math.round(y), w, h};
-    }
-
-    _positionTabIndicator(animate) {
-        if (!this._tabIndicator)
-            return;
-        const rect = this._measureTabPill(this._activeTab);
-        if (!rect)
-            return;
-
-        this._tabIndicator.remove_all_transitions();
-        if (!animate || !this._tabIndicator.visible || !this._animationsEnabled()) {
-            this._indicatorAnimating = false;
-            this._tabIndicator.set_position(rect.x, rect.y);
-            this._tabIndicator.set_size(rect.w, rect.h);
-            this._tabIndicator.visible = true;
-            return;
-        }
-
-        const gen = this._animGen;
-        this._indicatorAnimating = true;
-        this._tabIndicator.ease({
-            x: rect.x,
-            y: rect.y,
-            width: rect.w,
-            height: rect.h,
-            duration: TAB_ANIM_MS,
-            mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
-            onStopped: () => {
-                if (this._animGen === gen)
-                    this._indicatorAnimating = false;
-            },
-        });
-    }
-
     _cancelAnimations() {
         this._animGen += 1;
-        this._indicatorAnimating = false;
-        this._tabIndicator?.remove_all_transitions();
+        this._tabIndicator?.stop();
         if (this._contentStage) {
             this._contentStage.remove_all_transitions();
             this._contentStage.height = -1;
@@ -445,7 +349,7 @@ export class BocchiIsland {
         nextView.actor.ease({
             opacity: 255,
             translation_x: 0,
-            duration: TAB_ANIM_MS,
+            duration: TAB_DURATION_MS,
             mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
         });
 
@@ -453,7 +357,7 @@ export class BocchiIsland {
         if (Math.abs(toHeight - fromHeight) > 1) {
             this._contentStage.ease({
                 height: toHeight,
-                duration: TAB_ANIM_MS,
+                duration: TAB_DURATION_MS,
                 mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
                 onStopped: () => {
                     if (this._animGen === gen)
@@ -470,14 +374,13 @@ export class BocchiIsland {
     _syncTabStyles(animateIndicator = false) {
         const pal = this._palette;
         const activeBg = hexToRgbaCss(pal.accent, pal.light ? 0.24 : 0.22);
-        if (this._tabIndicator)
-            this._tabIndicator.set_style(`background-color: ${activeBg};`);
+        this._tabIndicator?.setColor(activeBg);
         for (const [id, refs] of this._tabButtons) {
             const active = id === this._activeTab;
             refs.icon.set_style(`color: ${active ? pal.accent : pal.muted};`);
             refs.label.set_style(`color: ${active ? pal.fg : pal.muted}; font-weight: ${active ? '700' : '500'};`);
         }
-        this._positionTabIndicator(animateIndicator);
+        this._tabIndicator?.select(this._tabButtons.get(this._activeTab)?.iconPill, animateIndicator);
     }
 
     _applyPalette(palette) {
@@ -491,14 +394,7 @@ export class BocchiIsland {
 
     destroy() {
         this._cancelAnimations();
-        if (this._indicatorIdleId) {
-            GLib.Source.remove(this._indicatorIdleId);
-            this._indicatorIdleId = 0;
-        }
-        if (this._tabAllocSignalId && this._tabBar) {
-            this._tabBar.disconnect(this._tabAllocSignalId);
-            this._tabAllocSignalId = 0;
-        }
+        this._tabIndicator?.destroy();
         if (this._openSignalId && this._dateMenu?.menu) {
             this._dateMenu.menu.disconnect(this._openSignalId);
             this._openSignalId = 0;

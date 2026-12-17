@@ -377,6 +377,9 @@ install_local_assets() {
 
   install -m 0755 "$ROOT/bin/wallpaper-style" "$BIN_HOME/wallpaper-style"
   install -m 0755 "$ROOT/bin/bocchi-tweaks" "$BIN_HOME/bocchi-tweaks"
+  mkdir -p "$DATA_HOME/bocchi-bento"
+  install -m 0644 "$ROOT/shared/bento/components/"{gtk.css,gtk_tab_indicator.py,bocchi_bento_motion.py} \
+    "$DATA_HOME/bocchi-bento/"
   mkdir -p "$DATA_HOME/applications" "$DATA_HOME/icons/hicolor/scalable/apps"
   install -m 0644 "$ROOT/app/com.bocchi.Tweaks.desktop" "$DATA_HOME/applications/com.bocchi.Tweaks.desktop"
   install -m 0644 "$ROOT/app/com.bocchi.Tweaks.svg" "$DATA_HOME/icons/hicolor/scalable/apps/com.bocchi.Tweaks.svg"

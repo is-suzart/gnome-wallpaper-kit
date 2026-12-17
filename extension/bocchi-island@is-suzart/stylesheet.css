@@ -1,3 +1,5 @@
+@import url("bento.css");
+
 /* Bocchi Island — Dux-inspired Center Hub for GNOME Shell 51 */
 
 .bi-bar-weather {
@@ -46,9 +48,6 @@
     background-color: transparent;
 }
 
-.bi-tab-indicator {
-    border-radius: 13px;
-}
 
 .bi-tab-icon,
 .bi-tab-label {
@@ -127,7 +126,6 @@
 }
 
 .bi-ov-cal-card {
-    border-radius: 18px;
     padding: 12px 12px 14px 12px;
     spacing: 10px;
 }
@@ -233,7 +231,6 @@
 
 /* Right Column: Rounded Notifications Bento Card */
 .bi-ov-notif-card {
-    border-radius: 18px;
     padding: 12px;
     spacing: 10px;
 }
@@ -288,28 +285,6 @@
 
 .bi-ov-notif-footer {
     spacing: 8px;
-}
-
-.bi-ov-clear-pill {
-    height: 36px;
-    border-radius: 18px;
-    padding: 0 16px;
-    font-size: 12px;
-    font-weight: 700;
-}
-
-.bi-ov-clear-pill:hover {
-    opacity: 0.90;
-}
-
-.bi-ov-dnd-btn {
-    width: 36px;
-    height: 36px;
-    border-radius: 18px;
-}
-
-.bi-ov-dnd-btn:hover {
-    opacity: 0.90;
 }
 
 /* --- Media Hero Card --- */

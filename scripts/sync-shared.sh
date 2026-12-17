@@ -20,3 +20,12 @@ for dst in "${TARGETS[@]}"; do
     cp -f "$SRC" "$dst"
   fi
 done
+
+# Extensions must be self-contained when copied into the GNOME extensions directory.
+ISLAND="$ROOT/extension/bocchi-island@is-suzart"
+if [[ -d "$ISLAND" ]]; then
+  mkdir -p "$ISLAND/bento"
+  for component in "$ROOT"/shared/bento/components/shell/*.js; do
+    cp -f "$component" "$ISLAND/bento/"
+  done
+fi

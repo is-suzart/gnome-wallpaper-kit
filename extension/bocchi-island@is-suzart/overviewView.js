@@ -3,7 +3,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Pango from 'gi://Pango';
 import St from 'gi://St';
-import {contrastOnHex, hexToRgbaCss} from './palette.js';
+import {bocchiAccentCardCss, bocchiCardCss, contrastOnHex, hexToRgbaCss} from './palette.js';
 import {wmoInfo} from './weatherService.js';
 
 const MONTHS_PT = [
@@ -143,7 +143,7 @@ export class OverviewView {
         // 2. Clean Material 3 Bento Calendar Card
         this._calCard = new St.BoxLayout({
             orientation: Clutter.Orientation.VERTICAL,
-            style_class: 'bi-ov-cal-card',
+            style_class: 'bocchi-card bi-ov-cal-card',
             x_expand: true,
         });
 
@@ -248,7 +248,7 @@ export class OverviewView {
 
         // 3. Compact Now Playing Mini-Card (visible when MPRIS player active)
         this._mediaMiniCard = new St.BoxLayout({
-            style_class: 'bi-ov-media-card',
+            style_class: 'bocchi-card bi-ov-media-card',
             x_expand: true,
             y_align: Clutter.ActorAlign.CENTER,
             visible: false,
@@ -315,7 +315,7 @@ export class OverviewView {
     _buildRightColumn() {
         this._notifCard = new St.BoxLayout({
             orientation: Clutter.Orientation.VERTICAL,
-            style_class: 'bi-ov-notif-card',
+            style_class: 'bocchi-card bi-ov-notif-card',
             x_expand: true,
             y_expand: true,
         });
@@ -383,7 +383,7 @@ export class OverviewView {
 
         this._clearBtn = new St.Button({
             label: 'Limpar tudo',
-            style_class: 'bi-ov-clear-pill',
+            style_class: 'bocchi-pill-tonal',
             can_focus: true,
             x_expand: true,
             accessible_name: 'Limpar todas as notificações',
@@ -395,7 +395,7 @@ export class OverviewView {
             icon_size: 15,
         });
         this._dndBtn = new St.Button({
-            style_class: 'bi-ov-dnd-btn',
+            style_class: 'bocchi-circle-btn',
             can_focus: true,
             accessible_name: 'Alternar Não perturbe',
             child: this._dndIcon,
@@ -654,13 +654,8 @@ export class OverviewView {
 
     applyPalette(palette) {
         this._palette = palette;
-        const cardBg = hexToRgbaCss(palette.card, palette.light ? 0.88 : 0.72);
-        const cardBorder = hexToRgbaCss(palette.fg, palette.light ? 0.09 : 0.08);
-        const cardCss = `background-color: ${cardBg}; border: 1px solid ${cardBorder};`;
-
-        const clockBg = hexToRgbaCss(palette.accent, palette.light ? 0.22 : 0.18);
-        const clockBorder = hexToRgbaCss(palette.accent, palette.light ? 0.34 : 0.30);
-        this._clockCard.set_style(`background-color: ${clockBg}; border: 1px solid ${clockBorder};`);
+        const cardCss = bocchiCardCss(palette);
+        this._clockCard.set_style(bocchiAccentCardCss(palette));
         this._clockTime.set_style(`color: ${palette.fg};`);
         this._clockDate.set_style(`color: ${palette.muted};`);
 
