@@ -4,6 +4,8 @@ import Gio from 'gi://Gio';
 import Pango from 'gi://Pango';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
+import {TabIndicator} from './bento/tabIndicator.js';
+import {animateSwap, bindTactileButton} from './bento/tactile.js';
 import {
     bocchiAccentCardCss,
     bocchiCardCss,
@@ -209,12 +211,12 @@ export class SystemView {
             icon_size: 12,
             y_align: Clutter.ActorAlign.CENTER,
         }));
-        this._resourcesBtn = new St.Button({
+        this._resourcesBtn = bindTactileButton(new St.Button({
             style_class: 'bi-sys-res-btn',
             can_focus: true,
             accessible_name: 'Abrir aplicativo Recursos',
             child: resBox,
-        });
+        }), {hoverScale: 1.04, pressScale: 0.95});
         this._resourcesBtn.connect('clicked', () => launchResourcesApp(this._closeMenu));
 
         header.add_child(this._osIcon);
@@ -443,36 +445,46 @@ export class SystemView {
             x_expand: true,
             y_align: Clutter.ActorAlign.CENTER,
         });
+        this._sortTrack = new St.Bin({
+            style_class: 'bi-sys-sort-track',
+            y_align: Clutter.ActorAlign.CENTER,
+        });
         const sortBox = new St.BoxLayout({
             style_class: 'bi-sys-sort-box',
             y_align: Clutter.ActorAlign.CENTER,
         });
-        this._sortCpuBtn = new St.Button({
+        this._sortCpuBtn = bindTactileButton(new St.Button({
             label: 'CPU',
             style_class: 'bi-sys-sort-pill',
             can_focus: true,
-        });
+        }), {hoverScale: 1.04, pressScale: 0.94});
         this._sortCpuBtn.connect('clicked', () => {
+            if (this._sortBy === 'cpu') return;
             this._sortBy = 'cpu';
-            this._syncSortPills();
+            this._syncSortPills(true);
             this._renderApps(this._service.state.apps);
+            animateSwap(this._appsBox, -1, {distance: 10, duration: 160});
         });
-        this._sortRamBtn = new St.Button({
+        this._sortRamBtn = bindTactileButton(new St.Button({
             label: 'RAM',
             style_class: 'bi-sys-sort-pill',
             can_focus: true,
-        });
+        }), {hoverScale: 1.04, pressScale: 0.94});
         this._sortRamBtn.connect('clicked', () => {
+            if (this._sortBy === 'ram') return;
             this._sortBy = 'ram';
-            this._syncSortPills();
+            this._syncSortPills(true);
             this._renderApps(this._service.state.apps);
+            animateSwap(this._appsBox, 1, {distance: 10, duration: 160});
         });
         sortBox.add_child(this._sortCpuBtn);
         sortBox.add_child(this._sortRamBtn);
+        this._sortIndicator = new TabIndicator(sortBox);
+        this._sortTrack.set_child(this._sortIndicator.actor);
 
         appsHead.add_child(this._appsIcon);
         appsHead.add_child(this._appsTitle);
-        appsHead.add_child(sortBox);
+        appsHead.add_child(this._sortTrack);
         this._appsCard.add_child(appsHead);
 
         this._appsBox = new St.BoxLayout({
@@ -486,13 +498,20 @@ export class SystemView {
         this.actor.add_child(row);
     }
 
-    _syncSortPills() {
+    _syncSortPills(animate = false) {
         const pal = this._palette;
         if (!pal) return;
-        const onStyle = `background-color: ${pal.accent}; color: ${contrastOnHex(pal.accent)}; border: none;`;
-        const offStyle = `background-color: ${hexToRgbaCss(pal.cardAlt, pal.light ? 0.85 : 0.65)}; color: ${pal.muted}; border: none;`;
+        const onStyle = `background-color: transparent; color: ${contrastOnHex(pal.accent)}; border: none;`;
+        const offStyle = `background-color: transparent; color: ${pal.muted}; border: none;`;
         this._sortCpuBtn.set_style(this._sortBy === 'cpu' ? onStyle : offStyle);
         this._sortRamBtn.set_style(this._sortBy === 'ram' ? onStyle : offStyle);
+        this._sortTrack?.set_style(
+            `background-color: ${hexToRgbaCss(pal.fg, pal.light ? 0.06 : 0.06)}; ` +
+            `border: 1px solid ${hexToRgbaCss(pal.fg, pal.light ? 0.09 : 0.08)};`
+        );
+        this._sortIndicator?.setColor(pal.accent);
+        const target = this._sortBy === 'cpu' ? this._sortCpuBtn : this._sortRamBtn;
+        this._sortIndicator?.select(target, animate);
     }
 
     _resolveAppIcon(appEntry) {
@@ -697,8 +716,10 @@ export class SystemView {
     setVisible(visible) {
         this._visible = visible;
         this._service.setActive(visible);
-        if (visible)
+        if (visible) {
             this.update(this._service.state);
+            this._sortIndicator?.syncAfterLayout();
+        }
     }
 
     applyPalette(palette) {
@@ -750,6 +771,8 @@ export class SystemView {
     }
 
     destroy() {
+        this._sortIndicator?.destroy();
+        this._sortIndicator = null;
         this.setVisible(false);
         this.actor?.destroy();
         this.actor = null;

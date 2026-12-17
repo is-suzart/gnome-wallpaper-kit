@@ -4,6 +4,7 @@ import GLib from 'gi://GLib';
 import Pango from 'gi://Pango';
 import St from 'gi://St';
 import {bocchiAccentCardCss, bocchiCardCss, contrastOnHex, hexToRgbaCss} from './palette.js';
+import {bindTactileButton} from './bento/tactile.js';
 import {wmoInfo} from './weatherService.js';
 
 const MONTHS_PT = [
@@ -96,13 +97,13 @@ export class OverviewView {
         this._clockCard.add_child(this._clockDate);
         topRow.add_child(this._clockCard);
 
-        this._weatherCard = new St.Button({
+        this._weatherCard = bindTactileButton(new St.Button({
             style_class: 'bi-ov-weather-card',
             can_focus: true,
             width: 126,
             y_align: Clutter.ActorAlign.FILL,
             accessible_name: 'Abrir aba Clima',
-        });
+        }), {hoverScale: 1.02, pressScale: 0.97});
         this._weatherCard.connect('clicked', () => this._onSelectTab?.('weather'));
         const wBox = new St.BoxLayout({
             orientation: Clutter.Orientation.VERTICAL,
@@ -152,12 +153,12 @@ export class OverviewView {
             x_expand: true,
             y_align: Clutter.ActorAlign.CENTER,
         });
-        this._prevMonthBtn = new St.Button({
+        this._prevMonthBtn = bindTactileButton(new St.Button({
             style_class: 'bi-ov-cal-nav',
             can_focus: true,
             accessible_name: 'Mês anterior',
             child: new St.Icon({icon_name: 'go-previous-symbolic', icon_size: 14}),
-        });
+        }), {hoverScale: 1.08, pressScale: 0.9});
         this._prevMonthBtn.connect('clicked', () => this._shiftMonth(-1));
 
         this._monthTitleBtn = new St.Button({
@@ -175,21 +176,21 @@ export class OverviewView {
         this._monthTitleBtn.set_child(this._monthTitle);
         this._monthTitleBtn.connect('clicked', () => this._resetToToday());
 
-        this._todayBtn = new St.Button({
+        this._todayBtn = bindTactileButton(new St.Button({
             style_class: 'bi-ov-cal-nav',
             can_focus: true,
             accessible_name: 'Ir para hoje',
             visible: false,
             child: new St.Icon({icon_name: 'x-office-calendar-symbolic', icon_size: 13}),
-        });
+        }), {hoverScale: 1.08, pressScale: 0.9});
         this._todayBtn.connect('clicked', () => this._resetToToday());
 
-        this._nextMonthBtn = new St.Button({
+        this._nextMonthBtn = bindTactileButton(new St.Button({
             style_class: 'bi-ov-cal-nav',
             can_focus: true,
             accessible_name: 'Próximo mês',
             child: new St.Icon({icon_name: 'go-next-symbolic', icon_size: 14}),
-        });
+        }), {hoverScale: 1.08, pressScale: 0.9});
         this._nextMonthBtn.connect('clicked', () => this._shiftMonth(1));
 
         calHeader.add_child(this._prevMonthBtn);
@@ -279,29 +280,29 @@ export class OverviewView {
             style_class: 'bi-ov-media-btns',
             y_align: Clutter.ActorAlign.CENTER,
         });
-        this._mediaPrevBtn = new St.Button({
+        this._mediaPrevBtn = bindTactileButton(new St.Button({
             style_class: 'bi-ov-media-btn',
             can_focus: true,
             accessible_name: 'Faixa anterior',
             child: new St.Icon({icon_name: 'media-skip-backward-symbolic', icon_size: 13}),
-        });
+        }), {hoverScale: 1.07, pressScale: 0.9});
         this._mediaPrevBtn.connect('clicked', () => this._mpris?.activePlayer?.previous());
 
         this._mediaPlayIcon = new St.Icon({icon_name: 'media-playback-start-symbolic', icon_size: 14});
-        this._mediaPlayBtn = new St.Button({
+        this._mediaPlayBtn = bindTactileButton(new St.Button({
             style_class: 'bi-ov-media-play',
             can_focus: true,
             accessible_name: 'Reproduzir ou pausar',
             child: this._mediaPlayIcon,
-        });
+        }), {hoverScale: 1.08, pressScale: 0.9});
         this._mediaPlayBtn.connect('clicked', () => this._mpris?.activePlayer?.playPause());
 
-        this._mediaNextBtn = new St.Button({
+        this._mediaNextBtn = bindTactileButton(new St.Button({
             style_class: 'bi-ov-media-btn',
             can_focus: true,
             accessible_name: 'Próxima faixa',
             child: new St.Icon({icon_name: 'media-skip-forward-symbolic', icon_size: 13}),
-        });
+        }), {hoverScale: 1.07, pressScale: 0.9});
         this._mediaNextBtn.connect('clicked', () => this._mpris?.activePlayer?.next());
 
         for (const b of [this._mediaPrevBtn, this._mediaPlayBtn, this._mediaNextBtn])
@@ -381,25 +382,25 @@ export class OverviewView {
             y_align: Clutter.ActorAlign.CENTER,
         });
 
-        this._clearBtn = new St.Button({
+        this._clearBtn = bindTactileButton(new St.Button({
             label: 'Limpar tudo',
             style_class: 'bocchi-pill-tonal',
             can_focus: true,
             x_expand: true,
             accessible_name: 'Limpar todas as notificações',
-        });
+        }), {hoverScale: 1.02, pressScale: 0.97});
         this._clearBtn.connect('clicked', () => this._clearNotifications());
 
         this._dndIcon = new St.Icon({
             icon_name: 'preferences-system-notifications-symbolic',
             icon_size: 15,
         });
-        this._dndBtn = new St.Button({
+        this._dndBtn = bindTactileButton(new St.Button({
             style_class: 'bocchi-circle-btn',
             can_focus: true,
             accessible_name: 'Alternar Não perturbe',
             child: this._dndIcon,
-        });
+        }), {hoverScale: 1.07, pressScale: 0.91});
         this._dndBtn.connect('clicked', () => {
             const showBanners = this._notifSettings.get_boolean('show-banners');
             this._notifSettings.set_boolean('show-banners', !showBanners);

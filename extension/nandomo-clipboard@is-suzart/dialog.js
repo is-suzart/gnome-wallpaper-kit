@@ -18,6 +18,8 @@ import {
 import {animateOnHover} from './gif-hover.js';
 import {GlassSurface} from './bento/glassSurface.js';
 import {applyRoundedMediaClip} from './bento/roundedMedia.js';
+import {TabIndicator} from './bento/tabIndicator.js';
+import {bindTactileButton} from './bento/tactile.js';
 import {
     bocchiAccentCardCss,
     bocchiCardCss,
@@ -79,12 +81,13 @@ function makeThumbnail(pixbuf, maxW = 112, maxH = 66) {
 }
 
 function makeIconButton(iconName, accessibleName, callback, styleClass = '') {
-    const btn = new St.Button({
+    const btn = bindTactileButton(new St.Button({
         child: new St.Icon({icon_name: iconName, style_class: 'nd-btn-icon'}),
         accessible_name: accessibleName,
         can_focus: true,
         style_class: `nd-icon-btn ${styleClass}`.trim(),
-    });
+        y_align: Clutter.ActorAlign.CENTER,
+    }), {hoverScale: 1.07, pressScale: 0.91});
     btn.connect('clicked', callback);
     return btn;
 }
@@ -133,9 +136,6 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
         this.feedback = '';
         this.suppressSearch = false;
         this._animGen = 0;
-        this._indicatorAnimating = false;
-        this._indicatorIdleId = 0;
-        this._tabAllocSignalId = 0;
         this._searchFocused = false;
 
         this._paletteWatcher = new PaletteWatcher(pal => this._applyPalette(pal), 'Nandomo Clipboard');
@@ -161,14 +161,8 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
 
         this.connect('destroy', () => {
             this._cancelTabAnim();
-            if (this._indicatorIdleId) {
-                GLib.Source.remove(this._indicatorIdleId);
-                this._indicatorIdleId = 0;
-            }
-            if (this._tabAllocSignalId && this._tabGrid) {
-                this._tabGrid.disconnect(this._tabAllocSignalId);
-                this._tabAllocSignalId = 0;
-            }
+            this._tabIndicator?.destroy();
+            this._tabIndicator = null;
             this._glass?.destroy();
             this._glass = null;
             this._paletteWatcher?.destroy();
@@ -233,9 +227,7 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
         }
 
         this._tabWrap?.set_style(cardCss);
-        this._tabIndicator?.set_style(
-            `background-color: ${hexToRgbaCss(pal.accent, pal.light ? 0.24 : 0.22)};`
-        );
+        this._tabIndicator?.setColor(hexToRgbaCss(pal.accent, pal.light ? 0.24 : 0.22));
         this._syncTabStyles(false);
 
         this.sectionTitle?.set_style(`color: ${pal.fg};`);
@@ -267,71 +259,6 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
         this._searchIcon?.set_style(`color: ${this._searchFocused ? pal.accent : pal.muted};`);
     }
 
-    _scheduleIndicatorSync() {
-        if (this._indicatorIdleId)
-            return;
-        this._indicatorIdleId = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
-            this._indicatorIdleId = 0;
-            this._positionTabIndicator(false);
-            return GLib.SOURCE_REMOVE;
-        });
-    }
-
-    _measureTabBtn(tabId) {
-        const btn = this.tabButtons?.get(tabId);
-        if (!btn || !this._tabBarStack)
-            return null;
-        const b0 = btn.get_allocation_box();
-        const w = Math.round(b0.get_width());
-        const h = Math.round(b0.get_height());
-        if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0)
-            return null;
-        let x = 0;
-        let y = 0;
-        let cur = btn;
-        while (cur && cur !== this._tabBarStack) {
-            const b = cur.get_allocation_box();
-            x += b.get_x();
-            y += b.get_y();
-            cur = cur.get_parent();
-        }
-        if (cur !== this._tabBarStack || !Number.isFinite(x) || !Number.isFinite(y))
-            return null;
-        return {x: Math.round(x), y: Math.round(y), w, h};
-    }
-
-    _positionTabIndicator(animate) {
-        if (!this._tabIndicator)
-            return;
-        const rect = this._measureTabBtn(this.tab);
-        if (!rect)
-            return;
-
-        this._tabIndicator.remove_all_transitions();
-        if (!animate || !this._tabIndicator.visible || !this._animationsEnabled()) {
-            this._indicatorAnimating = false;
-            this._tabIndicator.set_position(rect.x, rect.y);
-            this._tabIndicator.set_size(rect.w, rect.h);
-            this._tabIndicator.visible = true;
-            return;
-        }
-
-        const gen = this._animGen;
-        this._indicatorAnimating = true;
-        this._tabIndicator.ease({
-            x: rect.x,
-            y: rect.y,
-            width: rect.w,
-            height: rect.h,
-            duration: TAB_ANIM_MS,
-            mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
-            onStopped: () => {
-                if (this._animGen === gen)
-                    this._indicatorAnimating = false;
-            },
-        });
-    }
-
     _syncTabStyles(animateIndicator = false) {
         const pal = this._palette;
         if (!pal || !this.tabButtons) return;
@@ -344,13 +271,12 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
                 `font-weight: ${active ? '700' : '500'};`
             );
         }
-        this._positionTabIndicator(animateIndicator);
+        this._tabIndicator?.select(this.tabButtons.get(this.tab), animateIndicator);
     }
 
     _cancelTabAnim() {
         this._animGen += 1;
-        this._indicatorAnimating = false;
-        this._tabIndicator?.remove_all_transitions();
+        this._tabIndicator?.stop();
         if (this.scroll) {
             this.scroll.remove_all_transitions();
             this.scroll.opacity = 255;
@@ -441,32 +367,10 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
         topBar.add_child(this._closeBtn);
         root.add_child(topBar);
 
-        // Row 2: Segmented Tab Bar with sliding Material 3 pill indicator
+        // Row 2: Segmented Pill Tab Bar using canonical shared Bento TabIndicator
         this._tabWrap = new St.Bin({style_class: 'nd-tabbar', x_expand: true});
-        this._tabBarStack = new St.Widget({
-            layout_manager: new Clutter.BinLayout(),
-            x_expand: true,
-        });
-        this._tabIndicatorLayer = new St.Widget({
-            layout_manager: new Clutter.FixedLayout(),
-            x_expand: true,
-            y_expand: true,
-            x_align: Clutter.ActorAlign.FILL,
-            y_align: Clutter.ActorAlign.FILL,
-            reactive: false,
-        });
-        this._tabIndicator = new St.Widget({
-            style_class: 'nd-tab-indicator',
-            reactive: false,
-            visible: false,
-        });
-        this._tabIndicatorLayer.add_child(this._tabIndicator);
-        this._tabBarStack.add_child(this._tabIndicatorLayer);
-
         const {grid: tabGrid, layout: tabLayout} = makeHomogeneousGrid(4, 0);
         this._tabGrid = tabGrid;
-        this._tabBarStack.add_child(tabGrid);
-        this._tabWrap.set_child(this._tabBarStack);
         this.tabButtons = new Map();
         TABS.forEach((def, index) => {
             const inner = new St.BoxLayout({
@@ -488,21 +392,19 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
                 style_class: 'nd-tab-label',
                 y_align: Clutter.ActorAlign.CENTER,
             }));
-            const btn = new St.Button({
+            const btn = bindTactileButton(new St.Button({
                 child: inner,
                 accessible_name: def.label,
                 can_focus: true,
                 x_expand: true,
                 style_class: 'nd-tab',
-            });
+            }), {hoverScale: 1.02, pressScale: 0.96});
             btn.connect('clicked', () => this.selectTab(def.id));
             tabLayout.attach(btn, index, 0, 1, 1);
             this.tabButtons.set(def.id, btn);
         });
-        this._tabAllocSignalId = tabGrid.connect('notify::allocation', () => {
-            if (!this._indicatorAnimating)
-                this._scheduleIndicatorSync();
-        });
+        this._tabIndicator = new TabIndicator(tabGrid);
+        this._tabWrap.set_child(this._tabIndicator.actor);
         root.add_child(this._tabWrap);
 
         // Row 3: Section sub-header (used on Histórico tab)
@@ -515,20 +417,20 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
         this.sectionBar.add_child(this.sectionTitle);
 
         this.filterBox = new St.BoxLayout({style_class: 'nd-filter-pills', y_align: Clutter.ActorAlign.CENTER});
-        this.filterAllBtn = new St.Button({
+        this.filterAllBtn = bindTactileButton(new St.Button({
             label: 'Tudo',
             can_focus: true,
             style_class: 'nd-mini-pill',
-        });
+        }), {hoverScale: 1.04, pressScale: 0.94});
         this.filterAllBtn.connect('clicked', () => {
             this.historyFilter = 'all';
             this.render();
         });
-        this.filterPinnedBtn = new St.Button({
+        this.filterPinnedBtn = bindTactileButton(new St.Button({
             label: 'Fixados',
             can_focus: true,
             style_class: 'nd-mini-pill',
-        });
+        }), {hoverScale: 1.04, pressScale: 0.94});
         this.filterPinnedBtn.connect('clicked', () => {
             this.historyFilter = 'pinned';
             this.render();
@@ -539,11 +441,11 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
 
         this.sectionBar.add_child(new St.Widget({x_expand: true}));
 
-        this.clearBtn = new St.Button({
+        this.clearBtn = bindTactileButton(new St.Button({
             label: 'Limpar tudo',
             can_focus: true,
             style_class: 'nd-clear-btn',
-        });
+        }), {hoverScale: 1.03, pressScale: 0.95});
         this.clearBtn.connect('clicked', () => {
             this.store.clearHistory();
             this.feedback = 'Histórico limpo';
@@ -562,20 +464,20 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
         this.gifBar.add_child(this._gifBarTitle);
         this.gifBar.add_child(new St.Widget({x_expand: true}));
         const gifModeBox = new St.BoxLayout({style_class: 'nd-filter-pills', y_align: Clutter.ActorAlign.CENTER});
-        this.gifModeFileBtn = new St.Button({
+        this.gifModeFileBtn = bindTactileButton(new St.Button({
             label: 'Arquivo (.gif)',
             can_focus: true,
             style_class: 'nd-mini-pill',
-        });
+        }), {hoverScale: 1.04, pressScale: 0.94});
         this.gifModeFileBtn.connect('clicked', () => {
             this.settings.set_string('gif-copy-mode', 'file');
             this._syncGifMode();
         });
-        this.gifModeLinkBtn = new St.Button({
+        this.gifModeLinkBtn = bindTactileButton(new St.Button({
             label: 'Link',
             can_focus: true,
             style_class: 'nd-mini-pill',
-        });
+        }), {hoverScale: 1.04, pressScale: 0.94});
         this.gifModeLinkBtn.connect('clicked', () => {
             this.settings.set_string('gif-copy-mode', 'link');
             this._syncGifMode();
@@ -721,7 +623,7 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
         this.isOpen = true;
         this._glass?.setActive(true);
         this.render();
-        this._scheduleIndicatorSync();
+        this._tabIndicator?.syncAfterLayout();
         this.search.grab_key_focus();
         return true;
     }
@@ -949,7 +851,7 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
         card.add_child(mainBtn);
 
         const actions = new St.BoxLayout({
-            orientation: Clutter.Orientation.VERTICAL,
+            orientation: Clutter.Orientation.HORIZONTAL,
             style_class: 'nd-card-actions',
             y_align: Clutter.ActorAlign.CENTER,
         });

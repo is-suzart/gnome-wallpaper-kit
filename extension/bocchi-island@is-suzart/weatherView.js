@@ -2,7 +2,9 @@ import Cairo from 'gi://cairo';
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import St from 'gi://St';
-import {contrastOnHex, hexToRgb, hexToRgbaCss} from './palette.js';
+import {TabIndicator} from './bento/tabIndicator.js';
+import {animateSwap, bindTactileButton} from './bento/tactile.js';
+import {bocchiAccentCardCss, bocchiCardCss, contrastOnHex, hexToRgb, hexToRgbaCss} from './palette.js';
 import {wmoInfo} from './weatherService.js';
 
 const WEEKDAYS_PT = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
@@ -144,28 +146,39 @@ export class WeatherView {
         midRow.add_child(this._solarCanvas);
         this.actor.add_child(midRow);
 
-        // 3. Bottom Forecast Toggle Bar + 7 Cards
+        // 3. Bottom Forecast Toggle Bar (sliding capsule indicator) + 7 Cards
         const toggleRow = new St.BoxLayout({
             style_class: 'bi-weather-toggle-row',
             x_expand: true,
             y_align: Clutter.ActorAlign.CENTER,
         });
-        this._dailyBtn = new St.Button({label: 'Diário', style_class: 'bi-weather-pill', can_focus: true});
-        this._hourlyBtn = new St.Button({label: 'Por hora', style_class: 'bi-weather-pill', can_focus: true});
+        this._modeTrack = new St.Bin({style_class: 'bi-weather-seg-track'});
+        const modeRow = new St.BoxLayout({style_class: 'bi-weather-seg-row'});
+        this._dailyBtn = bindTactileButton(
+            new St.Button({label: 'Diário', style_class: 'bi-weather-pill', can_focus: true}),
+            {hoverScale: 1.03, pressScale: 0.96}
+        );
+        this._hourlyBtn = bindTactileButton(
+            new St.Button({label: 'Por hora', style_class: 'bi-weather-pill', can_focus: true}),
+            {hoverScale: 1.03, pressScale: 0.96}
+        );
         this._dailyBtn.connect('clicked', () => this._setMode('daily'));
         this._hourlyBtn.connect('clicked', () => this._setMode('hourly'));
+        modeRow.add_child(this._dailyBtn);
+        modeRow.add_child(this._hourlyBtn);
+        this._modeIndicator = new TabIndicator(modeRow);
+        this._modeTrack.set_child(this._modeIndicator.actor);
 
         const spacer = new St.Widget({x_expand: true});
-        this._refreshBtn = new St.Button({
+        this._refreshBtn = bindTactileButton(new St.Button({
             style_class: 'bi-weather-refresh',
             can_focus: true,
             accessible_name: 'Atualizar previsão',
             child: new St.Icon({icon_name: 'view-refresh-symbolic', icon_size: 14}),
-        });
+        }), {hoverScale: 1.08, pressScale: 0.90});
         this._refreshBtn.connect('clicked', () => this._service.refresh(true));
 
-        toggleRow.add_child(this._dailyBtn);
-        toggleRow.add_child(this._hourlyBtn);
+        toggleRow.add_child(this._modeTrack);
         toggleRow.add_child(spacer);
         toggleRow.add_child(this._refreshBtn);
         this.actor.add_child(toggleRow);
@@ -196,28 +209,34 @@ export class WeatherView {
 
     _setMode(mode) {
         if (this._mode === mode) return;
+        const dir = mode === 'hourly' ? 1 : -1;
         this._mode = mode;
-        this._styleModeButtons();
+        this._styleModeButtons(true);
         this._rebuildCards();
+        animateSwap(this._cardsRow, dir, {distance: 16, duration: 190});
     }
 
-    _styleModeButtons() {
+    _styleModeButtons(animate = false) {
         const pal = this._palette;
-        const activeStyle = `background-color: ${pal.accent}; color: ${contrastOnHex(pal.accent)}; font-weight: 700;`;
-        const idleStyle = `background-color: ${hexToRgbaCss(pal.cardAlt, 0.72)}; color: ${pal.muted};`;
+        const activeStyle = `background-color: transparent; color: ${contrastOnHex(pal.accent)}; font-weight: 700;`;
+        const idleStyle = `background-color: transparent; color: ${pal.muted}; font-weight: 600;`;
         this._dailyBtn.set_style(this._mode === 'daily' ? activeStyle : idleStyle);
         this._hourlyBtn.set_style(this._mode === 'hourly' ? activeStyle : idleStyle);
+        this._modeTrack?.set_style(bocchiCardCss(pal));
+        this._modeIndicator?.setColor(pal.accent);
+        const activeBtn = this._mode === 'daily' ? this._dailyBtn : this._hourlyBtn;
+        this._modeIndicator?.select(activeBtn, animate);
     }
 
     applyPalette(palette) {
         this._palette = palette;
-        const cardBg = hexToRgbaCss(palette.card, palette.light ? 0.88 : 0.82);
-        const border = hexToRgbaCss(palette.fg, palette.light ? 0.10 : 0.08);
-        this._heroCard.set_style(`background-color: ${cardBg}; border: 1px solid ${border};`);
-        this._dateCard.set_style(`background-color: ${cardBg}; border: 1px solid ${border};`);
+        const cardCss = bocchiCardCss(palette);
+        this._heroCard.set_style(cardCss);
+        this._dateCard.set_style(cardCss);
+        this._refreshBtn?.set_style(`${cardCss} color: ${palette.fg};`);
         this._mainIcon.set_style(`color: ${palette.accent};`);
         this._phaseLine.set_style(`color: ${palette.accent};`);
-        this._styleModeButtons();
+        this._styleModeButtons(false);
         this._rebuildCards();
         this._solarCanvas.queue_repaint();
     }
@@ -226,6 +245,7 @@ export class WeatherView {
         if (visible) {
             this._syncClock();
             this._solarCanvas.queue_repaint();
+            this._modeIndicator?.syncAfterLayout();
             if (!this._clockTimerId) {
                 this._clockTimerId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 30, () => {
                     this._syncClock();
@@ -285,10 +305,8 @@ export class WeatherView {
         if (!data) return;
 
         const pal = this._palette;
-        const cardBg = hexToRgbaCss(pal.card, pal.light ? 0.88 : 0.78);
-        const border = hexToRgbaCss(pal.fg, pal.light ? 0.10 : 0.08);
-        const activeBg = hexToRgbaCss(pal.accent, pal.light ? 0.16 : 0.14);
-        const activeBorder = hexToRgbaCss(pal.accent, 0.70);
+        const normalCss = bocchiCardCss(pal);
+        const activeCss = bocchiAccentCardCss(pal);
 
         if (this._mode === 'daily') {
             data.daily.slice(0, 7).forEach((d, i) => {
@@ -299,9 +317,7 @@ export class WeatherView {
                     x_expand: true,
                     x_align: Clutter.ActorAlign.FILL,
                 });
-                card.set_style(i === 0
-                    ? `background-color: ${activeBg}; border: 1px solid ${activeBorder};`
-                    : `background-color: ${cardBg}; border: 1px solid ${border};`);
+                card.set_style(i === 0 ? activeCss : normalCss);
                 card.add_child(new St.Label({
                     text: dayLabel(d.date, i),
                     style_class: 'bi-weather-day-name',
@@ -331,9 +347,7 @@ export class WeatherView {
                     x_expand: true,
                     x_align: Clutter.ActorAlign.FILL,
                 });
-                card.set_style(i === 0
-                    ? `background-color: ${activeBg}; border: 1px solid ${activeBorder};`
-                    : `background-color: ${cardBg}; border: 1px solid ${border};`);
+                card.set_style(i === 0 ? activeCss : normalCss);
                 card.add_child(new St.Label({
                     text: i === 0 ? 'Agora' : h.label,
                     style_class: 'bi-weather-day-name',
@@ -496,6 +510,8 @@ export class WeatherView {
     }
 
     destroy() {
+        this._modeIndicator?.destroy();
+        this._modeIndicator = null;
         if (this._clockTimerId) {
             GLib.Source.remove(this._clockTimerId);
             this._clockTimerId = 0;

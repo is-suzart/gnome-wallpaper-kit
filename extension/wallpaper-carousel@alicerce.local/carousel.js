@@ -7,6 +7,7 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as ModalDialog from 'resource:///org/gnome/shell/ui/modalDialog.js';
 import {GlassSurface} from './bento/glassSurface.js';
+import {bindTactileButton} from './bento/tactile.js';
 import {Cards} from './cards.js';
 import {listImages} from './catalog.js';
 import {favoriteKey, getFavorites, isFavorite, listFavorites, toggleFavorite} from './favorites.js';
@@ -146,14 +147,17 @@ export const Carousel = GObject.registerClass(class Carousel extends ModalDialog
         top.add_child(this._titleLabel);
         this.sources = new Map();
         for (const [source, label] of [['local', 'Imagens'], ['workshop', 'Workshop'], ['favorites', 'Favoritos']]) {
-            const button = new St.Button({label, style_class: 'wc-pill', can_focus: true});
+            const button = bindTactileButton(new St.Button({
+                label, style_class: 'wc-pill', can_focus: true,
+            }), {hoverScale: 1.03, pressScale: 0.95});
             button.connect('clicked', () => this._loadSource(source));
             this.sources.set(source, button);
             top.add_child(button);
         }
         this.setWorkshopEnabled(this.workshopEnabled);
-        this.shuffleButton = new St.Button({style_class: 'wc-icon', can_focus: true,
-            accessible_name: 'Sortear favorito', child: new St.Icon({icon_name: 'media-playlist-shuffle-symbolic'})});
+        this.shuffleButton = bindTactileButton(new St.Button({style_class: 'wc-icon', can_focus: true,
+            accessible_name: 'Sortear favorito', child: new St.Icon({icon_name: 'media-playlist-shuffle-symbolic'})}),
+        {hoverScale: 1.07, pressScale: 0.92});
         this.shuffleButton.connect('clicked', () => {
             if (!this.onShuffle) return;
             this.close();
@@ -161,12 +165,14 @@ export const Carousel = GObject.registerClass(class Carousel extends ModalDialog
         });
         top.add_child(this.shuffleButton);
         this._updateShuffleButton();
-        this._prefsBtn = new St.Button({style_class: 'wc-icon', can_focus: true,
-            accessible_name: 'Preferências', child: new St.Icon({icon_name: 'emblem-system-symbolic'})});
+        this._prefsBtn = bindTactileButton(new St.Button({style_class: 'wc-icon', can_focus: true,
+            accessible_name: 'Preferências', child: new St.Icon({icon_name: 'emblem-system-symbolic'})}),
+        {hoverScale: 1.07, pressScale: 0.92});
         this._prefsBtn.connect('clicked', () => { this.close(); this.preferences(); });
         top.add_child(this._prefsBtn);
-        this._closeBtn = new St.Button({style_class: 'wc-icon', can_focus: true,
-            accessible_name: 'Fechar', child: new St.Icon({icon_name: 'window-close-symbolic'})});
+        this._closeBtn = bindTactileButton(new St.Button({style_class: 'wc-icon', can_focus: true,
+            accessible_name: 'Fechar', child: new St.Icon({icon_name: 'window-close-symbolic'})}),
+        {hoverScale: 1.07, pressScale: 0.92});
         this._closeBtn.connect('clicked', () => this.close());
         top.add_child(this._closeBtn);
         this.contentLayout.add_child(top);
@@ -185,8 +191,9 @@ export const Carousel = GObject.registerClass(class Carousel extends ModalDialog
         });
         const captionRow = new St.BoxLayout({style_class: 'wc-caption-row', y_align: Clutter.ActorAlign.CENTER});
         this.starIcon = new St.Icon({icon_name: 'non-starred-symbolic'});
-        this.starButton = new St.Button({style_class: 'button wc-star', can_focus: true,
-            accessible_name: 'Favoritar wallpaper', child: this.starIcon, visible: false});
+        this.starButton = bindTactileButton(new St.Button({style_class: 'button wc-star', can_focus: true,
+            accessible_name: 'Favoritar wallpaper', child: this.starIcon, visible: false}),
+        {hoverScale: 1.1, pressScale: 0.88});
         this.starButton.connect('clicked', () => this._toggleFavorite());
         this.caption = new St.Label({text: 'Carregando…', style_class: 'wc-caption',
             y_align: Clutter.ActorAlign.CENTER});
@@ -199,12 +206,12 @@ export const Carousel = GObject.registerClass(class Carousel extends ModalDialog
         metaCol.add_child(this.hint);
         footer.add_child(metaCol);
 
-        this.applyButton = new St.Button({
+        this.applyButton = bindTactileButton(new St.Button({
             label: 'Aplicar',
             style_class: 'wc-apply',
             can_focus: true,
             y_align: Clutter.ActorAlign.CENTER,
-        });
+        }), {hoverScale: 1.04, pressScale: 0.94});
         this.applyButton.connect('clicked', () => this._apply());
         footer.add_child(this.applyButton);
         this.contentLayout.add_child(footer);

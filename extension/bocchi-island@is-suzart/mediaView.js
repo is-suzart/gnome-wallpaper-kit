@@ -8,6 +8,7 @@ import Soup from 'gi://Soup?version=3.0';
 import St from 'gi://St';
 import {contrastOnHex, hexToRgb, hexToRgbaCss} from './palette.js';
 import {PlaybackBar} from './bento/playbackBar.js';
+import {bindTactileButton} from './bento/tactile.js';
 
 const HERO_W = 636;
 const HERO_H = 354;
@@ -135,23 +136,23 @@ export class MediaView {
             () => this._mpris.activePlayer?.previous());
 
         this._playIcon = new St.Icon({icon_name: 'media-playback-start-symbolic', icon_size: 22});
-        this._playBtn = new St.Button({
+        this._playBtn = bindTactileButton(new St.Button({
             style_class: 'bi-media-play-btn',
             can_focus: true,
             accessible_name: 'Reproduzir ou pausar',
             child: this._playIcon,
-        });
+        }), {hoverScale: 1.07, pressScale: 0.92});
         this._playBtn.connect('clicked', () => this._mpris.activePlayer?.playPause());
 
         this._nextBtn = this._makeCtrlBtn('media-skip-forward-symbolic', 'Próxima',
             () => this._mpris.activePlayer?.next());
         this._loopIcon = new St.Icon({icon_name: 'media-playlist-repeat-symbolic', icon_size: 16});
-        this._loopBtn = new St.Button({
+        this._loopBtn = bindTactileButton(new St.Button({
             style_class: 'bi-media-ctrl-btn',
             can_focus: true,
             accessible_name: 'Repetir',
             child: this._loopIcon,
-        });
+        }), {hoverScale: 1.06, pressScale: 0.92});
         this._loopBtn.connect('clicked', () => this._mpris.activePlayer?.cycleLoop());
 
         for (const btn of [this._shuffleBtn, this._prevBtn, this._playBtn, this._nextBtn, this._loopBtn])
@@ -203,12 +204,12 @@ export class MediaView {
     }
 
     _makeCtrlBtn(iconName, accessibleName, onClick) {
-        const btn = new St.Button({
+        const btn = bindTactileButton(new St.Button({
             style_class: 'bi-media-ctrl-btn',
             can_focus: true,
             accessible_name: accessibleName,
             child: new St.Icon({icon_name: iconName, icon_size: 17}),
-        });
+        }), {hoverScale: 1.06, pressScale: 0.92});
         btn.connect('clicked', onClick);
         return btn;
     }

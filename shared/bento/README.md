@@ -26,6 +26,7 @@ animação vem de `components/motion.rs` e segue o Overview do Island.
 - `components/shell/roundedClip.js` (`RoundedClipEffect`): efeito GLSL SDF para recorte arredondado anti-aliased em atores Clutter (onde `border-radius` do St não recorta filhos nem efeitos).
 - `components/shell/glassSurface.js` (`GlassSurface`): camada de vidro fosco em tempo real (`Clutter.Clone` de `global.window_group` + `Shell.BlurEffect` em modo `ACTOR` + `RoundedClipEffect`), respeitando `surface` (`glass` / `oled` / `solid`), polaridade e alto contraste, sem vazamento quadrado nos cantos. Usada pelo Nandomo Clipboard e pelo Wallpaper Carousel.
 - `components/shell/roundedMedia.js` (`createRoundedMediaFrame` / `applyRoundedMediaClip`): recorta miniaturas, capas e cards de imagem respeitando o `border-radius` e a borda do container pai (inclusive sob transformações `skew`).
+- `components/shell/tactile.js` (`bindTactileButton` / `animateSwap`): micro-animação tátil de hover/press (`scale`) para botões St e transição suave direcional (`slide + fade`) para trocas de modo ou lista (Clima Diário/Por hora, Sistema CPU/RAM).
 
 ## Atualização dos componentes
 

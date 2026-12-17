@@ -758,8 +758,30 @@
     opacity: 0.78;
 }
 
+.bi-weather-seg-track {
+    border-radius: 17px;
+    padding: 3px;
+}
+
+.bi-weather-seg-row {
+    spacing: 2px;
+}
+
+.bi-weather-seg-track .bocchi-tab-indicator {
+    border-radius: 14px;
+}
+
+.bi-sys-sort-track {
+    border-radius: 13px;
+    padding: 2px;
+}
+
+.bi-sys-sort-track .bocchi-tab-indicator {
+    border-radius: 10px;
+}
+
 .bi-sys-sort-box {
-    spacing: 4px;
+    spacing: 2px;
 }
 
 .bi-sys-sort-pill {

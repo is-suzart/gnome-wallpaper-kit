@@ -23,8 +23,8 @@
 .nd-search {
     background-color: rgba(255, 255, 255, 0.075);
     border: 1.5px solid rgba(255, 255, 255, 0.1);
-    border-radius: 14px;
-    padding: 7px 12px;
+    border-radius: 19px;
+    padding: 7px 14px;
     color: #f3f5f9;
     font-size: 13px;
     caret-color: #f3f5f9;
@@ -42,14 +42,14 @@
 }
 
 .nd-icon-btn {
-    border-radius: 12px;
-    padding: 7px;
-    color: rgba(235, 240, 248, 0.8);
-    transition-duration: 160ms;
+    border-radius: 18px;
+    padding: 0;
+    color: rgba(235, 240, 248, 0.85);
+    transition-duration: 150ms;
 }
 
 .nd-icon-btn:hover {
-    opacity: 0.90;
+    opacity: 0.94;
 }
 
 .nd-icon-btn:focus {
@@ -57,7 +57,9 @@
 }
 
 .nd-top-btn {
-    border-radius: 12px;
+    border-radius: 18px;
+    width: 36px;
+    height: 36px;
     min-width: 36px;
     min-height: 36px;
 }
@@ -69,22 +71,22 @@
 }
 
 .nd-btn-icon {
-    icon-size: 16px;
+    icon-size: 15px;
 }
 
 /* Row 2: Segmented Pill Tab Bar (Bocchi Material) */
 .nd-tabbar {
-    border-radius: 14px;
+    border-radius: 19px;
     padding: 4px;
 }
 
-.nd-tab-indicator {
-    border-radius: 10px;
+.nd-tabbar .bocchi-tab-indicator {
+    border-radius: 15px;
 }
 
 .nd-tab {
-    border-radius: 10px;
-    padding: 7px 6px;
+    border-radius: 15px;
+    padding: 6px 8px;
     background-color: transparent;
     border: none;
     transition-duration: 160ms;
@@ -183,9 +185,9 @@
 
 /* Clipboard Cards (Bocchi Bento) */
 .nd-card {
-    border-radius: 14px;
-    padding: 6px 6px 6px 10px;
-    spacing: 6px;
+    border-radius: 16px;
+    padding: 6px 8px 6px 10px;
+    spacing: 8px;
     transition-duration: 150ms;
 }
 
@@ -235,17 +237,26 @@
 }
 
 .nd-card-actions {
-    spacing: 2px;
+    spacing: 5px;
 }
 
 .nd-card-action {
-    padding: 6px;
-    border-radius: 7px;
-    color: rgba(220, 228, 240, 0.56);
+    width: 28px;
+    height: 28px;
+    min-width: 28px;
+    min-height: 28px;
+    padding: 0;
+    border-radius: 14px;
+    background-color: rgba(255, 255, 255, 0.055);
+    color: rgba(220, 228, 240, 0.65);
+}
+
+.nd-card-action .nd-btn-icon {
+    icon-size: 13px;
 }
 
 .nd-card-action:hover {
-    background-color: rgba(255, 255, 255, 0.12);
+    background-color: rgba(255, 255, 255, 0.14);
     color: #ffffff;
 }
 
