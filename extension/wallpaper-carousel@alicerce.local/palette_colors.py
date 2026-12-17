@@ -905,6 +905,31 @@ def shell_variant_css(style, colors, workspace_thumb=None):
 }}
 """)
 
+    if panel == "pills":
+        pill_border = "rgba(255, 255, 255, 0.14)" if color_mode == "soft" else center
+        blocks.append(f"""
+#panel .panel-button.clock-display .clock-display-box {{
+  background-color: {bar_rgba};
+  box-shadow: inset 0 0 0 2px {pill_border};
+  border-radius: 9999px;
+  padding: 0 12px;
+  margin: 4px;
+  transition-duration: 150ms;
+}}
+
+#panel .panel-button.clock-display:hover .clock-display-box {{
+  background-color: {accent_soft};
+}}
+
+#panel .panel-button.clock-display .clock,
+#panel .panel-button.clock-display:hover .clock {{
+  background-color: transparent !important;
+  box-shadow: none !important;
+  padding-left: 0;
+  padding-right: 0;
+}}
+""")
+
     if panel == "island":
         blocks.append(f"""
 #panel,
@@ -920,11 +945,15 @@ def shell_variant_css(style, colors, workspace_thumb=None):
   padding: 0 6px;
 }}
 
-#panel.bocchi-island-attached {{
+#panel.bocchi-island-attached,
+#panel.transparent-panel.bocchi-island-attached,
+#panel.dark-panel.bocchi-island-attached,
+#panel.light-panel.bocchi-island-attached,
+#panel.contrasted-panel.bocchi-island-attached {{
   -bocchi-square-panel: 1px;
-  margin: 0;
+  margin: 0 !important;
   border-radius: 0 !important;
-  height: 42px;
+  height: 36px;
   box-shadow: inset 0 -1px 0 {accent_border} !important;
 }}
 
@@ -967,11 +996,15 @@ def shell_variant_css(style, colors, workspace_thumb=None):
 """)
     elif panel == "glass-bar":
         blocks.append(f"""
-#panel {{
+#panel,
+#panel.transparent-panel,
+#panel.dark-panel,
+#panel.light-panel,
+#panel.contrasted-panel {{
   margin: 0;
-  border-radius: 0;
-  height: 34px;
-  background-color: {bar_rgba};
+  border-radius: 0 !important;
+  height: 36px;
+  background-color: {bar_rgba} !important;
   border-bottom: 1px solid {accent_border} !important;
   box-shadow: none !important;
 }}
@@ -983,7 +1016,7 @@ def shell_variant_css(style, colors, workspace_thumb=None):
 #panel Gjs_ui_panel_QuickSettings.panel-button {{
   background-color: transparent;
   box-shadow: none;
-  margin: 2px;
+  margin: 3px 2px;
 }}
 
 #panel .panel-button:hover,
@@ -1003,8 +1036,10 @@ def shell_variant_css(style, colors, workspace_thumb=None):
   box-shadow: none;
 }}
 
-#panel:overview, #panel.unlock-screen, #panel.lock-screen {{
-  background-color: transparent;
+#panel:overview, #panel.unlock-screen, #panel.lock-screen,
+#panel.transparent-panel:overview, #panel.dark-panel:overview,
+#panel.light-panel:overview, #panel.contrasted-panel:overview {{
+  background-color: transparent !important;
   border-bottom: none !important;
 }}
 """)

@@ -2,6 +2,7 @@ import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import Graphene from 'gi://Graphene';
 import St from 'gi://St';
+import {createRoundedMediaFrame} from './bento/roundedMedia.js';
 import {geometry, neighbours} from './model.js';
 import {hexToRgbaCss} from './palette.js';
 
@@ -89,7 +90,7 @@ export class Cards {
 
     _create(n) {
         const item = this.items[n];
-        const preview = new Clutter.Actor({clip_to_allocation: true});
+        const preview = createRoundedMediaFrame(10);
         const actor = new St.Button({
             style_class: 'wc-card', can_focus: true,
             accessible_name: item.name,

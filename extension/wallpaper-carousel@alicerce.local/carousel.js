@@ -6,13 +6,13 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as ModalDialog from 'resource:///org/gnome/shell/ui/modalDialog.js';
+import {GlassSurface} from './bento/glassSurface.js';
 import {Cards} from './cards.js';
 import {listImages} from './catalog.js';
 import {favoriteKey, getFavorites, isFavorite, listFavorites, toggleFavorite} from './favorites.js';
 import {position} from './model.js';
 import {
     bocchiCardCss,
-    bocchiSurfaceCss,
     contrastOnHex,
     hexToRgbaCss,
     PaletteWatcher,
@@ -47,11 +47,14 @@ export const Carousel = GObject.registerClass(class Carousel extends ModalDialog
         this._favChangedId = this.settings.connect('changed::favorites', () => this._updateShuffleButton());
         this.connect('closed', () => {
             this.closed = true;
+            this._glass?.setActive(false);
             this.cancel?.cancel();
         });
         this.connect('destroy', () => {
             if (this._favChangedId) this.settings.disconnect(this._favChangedId);
             this._favChangedId = 0;
+            this._glass?.destroy();
+            this._glass = null;
             this._paletteWatcher?.destroy();
             this._paletteWatcher = null;
             this.cancel?.cancel();
@@ -63,6 +66,7 @@ export const Carousel = GObject.registerClass(class Carousel extends ModalDialog
 
     close() {
         this.closed = true;
+        this._glass?.setActive(false);
         this.generation++;
         this.cancel?.cancel();
         this.busy = false;
@@ -87,28 +91,21 @@ export const Carousel = GObject.registerClass(class Carousel extends ModalDialog
             y_align: Clutter.ActorAlign.END,
         });
         this._surface = this.contentLayout.get_parent();
-        this._surface.set_offscreen_redirect(Clutter.OffscreenRedirect.AUTOMATIC_FOR_OPACITY);
-        this._blur = new Shell.BlurEffect({
-            mode: Shell.BlurMode.BACKGROUND,
-            radius: 32,
+        this._glass = new GlassSurface({
+            surface: this._surface,
+            host: this._backgroundBin,
+            radius: 20,
+            blurRadius: 38,
+            alphaDark: 0.56,
+            alphaOled: 0.72,
+            alphaLight: 0.80,
         });
-        this._surface.add_effect_with_name('wc-glass', this._blur);
     }
 
     _applyPalette(pal) {
         this._palette = pal;
         if (!pal) return;
-        const glass = !St.Settings.get().high_contrast;
-        if (this._surface) {
-            const bgCss = glass
-                ? bocchiSurfaceCss(pal, 0.82, 0.92)
-                : `background-color: ${pal.surface}; border: 1px solid ${hexToRgbaCss(pal.fg, 0.16)};`;
-            this._surface.set_style(`${bgCss} border-radius: 20px;`);
-        }
-        if (this._blur) {
-            this._blur.brightness = pal.light ? 1.0 : 0.86;
-            this._blur.enabled = glass;
-        }
+        this._glass?.applyPalette(pal);
         this._titleLabel?.set_style(`color: ${pal.fg};`);
         this._syncSourcePills();
         const iconCss = `${bocchiCardCss(pal)} color: ${pal.fg};`;
@@ -253,6 +250,7 @@ export const Carousel = GObject.registerClass(class Carousel extends ModalDialog
         this.cardsStage.set_size(stageW, stageH);
         this.closed = false;
         if (!this.open()) { this.closed = true; return; }
+        this._glass?.setActive(true);
         this.cancel = new Gio.Cancellable();
         this.loading = true;
         const generation = ++this.generation;

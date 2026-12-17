@@ -369,16 +369,22 @@ export class SystemView {
     }
 
     _buildBottomRow() {
-        const row = new St.BoxLayout({
+        const bottomLayout = new Clutter.GridLayout({
+            column_homogeneous: true,
+            column_spacing: 10,
+        });
+        const row = new St.Widget({
+            layout_manager: bottomLayout,
             style_class: 'bi-sys-bottom',
             x_expand: true,
         });
 
-        // Left: Disks Bento Card
+        // Left: Disks Bento Card (aligned 50/50 with CPU/Memory column above)
         this._diskCard = new St.BoxLayout({
             orientation: Clutter.Orientation.VERTICAL,
             style_class: 'bi-sys-disk-card',
-            width: 248,
+            x_expand: true,
+            y_align: Clutter.ActorAlign.FILL,
         });
         const diskHead = new St.BoxLayout({
             style_class: 'bi-sys-card-top',
@@ -412,13 +418,14 @@ export class SystemView {
             x_expand: true,
         });
         this._diskCard.add_child(this._disksBox);
-        row.add_child(this._diskCard);
+        bottomLayout.attach(this._diskCard, 0, 0, 1, 1);
 
         // Right: Top Apps Bento Card (Top 4 grouped + CPU/RAM sort pill)
         this._appsCard = new St.BoxLayout({
             orientation: Clutter.Orientation.VERTICAL,
             style_class: 'bi-sys-apps-card',
             x_expand: true,
+            y_align: Clutter.ActorAlign.FILL,
         });
         const appsHead = new St.BoxLayout({
             style_class: 'bi-sys-card-top',
@@ -474,7 +481,7 @@ export class SystemView {
             x_expand: true,
         });
         this._appsCard.add_child(this._appsBox);
-        row.add_child(this._appsCard);
+        bottomLayout.attach(this._appsCard, 1, 0, 1, 1);
 
         this.actor.add_child(row);
     }
@@ -541,8 +548,8 @@ export class SystemView {
             row.add_child(pctLbl);
             item.add_child(row);
 
-            // Progress bar track + fill
-            const trackW = 222;
+            // Progress bar track + fill (matches GRAPH_W inside the 50% column)
+            const trackW = GRAPH_W;
             const fillW = Math.max(6, Math.round((trackW * Math.min(100, d.pct)) / 100));
             const track = new St.Widget({
                 layout_manager: new Clutter.FixedLayout(),

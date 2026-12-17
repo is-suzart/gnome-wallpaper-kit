@@ -16,10 +16,11 @@ import {
     normalize,
 } from './catalog.js';
 import {animateOnHover} from './gif-hover.js';
+import {GlassSurface} from './bento/glassSurface.js';
+import {applyRoundedMediaClip} from './bento/roundedMedia.js';
 import {
     bocchiAccentCardCss,
     bocchiCardCss,
-    bocchiSurfaceCss,
     contrastOnHex,
     hexToRgbaCss,
     PaletteWatcher,
@@ -66,12 +67,14 @@ function makeThumbnail(pixbuf, maxW = 112, maxH = 66) {
         x_align: Clutter.ActorAlign.CENTER,
         y_align: Clutter.ActorAlign.CENTER,
     });
-    frame.set_child(new St.Widget({
+    const img = new St.Widget({
         content,
         width: maxW - 4,
         height: maxH - 4,
         content_gravity: Clutter.ContentGravity.RESIZE_ASPECT,
-    }));
+    });
+    applyRoundedMediaClip(img, 8);
+    frame.set_child(img);
     return frame;
 }
 
@@ -150,6 +153,7 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
 
         this.connect('closed', () => {
             this.isOpen = false;
+            this._glass?.setActive(false);
             this._cancelTabAnim();
             this.cancelMedia();
             if (this.tab === 'gif') this.rows.destroy_all_children();
@@ -165,6 +169,8 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
                 this._tabGrid.disconnect(this._tabAllocSignalId);
                 this._tabAllocSignalId = 0;
             }
+            this._glass?.destroy();
+            this._glass = null;
             this._paletteWatcher?.destroy();
             this._paletteWatcher = null;
             this.cancelMedia();
@@ -178,19 +184,20 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
         const surface = this.contentLayout.get_parent();
         this._surface = surface;
 
-        this._lightbox.destroy();
-        this._lightbox = null;
+        if (this._lightbox) {
+            this._lightbox.destroy();
+            this._lightbox = null;
+        }
 
-        // The blur samples the stage behind the panel, so it must paint directly.
-        surface.set_offscreen_redirect(Clutter.OffscreenRedirect.AUTOMATIC_FOR_OPACITY);
-        this._blur = new Shell.BlurEffect({
-            mode: Shell.BlurMode.BACKGROUND,
-            radius: 36,
+        this._glass = new GlassSurface({
+            surface,
+            host: this._backgroundBin,
+            radius: 20,
+            blurRadius: 38,
+            alphaDark: 0.56,
+            alphaOled: 0.72,
+            alphaLight: 0.80,
         });
-        surface.add_effect_with_name('nd-glass', this._blur);
-
-        const stSettings = St.Settings.get();
-        stSettings.connectObject('notify::high-contrast', () => this._applyPalette(this._palette), this);
     }
 
     _animationsEnabled() {
@@ -205,18 +212,10 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
         this._palette = pal;
         if (!pal) return;
 
-        const glass = !St.Settings.get().high_contrast;
+        this._glass?.applyPalette(pal);
         if (this._surface) {
-            const bgCss = glass
-                ? bocchiSurfaceCss(pal, 0.80, 0.90)
-                : `background-color: ${pal.surface}; border: 1px solid ${hexToRgbaCss(pal.fg, 0.16)};`;
-            this._surface.set_style(`${bgCss} border-radius: 20px;`);
             if (pal.light) this._surface.add_style_class_name('nd-light');
             else this._surface.remove_style_class_name('nd-light');
-        }
-        if (this._blur) {
-            this._blur.brightness = pal.light ? 1.0 : 0.86;
-            this._blur.enabled = glass;
         }
 
         const cardCss = bocchiCardCss(pal);
@@ -720,6 +719,7 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
         this.initialKeyFocus = this.search;
         if (!super.open()) return false;
         this.isOpen = true;
+        this._glass?.setActive(true);
         this.render();
         this._scheduleIndicatorSync();
         this.search.grab_key_focus();
@@ -729,6 +729,7 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
     close() {
         if (!this.isOpen) return;
         this.isOpen = false;
+        this._glass?.setActive(false);
         this._cancelTabAnim();
         this.cancelMedia();
         super.close();

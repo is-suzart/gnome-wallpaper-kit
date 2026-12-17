@@ -52,21 +52,30 @@ export function contrastOnHex(hex) {
     return lum > 0.54 ? '#15181e' : '#f8fafc';
 }
 
-export function bocchiSurfaceCss(pal, alphaDark = 0.88, alphaLight = 0.94) {
+export function blendHex(hexA, hexB, t = 0.25) {
+    const [r1, g1, b1] = hexToRgb(hexA);
+    const [r2, g2, b2] = hexToRgb(hexB);
+    const k = Math.max(0, Math.min(1, t));
+    const toHex = v => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, '0');
+    return `#${toHex(r1 + (r2 - r1) * k)}${toHex(g1 + (g2 - g1) * k)}${toHex(b1 + (b2 - b1) * k)}`;
+}
+
+export function bocchiSurfaceCss(pal, alphaDark = 0.56, alphaLight = 0.80) {
     const bg = hexToRgbaCss(pal.surface, pal.light ? alphaLight : alphaDark);
-    const border = hexToRgbaCss(pal.fg, pal.light ? 0.11 : 0.10);
+    const border = hexToRgbaCss(pal.fg, pal.light ? 0.14 : 0.14);
     return `background-color: ${bg}; border: 1px solid ${border};`;
 }
 
 export function bocchiCardCss(pal) {
-    const bg = hexToRgbaCss(pal.card, pal.light ? 0.88 : 0.72);
-    const border = hexToRgbaCss(pal.fg, pal.light ? 0.09 : 0.08);
+    const bg = hexToRgbaCss(pal.card, pal.light ? 0.84 : 0.56);
+    const border = hexToRgbaCss(pal.fg, pal.light ? 0.10 : 0.09);
     return `background-color: ${bg}; border: 1px solid ${border};`;
 }
 
 export function bocchiAccentCardCss(pal) {
-    const bg = hexToRgbaCss(pal.accent, pal.light ? 0.22 : 0.18);
-    const border = hexToRgbaCss(pal.accent, pal.light ? 0.34 : 0.30);
+    const tinted = blendHex(pal.card, pal.accent, pal.light ? 0.24 : 0.26);
+    const bg = hexToRgbaCss(tinted, pal.light ? 0.86 : 0.58);
+    const border = hexToRgbaCss(pal.accent, pal.light ? 0.40 : 0.36);
     return `background-color: ${bg}; border: 1px solid ${border};`;
 }
 

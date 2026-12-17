@@ -139,17 +139,39 @@ export default class WallpaperCarousel extends Extension {
             this.ownsSquareStyle = false;
         }
 
-        const actors = square && global.blur_my_shell?._panel_blur?.actors_list
-            ?.find(entry => entry.widgets.panel === panel);
-        const rounded = actors && (actors.rounded_pipeline ?? actors.pipeline?.roundedPipeline);
-        if (this.squareBlur && this.squareBlur !== rounded) {
-            this.squareBlur.setStraightCorners(this.previousStraightCorners);
+        const actors = global.blur_my_shell?._panel_blur?.actors_list
+            ?.find(entry => entry.widgets?.panel === panel);
+        const setStraight = target => {
+            if (!target)
+                return;
+            if (target.static_blur)
+                target.widgets?.background?.setStraightCorners?.(true);
+            else
+                target.pipeline?.set_straight_corners?.(true);
+            const rounded = target.rounded_pipeline ?? target.pipeline?.roundedPipeline;
+            rounded?.setStraightCorners?.(true);
+        };
+        const restoreStraight = (target, prev) => {
+            if (!target)
+                return;
+            if (target.static_blur)
+                target.widgets?.background?.setStraightCorners?.(prev);
+            else
+                target.pipeline?.set_straight_corners?.(prev);
+            const rounded = target.rounded_pipeline ?? target.pipeline?.roundedPipeline;
+            rounded?.setStraightCorners?.(prev);
+        };
+        if (this.squareBlur && (!square || this.squareBlur !== actors)) {
+            restoreStraight(this.squareBlur, Boolean(this.previousStraightCorners));
             this.squareBlur = null;
         }
-        if (rounded?.setStraightCorners && this.squareBlur !== rounded) {
-            this.previousStraightCorners = Boolean(rounded.straightCorners);
-            this.squareBlur = rounded;
-            rounded.setStraightCorners(true);
+        if (square && actors && this.squareBlur !== actors) {
+            this.previousStraightCorners = Boolean(
+                actors.widgets?.background?.straightCorners ??
+                actors.rounded_pipeline?.straightCorners
+            );
+            this.squareBlur = actors;
+            setStraight(actors);
         }
     }
 

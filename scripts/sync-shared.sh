@@ -22,10 +22,17 @@ for dst in "${TARGETS[@]}"; do
 done
 
 # Extensions must be self-contained when copied into the GNOME extensions directory.
-ISLAND="$ROOT/extension/bocchi-island@is-suzart"
-if [[ -d "$ISLAND" ]]; then
-  mkdir -p "$ISLAND/bento"
-  for component in "$ROOT"/shared/bento/components/shell/*.js; do
-    cp -f "$component" "$ISLAND/bento/"
-  done
-fi
+BENTO_TARGETS=(
+  "$ROOT/extension/bocchi-island@is-suzart"
+  "$ROOT/extension/nandomo-clipboard@is-suzart"
+  "$ROOT/extension/wallpaper-carousel@alicerce.local"
+)
+
+for ext_dir in "${BENTO_TARGETS[@]}"; do
+  if [[ -d "$ext_dir" ]]; then
+    mkdir -p "$ext_dir/bento"
+    for component in "$ROOT"/shared/bento/components/shell/*.js; do
+      cp -f "$component" "$ext_dir/bento/"
+    done
+  fi
+done

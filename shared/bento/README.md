@@ -21,6 +21,12 @@ Eles recebem a aba selecionada e movem uma única pílula atrás da faixa de
 abas, deixando a navegação e o conteúdo a cargo de cada app. O tempo de
 animação vem de `components/motion.rs` e segue o Overview do Island.
 
+## Vidro fosco e recorte arredondado (GNOME Shell)
+
+- `components/shell/roundedClip.js` (`RoundedClipEffect`): efeito GLSL SDF para recorte arredondado anti-aliased em atores Clutter (onde `border-radius` do St não recorta filhos nem efeitos).
+- `components/shell/glassSurface.js` (`GlassSurface`): camada de vidro fosco em tempo real (`Clutter.Clone` de `global.window_group` + `Shell.BlurEffect` em modo `ACTOR` + `RoundedClipEffect`), respeitando `surface` (`glass` / `oled` / `solid`), polaridade e alto contraste, sem vazamento quadrado nos cantos. Usada pelo Nandomo Clipboard e pelo Wallpaper Carousel.
+- `components/shell/roundedMedia.js` (`createRoundedMediaFrame` / `applyRoundedMediaClip`): recorta miniaturas, capas e cards de imagem respeitando o `border-radius` e a borda do container pai (inclusive sob transformações `skew`).
+
 ## Atualização dos componentes
 
 O código Rust em `components/generate.rs` define as medidas observadas no
