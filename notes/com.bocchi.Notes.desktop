@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Ryo
+Comment=Notas com abas e salvamento automático
+Exec=bocchi-notes
+Icon=accessories-text-editor
+Terminal=false
+Categories=Utility;TextEditor;GTK;
+StartupNotify=true

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.bocchi-notes" path="/org/gnome/shell/extensions/bocchi-notes/">
+    <key name="open-notes" type="as">
+      <default>['&lt;Super&gt;&lt;Shift&gt;n']</default>
+      <summary>Atalho global do Ryo</summary>
+    </key>
+  </schema>
+</schemalist>

@@ -1,0 +1,151 @@
+window.bocchi-notes {
+    color: @notes_fg;
+    background: @notes_surface;
+    border-radius: 24px;
+}
+window.bocchi-notes.drawer {
+    background: @notes_glass;
+    border: 2px solid @notes_accent;
+    border-radius: 26px;
+}
+.bocchi-notes .notes-root { padding: 10px 15px 15px; }
+.bocchi-notes .notes-header {
+    background: transparent;
+    box-shadow: none;
+    border: none;
+    border-bottom: 1px solid alpha(@notes_fg, .09);
+    padding: 6px 15px;
+    min-height: 46px;
+}
+.bocchi-notes .notes-title {
+    color: @notes_fg;
+    font-size: 14px;
+    font-weight: 800;
+}
+.bocchi-notes .notes-brand-badge {
+    color: @notes_action;
+    background-color: alpha(@notes_accent, .22);
+    border: 1px solid alpha(@notes_accent, .31);
+    border-radius: 10px;
+    min-width: 30px;
+    min-height: 30px;
+    font-size: 13px;
+    font-weight: 900;
+}
+.bocchi-notes .notes-tab-track,
+.bocchi-notes .notes-segment {
+    background: alpha(@notes_fg, .045);
+    border: 1px solid alpha(@notes_fg, .10);
+    border-radius: 13px;
+    padding: 3px;
+}
+.bocchi-notes .notes-tab {
+    border-radius: 10px;
+    padding: 0 2px;
+}
+.bocchi-notes .notes-card { padding: 11px; }
+.bocchi-notes .notes-paper {
+    background: mix(@notes_deep, @notes_card, .25);
+    border: 1px solid alpha(@notes_fg, .09);
+    border-radius: 13px;
+}
+.bocchi-notes .notes-paper:focus-within { border-color: alpha(@notes_action, .48); }
+.bocchi-notes textview,
+.bocchi-notes textview text {
+    color: @notes_fg;
+    background: transparent;
+    caret-color: @notes_action;
+    font-size: 14pt;
+}
+.bocchi-notes textview text selection {
+    background: alpha(@notes_accent, .33);
+    color: @notes_fg;
+}
+.bocchi-notes .notes-status {
+    padding: 0 5px 1px;
+    color: mix(@notes_fg, @notes_card, .28);
+    font-size: 11px;
+    font-weight: 600;
+}
+.bocchi-notes .notes-status.error { color: @error_color; }
+
+.bocchi-notes button.notes-primary,
+.bocchi-notes button.notes-tab-label,
+.bocchi-notes button.notes-tab-close,
+.bocchi-notes .notes-size button.toggle,
+.bocchi-notes .notes-segment button {
+    background: transparent;
+    box-shadow: none;
+    border: none;
+    border-radius: 10px;
+    min-height: 0;
+    padding: 6px 10px;
+    color: mix(@notes_fg, @notes_card, .22);
+    font-size: 12px;
+    font-weight: 700;
+    transition: background-color 160ms ease, color 160ms ease;
+}
+.bocchi-notes button.notes-primary {
+    color: @notes_on_accent;
+    background: @notes_accent;
+    border-radius: 999px;
+    padding: 8px 12px;
+}
+.bocchi-notes .notes-size button.toggle {
+    color: @notes_action;
+    background: alpha(@notes_accent, .18);
+    border-radius: 999px;
+}
+.bocchi-notes button.notes-tab-label { padding: 6px 8px; }
+.bocchi-notes button.notes-tab-close {
+    padding: 0 4px;
+    min-width: 18px;
+}
+.bocchi-notes .notes-tab.active button {
+    color: @notes_action;
+}
+.bocchi-notes .notes-segment button.notes-bold { font-weight: 800; }
+.bocchi-notes .notes-segment button.notes-italic { font-style: italic; }
+.bocchi-notes .notes-segment button:checked {
+    background: @notes_accent;
+    color: @notes_on_accent;
+}
+.bocchi-notes button.notes-primary:hover,
+.bocchi-notes .notes-segment button:checked:hover {
+    background: mix(@notes_accent, @notes_fg, .11);
+}
+.bocchi-notes .notes-size button.toggle:hover {
+    background: alpha(@notes_accent, .28);
+    color: @notes_action;
+}
+.bocchi-notes button.notes-tab-label:hover,
+.bocchi-notes button.notes-tab-close:hover,
+.bocchi-notes .notes-segment button:not(:checked):hover {
+    background: alpha(@notes_fg, .08);
+    color: @notes_fg;
+}
+.bocchi-notes button:focus-visible {
+    outline: 2px solid @notes_action;
+    outline-offset: -2px;
+}
+.bocchi-notes button.notes-primary.notes-icon-only,
+.bocchi-notes button.bocchi-pill-tonal.notes-icon-only {
+    min-width: 34px;
+    min-height: 34px;
+    padding: 0;
+}
+
+.bocchi-notes popover.notes-rename > contents {
+    background: @notes_card;
+    color: @notes_fg;
+    border: 1px solid alpha(@notes_accent, .30);
+    border-radius: 13px;
+    padding: 7px;
+}
+.bocchi-notes .notes-rename entry {
+    background: @notes_deep;
+    color: @notes_fg;
+    border-radius: 9px;
+    caret-color: @notes_action;
+}
+.bocchi-notes .notes-rename label { color: inherit; }
