@@ -105,3 +105,9 @@ wallpaper-style set panel=ghost colors=mono surface=oled gtk_sidebar=clean borde
 Consulte o [Bocchi Material — Design System & Guia de UI](docs/DESIGN_SYSTEM.md) para tokens dinâmicos OKLCH, escala de raios e espaçamentos, regras do grid Bento, catálogo de componentes, padrões de animação e boas práticas para GNOME Shell 51.
 
 > **Nota (Wayland):** o tema dinâmico e as cores entram no ar na hora, mas para o GNOME Shell carregar extensões recém-instaladas em Wayland, encerre a sessão e faça login novamente ao final.
+
+## Ryo
+
+Editor local em Rust/GTK4 com abas, formatação, salvamento automático e um
+painel lateral no GNOME. Instale com `./notes/install.sh`.
+[Instalação, atalhos e arquitetura](notes/README.md).

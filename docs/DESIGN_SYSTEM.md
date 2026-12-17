@@ -4,6 +4,14 @@ Guia vivo de identidade visual, tokens, componentes, animações e boas prática
 
 ---
 
+## Componentes compartilhados
+
+O **Overview do Bocchi Island** é a referência visual. Cards, pílulas tonais
+e botões circulares do Island, do Tweaks e do Notes usam os componentes em
+[`shared/bento/`](../shared/bento/README.md). O indicador deslizante também é
+compartilhado pelos três apps. A barra ondulada da aba Mídia está no mesmo
+conjunto de componentes.
+
 ## 1. Filosofia de Design
 
 O visual **Bocchi Material** combina quatro pilares:
@@ -246,3 +254,14 @@ Lições práticas validadas diretamente em testes headless no GNOME Shell 51 (M
 - [ ] Transições usam `_animGen`, `remove_all_transitions()` e respeitam `enable_animations`?
 - [ ] `destroy()` desconecta todos os sinais, timers, monitores e restaura widgets nativos do GNOME?
 - [ ] Testado com `node --check` e ciclo `Enable → Disable` no GNOME Shell 51?
+
+## Nomes dos aplicativos
+
+Os aplicativos da família Bocchi usam nomes de personagens de Bocchi the Rock!.
+O Island continua sendo a referência visual do Bento.
+
+- **Ryo** é o editor de notas, anteriormente chamado Bocchi Notes.
+- **Hitori** é o leitor de arquivos.
+
+O Ryo preserva os identificadores `bocchi-notes` e `com.bocchi.Notes` para
+manter compatibilidade com notas salvas, atalhos e instalações existentes.
