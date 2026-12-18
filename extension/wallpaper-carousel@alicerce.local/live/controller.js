@@ -1,7 +1,10 @@
 // Integration adapted from Wayland Wallpaper Engine.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+
 import {BackgroundClones} from './background-clone.js';
+import {captureRendererFrame} from './frame-capture.js';
 import {InputBridge} from './input.js';
 import {ShellOverrides} from './overrides.js';
 import {PauseController} from './pause.js';
@@ -38,6 +41,15 @@ export class LiveWallpaper {
         if (clearStale)
             this._staleWindows.clear();
         this.clones?.setSuppressed(suppressed);
+    }
+
+    async captureFrame(frame, cancellable) {
+        this.pause.setPreparing(true);
+        try {
+            return await captureRendererFrame(this.tracker, Main.layoutManager.primaryIndex, frame, cancellable);
+        } finally {
+            this.pause.setPreparing(false);
+        }
     }
 
     destroy() {

@@ -3,6 +3,7 @@
 
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {bufferFillsMonitor, contentActor, isRenderer, windowBuffer} from './renderer.js';
 
@@ -227,7 +228,10 @@ export class RendererTracker {
     _manage(win) {
         // each renderer gets its own monitor, in launch order (one renderer per monitor)
         const claimed = new Set(this.windows.map(w => w.get_monitor()));
-        const free = [...Array(global.display.get_n_monitors()).keys()].find(i => !claimed.has(i));
+        const primary = Main.layoutManager.primaryIndex;
+        const indices = [...Array(global.display.get_n_monitors()).keys()];
+        const free = indices.includes(primary) && !claimed.has(primary)
+            ? primary : indices.find(i => !claimed.has(i));
         if (free !== undefined && win.get_monitor() !== free)
             win.move_to_monitor(free);
 

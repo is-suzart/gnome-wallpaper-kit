@@ -88,7 +88,7 @@ export class PauseController {
                 continue;
             runningPids.add(pid);
             // a renderer still waiting for its first frame must keep running
-            const stop = !playing.has(win) && this._tracker.isReady(win);
+            const stop = !this._preparing && !playing.has(win) && this._tracker.isReady(win);
             if (stop && !this._stoppedPids.has(pid)) {
                 if (this._sendToSupervisor(`pause ${pid}`))
                     this._stoppedPids.add(pid);
@@ -101,6 +101,12 @@ export class PauseController {
             if (!runningPids.has(pid))
                 this._stoppedPids.delete(pid);
         }
+    }
+
+    setPreparing(preparing) {
+        this._preparing = preparing;
+        if (this._emptyMonitors)
+            this.update();
     }
 
     // The renderer windows that should play now.

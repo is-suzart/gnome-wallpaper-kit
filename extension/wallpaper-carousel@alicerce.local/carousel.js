@@ -24,7 +24,7 @@ import {currentUri} from './background.js';
 import {engineState, hasEngine, isWorkshopStill, listWorkshop} from './workshop.js';
 
 export const Carousel = GObject.registerClass(class Carousel extends ModalDialog.ModalDialog {
-    _init(settings, preferences, publish, {onApplied = null, onShuffle = null} = {}) {
+    _init(settings, preferences, publish, {onApplied = null, onShuffle = null, getLive = null} = {}) {
         super._init({styleClass: 'wc-dialog', destroyOnClose: false,
             shouldFadeIn: false, shouldFadeOut: false});
         this.settings = settings;
@@ -32,6 +32,7 @@ export const Carousel = GObject.registerClass(class Carousel extends ModalDialog
         this.publish = publish;
         this.onApplied = onApplied;
         this.onShuffle = onShuffle;
+        this.getLive = getLive;
         this.items = [];
         this.index = -1;
         this.currentSource = 'local';
@@ -400,7 +401,7 @@ export const Carousel = GObject.registerClass(class Carousel extends ModalDialog
             const still = await activateWallpaperItem(item, cancel, msg => {
                 if (!this.closed && generation === this.generation)
                     this.hint.text = msg;
-            });
+            }, this.getLive);
             if (this.closed || generation !== this.generation) return;
             this.onApplied?.();
             const sync = this.settings.get_boolean('sync-gdm');

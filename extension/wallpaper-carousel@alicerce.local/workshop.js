@@ -4,6 +4,7 @@ import {editableBackground, setBackground} from './background.js';
 import {publishGreeter} from './greeter.js';
 
 Gio._promisify(Gio.Subprocess.prototype, 'communicate_utf8_async', 'communicate_utf8_finish');
+Gio._promisify(Gio.DBusConnection.prototype, 'call', 'call_finish');
 
 const command = GLib.build_filenamev([GLib.get_home_dir(), '.local', 'bin', 'wwe']);
 const capture = Gio.File.new_for_uri(import.meta.url).get_parent().get_child('capture-workshop.py');
@@ -47,8 +48,10 @@ export async function listWorkshop(cancellable) {
     return {images, truncated: false};
 }
 
-export async function captureWorkshop(item, cancellable) {
-    const raw = await run(['/usr/bin/python', '-B', capture.get_path(), item.id], cancellable);
+export async function captureWorkshop(item, cancellable, option = null) {
+    const args = ['/usr/bin/python', '-B', capture.get_path(), item.id];
+    if (option) args.push(option);
+    const raw = await run(args, cancellable);
     return JSON.parse(raw);
 }
 
@@ -83,6 +86,17 @@ export async function sceneOptions() {
 }
 
 export async function refreshStill(id, settings, cancellable) {
+    try {
+        await Gio.DBus.session.call('org.gnome.Shell', '/org/alicerce/WallpaperCarousel',
+            'org.alicerce.WallpaperCarousel', 'RefreshStill', new GLib.Variant('(s)', [id]),
+            null, Gio.DBusCallFlags.NONE, -1, cancellable);
+        return;
+    } catch (error) {
+        if (!error.matches(Gio.DBusError, Gio.DBusError.UNKNOWN_METHOD) &&
+            !error.matches(Gio.DBusError, Gio.DBusError.UNKNOWN_OBJECT))
+            throw error;
+        // Preferences can be newer than the Shell extension until the next login.
+    }
     const selected = async () => {
         const state = await engineState(cancellable);
         return settings.get_boolean('engine-enabled') && state.animated && state.current_id === id;

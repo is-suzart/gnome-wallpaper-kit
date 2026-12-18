@@ -16,7 +16,7 @@ import {Carousel} from './carousel.js';
 import {publishGreeter} from './greeter.js';
 import {LiveWallpaper} from './live/controller.js';
 import {coversDesktop, WindowChanges} from './live/monitors.js';
-import {FavoriteRotation} from './rotation.js';
+import {FavoriteRotation, refreshWorkshopStill} from './rotation.js';
 import {WallpaperTransitions} from './transitions.js';
 import {hasEngine, setEngineService} from './workshop.js';
 
@@ -28,6 +28,7 @@ const LIVE_INTERFACE = '<node><interface name="org.alicerce.WallpaperCarousel">'
     '<method name="RendererReady"><arg type="b" direction="out"/></method>' +
     '<method name="RotateNow"/>' +
     '<method name="ToggleCarousel"/>' +
+    '<method name="RefreshStill"><arg name="id" type="s" direction="in"/></method>' +
     '</interface></node>';
 
 export default class WallpaperCarousel extends Extension {
@@ -55,8 +56,10 @@ export default class WallpaperCarousel extends Extension {
         this.rotation = new FavoriteRotation(this.settings, publishGreeter, {
             isWorkshopEnabled: () => this.settings.get_boolean('engine-enabled') && hasEngine(),
             isCarouselOpen: () => !this.carousel?.closed,
+            getLive: () => this.live,
         });
         this.carousel = new Carousel(this.settings, () => this.openPreferences(), publishGreeter, {
+            getLive: () => this.live,
             onApplied: () => this.rotation?.noteManualApply(),
             onShuffle: () => {
                 this.rotation?.rotateNow({reason: 'manual'}).catch(error =>
@@ -81,6 +84,19 @@ export default class WallpaperCarousel extends Extension {
             ToggleCarousel: () => {
                 this.carousel?.toggle().catch(error =>
                     console.warn(`Wallpaper Carousel: ${error.message}`));
+            },
+            RefreshStillAsync: ([id], invocation) => {
+                this.refreshCancel?.cancel();
+                const cancel = new Gio.Cancellable();
+                this.refreshCancel = cancel;
+                refreshWorkshopStill(id, this.settings, cancel, () => this.live, publishGreeter)
+                    .then(() => invocation.return_value(null))
+                    .catch(error => invocation.return_dbus_error(
+                        'org.alicerce.WallpaperCarousel.RefreshFailed', error.message))
+                    .finally(() => {
+                        if (this.refreshCancel === cancel)
+                            this.refreshCancel = null;
+                    });
             },
         });
         this.rendererBus.export(Gio.DBus.session, '/org/alicerce/WallpaperCarousel');
@@ -252,6 +268,7 @@ export default class WallpaperCarousel extends Extension {
         Main.sessionMode.disconnect(this.sessionChanged);
         this.rendererBus.unexport();
         this.rendererBus = null;
+        this.refreshCancel?.cancel();
         this.rotation?.destroy();
         this.rotation = null;
         this._removeLive();

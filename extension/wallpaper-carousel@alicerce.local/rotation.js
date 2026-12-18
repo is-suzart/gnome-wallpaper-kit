@@ -1,11 +1,12 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import {currentUri} from './background.js';
+import {currentUri, editableBackground, holdLiveActivation, releaseLiveActivation, setBackground} from './background.js';
 import {listFavorites, pickRandomFavorite} from './favorites.js';
+import {loadPreview} from './images.js';
 import {isRenderer} from './live/renderer.js';
 import {applyWallpaper} from './wallpaper.js';
-import {captureWorkshop, engineState, isWorkshopStill, playWorkshop, showStatic} from './workshop.js';
+import {captureWorkshop, engineState, isWorkshopStill, playWorkshop, saveEngineConfig, showStatic} from './workshop.js';
 
 const BOOT_MARKER = 'wallpaper-carousel-boot-rotated';
 const LAST_ROTATION_FILE = 'wallpaper-carousel-last-rotation';
@@ -14,30 +15,123 @@ function runtimeFile(name) {
     return Gio.File.new_for_path(GLib.build_filenamev([GLib.get_user_runtime_dir(), name]));
 }
 
-export async function activateWallpaperItem(item, cancellable, onProgress = null) {
-    let still = item;
-    let activate = showStatic;
-    let expectNewRenderer = true;
-    if (item.id) {
-        onProgress?.('Preparando um quadro para as cores e a tela de login…');
-        still = await captureWorkshop(item, cancellable);
-        if (item.type === 'web') {
-            activate = () => showStatic(item);
-        } else {
-            activate = () => playWorkshop(item, still.keepProperties);
-            expectNewRenderer = !still.keepProperties;
+let activationQueue = Promise.resolve();
+
+function serializeActivation(cancellable, task) {
+    const operation = activationQueue.then(() => {
+        cancellable.set_error_if_cancelled();
+        return task();
+    });
+    activationQueue = operation.catch(() => {});
+    return operation;
+}
+
+async function cachedFrame(frame, cancellable) {
+    if (!frame?.path)
+        return null;
+    try {
+        await loadPreview(Gio.File.new_for_path(frame.path), cancellable);
+        return frame;
+    } catch {
+        cancellable.set_error_if_cancelled();
+        return null;
+    }
+}
+
+async function workshopFrame(item, frame, live, cancellable) {
+    if (!frame.path && frame.cachePath && live) {
+        try {
+            const still = await live.captureFrame(frame, cancellable);
+            return {...still, capturedOnGpu: true};
+        } catch (error) {
+            cancellable.set_error_if_cancelled();
+            console.warn(`Wallpaper Carousel (captura GPU): ${error.message}`);
         }
     }
-    await applyWallpaper(still, cancellable, activate, {expectNewRenderer});
-    return still;
+    return captureWorkshop(item, cancellable, frame.path ? '--skip-cache' : null);
+}
+
+export function activateWallpaperItem(item, cancellable, onProgress = null, getLive = null) {
+    return serializeActivation(cancellable, async () => {
+        if (!item.id) {
+            await applyWallpaper(item, cancellable, showStatic);
+            return item;
+        }
+
+        const start = GLib.get_monotonic_time();
+        onProgress?.('Preparando um quadro para as cores e a tela de login…');
+        const frame = !item.type || item.type === 'scene'
+            ? await captureWorkshop(item, cancellable, '--probe') : {type: item.type};
+        const cached = await cachedFrame(frame, cancellable);
+        const live = !cached && !frame.path && frame.cachePath ? getLive?.() : null;
+        let started = false;
+        let deferred = false;
+        try {
+            if (live) {
+                editableBackground();
+                holdLiveActivation({markStale: !frame.keepProperties});
+                // Once set succeeds, a cancelled or failed apply must restore the prior selection.
+                started = true;
+                await playWorkshop(item, frame.keepProperties);
+            }
+            const still = cached ?? await workshopFrame(item, frame, live, cancellable);
+            const activate = frame.type === 'web' ? () => showStatic(item)
+                : started ? () => {} : () => playWorkshop(item, still.keepProperties);
+            deferred = await applyWallpaper(still, cancellable, activate, {
+                expectNewRenderer: !started && (frame.type === 'web' || !still.keepProperties),
+                validated: Boolean(cached || still.capturedOnGpu),
+            });
+            const source = cached ? 'cache' : still.capturedOnGpu ? 'GPU' : 'fallback';
+            const elapsedMs = Math.round((GLib.get_monotonic_time() - start) / 1000);
+            console.log(`Wallpaper Carousel: Workshop ${item.id} aplicado em ${elapsedMs} ms (${source})`);
+            return still;
+        } catch (error) {
+            if (started) {
+                try {
+                    if (!frame.keepProperties || !frame.previous.animated)
+                        holdLiveActivation({markStale: true});
+                    await saveEngineConfig(frame.previous, item.id);
+                } catch (restoreError) {
+                    releaseLiveActivation({clearStale: true});
+                    console.warn(`Wallpaper Carousel (restauração): ${restoreError.message}`);
+                }
+            }
+            throw error;
+        } finally {
+            if (started && !deferred)
+                releaseLiveActivation();
+        }
+    });
+}
+
+export async function refreshWorkshopStill(id, settings, cancellable, getLive, publish) {
+    const image = await serializeActivation(cancellable, async () => {
+        const selected = async () => {
+            const state = await engineState(cancellable);
+            return settings.get_boolean('engine-enabled') && state.animated && state.current_id === id;
+        };
+        if (!await selected())
+            return;
+        const item = {id};
+        const frame = await captureWorkshop(item, cancellable, '--probe');
+        const still = await cachedFrame(frame, cancellable) ??
+            await workshopFrame(item, frame, getLive(), cancellable);
+        if (!await selected())
+            return;
+        setBackground(editableBackground(), Gio.File.new_for_path(still.path).get_uri());
+        return still;
+    });
+    if (image && settings.get_boolean('sync-gdm'))
+        await publish(image, cancellable);
 }
 
 export class FavoriteRotation {
-    constructor(settings, publish, {isWorkshopEnabled, isCarouselOpen}) {
+    constructor(settings, publish, {isWorkshopEnabled, isCarouselOpen, getLive}) {
         this.settings = settings;
         this.publish = publish;
         this.isWorkshopEnabled = isWorkshopEnabled;
         this.isCarouselOpen = isCarouselOpen;
+        this.getLive = getLive;
         this._signals = [];
         this._sessionSignal = 0;
         this._bootTimerId = 0;
@@ -197,7 +291,7 @@ export class FavoriteRotation {
             const choice = pickRandomFavorite(images, currentKey);
             if (!choice)
                 return false;
-            const still = await activateWallpaperItem(choice, cancel);
+            const still = await activateWallpaperItem(choice, cancel, null, this.getLive);
             if (this._destroyed || cancel.is_cancelled())
                 return false;
             this._writeLastRotation(Math.floor(Date.now() / 1000));

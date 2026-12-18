@@ -83,6 +83,15 @@ export function willAnimateTransition(uri) {
     return Boolean(uri && currentUri() !== uri && transitionHooks?.canAnimate?.());
 }
 
+export function holdLiveActivation(options) {
+    cancelPendingActivation();
+    transitionHooks?.setSuppressLiveClones?.(true, options);
+}
+
+export function releaseLiveActivation(options) {
+    transitionHooks?.setSuppressLiveClones?.(false, options);
+}
+
 export function deferLiveActivation(uri, activate, {expectNewRenderer = true} = {}) {
     cancelPendingActivation();
     const duration = transitionHooks?.getDuration?.() ?? 680;
