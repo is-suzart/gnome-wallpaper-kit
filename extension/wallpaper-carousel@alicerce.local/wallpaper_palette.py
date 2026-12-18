@@ -374,12 +374,16 @@ def sync_blur_panel(data_home, style):
     if bms is None or style is None:
         return
     panel = style.get("panel", "pills")
-    target_radius = 18 if panel == "island" else 0
+    is_island = panel == "island"
+    target_radius = 18 if is_island else 0
     if bms.get_int("corner-radius") != target_radius:
         bms.set_int("corner-radius", target_radius)
     if bms.get_int("rounded-corners") != 0:
         bms.set_int("rounded-corners", 0)
-    if panel == "island":
+    if bms.settings_schema.has_key("no-corner-on-proximity"):
+        if bms.get_boolean("no-corner-on-proximity") != is_island:
+            bms.set_boolean("no-corner-on-proximity", is_island)
+    if is_island:
         if not bms.get_boolean("override-background"):
             bms.set_boolean("override-background", True)
         if bms.get_int("style-panel") != 0:

@@ -181,12 +181,14 @@ export default class WallpaperCarousel extends Extension {
             restoreStraight(this.squareBlur, Boolean(this.previousStraightCorners));
             this.squareBlur = null;
         }
-        if (square && actors && this.squareBlur !== actors) {
-            this.previousStraightCorners = Boolean(
-                actors.widgets?.background?.straightCorners ??
-                actors.rounded_pipeline?.straightCorners
-            );
-            this.squareBlur = actors;
+        if (square && actors) {
+            if (this.squareBlur !== actors) {
+                this.previousStraightCorners = Boolean(
+                    actors.widgets?.background?.straightCorners ??
+                    actors.rounded_pipeline?.straightCorners
+                );
+                this.squareBlur = actors;
+            }
             setStraight(actors);
         }
     }
