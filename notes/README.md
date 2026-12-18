@@ -10,9 +10,12 @@ precisar de um novo login para registrar o atalho.
 - **Abrir em janela** continua na mesma nota, com a seleção e o cursor atuais.
 - **Ctrl+T**, **Ctrl+W** e **Ctrl+Shift+T** criam, fecham e recuperam abas.
 - **Ctrl+B** e **Ctrl+I** formatam a seleção ou o próximo texto digitado.
-- O seletor de tamanho usa pontos. Dê um duplo clique para renomear a aba.
-- **Salvar** ou **Ctrl+S** grava um arquivo de texto no destino lembrado pela aba.
-  **Salvar como…** ou **Ctrl+Shift+S** escolhe outro destino. A formatação
+  Notas novas começam em **12 pt**. Dê um duplo clique para renomear a aba.
+- Use os botões de lista, **Ctrl+Shift+L** para marcadores ou **Ctrl+Shift+J**
+  para tarefas. **Enter** continua a lista ou encerra um item vazio. Clique na
+  caixa ou use **Ctrl+Enter** para marcar ou desmarcar uma tarefa.
+- **Salvar em arquivo…** no menu ou **Ctrl+Shift+S** escolhe o destino.
+  **Ctrl+S** usa o destino lembrado pela aba. A formatação
   continua guardada no rascunho local.
 - **Esc** fecha o painel e salva as alterações que ainda estão pendentes.
 

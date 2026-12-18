@@ -1,4 +1,4 @@
-use crate::model::{DEFAULT_SIZE, Format, SIZES};
+use crate::model::{Format, SIZES};
 use gtk::prelude::*;
 
 #[derive(Clone, Copy)]
@@ -36,20 +36,28 @@ pub(super) fn tag(buffer: &gtk::TextBuffer, format: Format) -> gtk::TextTag {
         .expect("format tag exists")
 }
 
-pub(super) fn style_from_tags(buffer: &gtk::TextBuffer, at: gtk::TextIter) -> TextStyle {
+pub(super) fn style_from_tags(
+    buffer: &gtk::TextBuffer,
+    at: gtk::TextIter,
+    default_size: i32,
+) -> TextStyle {
     TextStyle {
         bold: at.has_tag(&tag(buffer, Format::Bold)),
         italic: at.has_tag(&tag(buffer, Format::Italic)),
         size: SIZES
             .into_iter()
             .find(|size| at.has_tag(&tag(buffer, Format::Size(*size))))
-            .unwrap_or(DEFAULT_SIZE),
+            .unwrap_or(default_size),
     }
 }
 
-pub(super) fn style_at(buffer: &gtk::TextBuffer, mut at: gtk::TextIter) -> TextStyle {
+pub(super) fn style_at(
+    buffer: &gtk::TextBuffer,
+    mut at: gtk::TextIter,
+    default_size: i32,
+) -> TextStyle {
     at.backward_char();
-    style_from_tags(buffer, at)
+    style_from_tags(buffer, at, default_size)
 }
 
 pub(super) fn set_tag(
@@ -76,13 +84,14 @@ pub(super) fn clear_sizes(buffer: &gtk::TextBuffer, start: &gtk::TextIter, end: 
 pub(super) fn apply_style(
     buffer: &gtk::TextBuffer,
     style: TextStyle,
+    default_size: i32,
     start: &gtk::TextIter,
     end: &gtk::TextIter,
 ) {
     set_tag(buffer, Format::Bold, style.bold, start, end);
     set_tag(buffer, Format::Italic, style.italic, start, end);
     clear_sizes(buffer, start, end);
-    if style.size != DEFAULT_SIZE {
+    if style.size != default_size {
         set_tag(buffer, Format::Size(style.size), true, start, end);
     }
 }

@@ -1,7 +1,7 @@
 use gtk::{pango, prelude::*};
 
 use super::tab_indicator::TabIndicator;
-use crate::model::SIZES;
+use crate::{APP_ID, model::SIZES};
 
 pub struct Layout {
     pub window: gtk::ApplicationWindow,
@@ -15,7 +15,6 @@ pub struct Layout {
     pub italic: gtk::ToggleButton,
     pub size: gtk::DropDown,
     pub status: gtk::Label,
-    pub save: gtk::Button,
 }
 
 impl Layout {
@@ -31,23 +30,15 @@ impl Layout {
         let header = gtk::HeaderBar::new();
         header.add_css_class("notes-header");
         let brand = gtk::Box::new(gtk::Orientation::Horizontal, 9);
-        let badge = gtk::Label::new(Some("B"));
-        badge.set_valign(gtk::Align::Center);
-        badge.add_css_class("notes-brand-badge");
-        brand.append(&badge);
+        let app_icon = gtk::Image::from_icon_name(APP_ID);
+        app_icon.set_pixel_size(30);
+        brand.append(&app_icon);
         let title = gtk::Label::new(Some("Ryo"));
         title.add_css_class("notes-title");
         brand.append(&title);
         header.set_title_widget(Some(&gtk::Box::default()));
         header.pack_start(&brand);
         window.set_titlebar(Some(&header));
-        let preferences = icon(
-            "emblem-system-symbolic",
-            "Configurar atalho",
-            "win.preferences",
-        );
-        preferences.add_css_class("bocchi-circle-btn");
-
         let drawer_controls = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         let open = icon("window-maximize-symbolic", "Abrir em janela", "win.window");
         open.add_css_class("notes-primary");
@@ -61,7 +52,7 @@ impl Layout {
         close.add_css_class("bocchi-circle-btn");
         drawer_controls.append(&close);
         header.pack_end(&drawer_controls);
-        header.pack_end(&preferences);
+        header.pack_end(&super::file_actions::menu_button());
 
         let root = gtk::Box::new(gtk::Orientation::Vertical, 9);
         root.add_css_class("notes-root");
@@ -96,8 +87,7 @@ impl Layout {
         card.add_css_class("notes-card");
         card.append(&toolbar);
         card.append(&editor);
-        let (footer, save) = super::file_actions::footer(&status);
-        card.append(&footer);
+        card.append(&status);
         root.append(&card);
         Self {
             window,
@@ -111,7 +101,6 @@ impl Layout {
             italic,
             size,
             status,
-            save,
         }
     }
 }
@@ -171,6 +160,19 @@ fn formatting() -> (
     let toolbar = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     toolbar.append(&group);
     toolbar.append(&size);
+    let lists = gtk::Box::new(gtk::Orientation::Horizontal, 2);
+    lists.add_css_class("notes-segment");
+    lists.append(&icon(
+        "view-list-bullet-symbolic",
+        "Lista com marcadores (Ctrl+Shift+L)",
+        "win.bullets",
+    ));
+    lists.append(&icon(
+        "checkbox-checked-symbolic",
+        "Lista de tarefas (Ctrl+Shift+J)",
+        "win.checklist",
+    ));
+    toolbar.append(&lists);
     (toolbar, bold, italic, size)
 }
 

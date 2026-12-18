@@ -1,7 +1,7 @@
 use gtk::{gio, prelude::*};
 use std::rc::Rc;
 
-use super::EditorState;
+use super::{EditorState, lists};
 use crate::model::{DEFAULT_SIZE, Format, SIZES};
 
 impl EditorState {
@@ -21,6 +21,24 @@ impl EditorState {
         self.action(app, "save-as", &["<Control><Shift>s"], |state| {
             state.save_file(true);
         });
+        for (name, key, checklist) in [
+            ("bullets", "<Control><Shift>l", false),
+            ("checklist", "<Control><Shift>j", true),
+        ] {
+            self.action(app, name, &[key], move |state| {
+                lists::toggle_list(&state.rich.buffer, checklist);
+                state.layout.view.grab_focus();
+            });
+            self.set_enabled(name, self.writable);
+        }
+        self.action(
+            app,
+            "check",
+            &["<Control>Return", "<Control>KP_Enter"],
+            |state| {
+                lists::toggle_current_checkbox(&state.rich.buffer);
+            },
+        );
         self.action(app, "close-drawer", &["Escape"], |state| {
             state.layout.window.close();
         });
@@ -79,7 +97,7 @@ impl EditorState {
             }
         });
         for name in [
-            "bold", "italic", "new", "close", "reopen", "save", "save-as",
+            "bold", "italic", "new", "close", "reopen", "save", "save-as", "check",
         ] {
             self.set_enabled(name, self.writable);
         }
@@ -139,7 +157,7 @@ impl EditorState {
         let size = SIZES
             .iter()
             .position(|size| *size == style.size)
-            .unwrap_or(2);
+            .unwrap_or(1);
         self.layout.size.set_selected(size as u32);
         self.syncing_controls.set(false);
     }

@@ -17,7 +17,6 @@ impl EditorState {
         drop(session);
         self.updating.set(false);
         self.sync_controls();
-        self.update_save_destination();
     }
 
     pub fn change_tabs(self: &Rc<Self>, change: impl FnOnce(&mut Session)) {

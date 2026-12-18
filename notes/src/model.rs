@@ -2,7 +2,11 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 pub const SIZES: [i32; 7] = [10, 12, 14, 16, 20, 24, 32];
-pub const DEFAULT_SIZE: i32 = 14;
+pub const DEFAULT_SIZE: i32 = 12;
+
+fn legacy_size() -> i32 {
+    14
+}
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -20,16 +24,32 @@ pub struct Span {
     pub format: Format,
 }
 
-#[derive(Debug, Default, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize)]
 pub struct Note {
     pub text: String,
     pub spans: Vec<Span>,
     pub cursor: i32,
     pub anchor: i32,
+    #[serde(default = "legacy_size")]
+    pub default_size: i32,
     #[serde(default)]
     pub name: Option<String>,
     #[serde(default)]
     pub destination: Option<PathBuf>,
+}
+
+impl Default for Note {
+    fn default() -> Self {
+        Self {
+            text: String::new(),
+            spans: Vec::new(),
+            cursor: 0,
+            anchor: 0,
+            default_size: DEFAULT_SIZE,
+            name: None,
+            destination: None,
+        }
+    }
 }
 
 impl Note {
@@ -93,5 +113,29 @@ impl Session {
             self.tabs.push(note);
             self.active = self.tabs.len() - 1;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn old_notes_keep_their_base_size_and_new_notes_store_twelve_points() {
+        let old: Note = serde_json::from_str(
+            r#"{"text":"abc","spans":[{"start":0,"end":1,"format":{"size":20}}],
+                "cursor":3,"anchor":3}"#,
+        )
+        .unwrap();
+        assert_eq!(old.default_size, 14);
+        assert_eq!(old.spans[0].format, Format::Size(20));
+
+        let mut session = Session::default();
+        session.tabs[0] = old;
+        session.new_tab();
+        let saved = serde_json::to_string(&session).unwrap();
+        let reopened: Session = serde_json::from_str(&saved).unwrap();
+        assert_eq!(reopened.tabs[0].default_size, 14);
+        assert_eq!(reopened.tabs[1].default_size, 12);
     }
 }

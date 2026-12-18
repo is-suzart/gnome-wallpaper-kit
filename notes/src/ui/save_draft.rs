@@ -8,7 +8,11 @@ impl EditorState {
         if !self.writable || self.updating.get() {
             return;
         }
-        self.dirty.set(true);
+        if !self.dirty.replace(true) {
+            self.layout.status.set_label("Salvando…");
+            self.layout.status.set_tooltip_text(None);
+            self.layout.status.remove_css_class("error");
+        }
         self.cancel_timer();
         let weak = Rc::downgrade(self);
         let timer = glib::timeout_add_local_once(Duration::from_millis(300), move || {
@@ -47,7 +51,7 @@ impl EditorState {
         match self.storage.save(&self.session.borrow()) {
             Ok(()) => {
                 self.dirty.set(false);
-                status.set_label("Rascunho salvo");
+                status.set_label("Salvo");
                 status.remove_css_class("error");
                 status.set_tooltip_text(None);
                 true

@@ -22,15 +22,34 @@ window.bocchi-notes.drawer {
     font-size: 14px;
     font-weight: 800;
 }
-.bocchi-notes .notes-brand-badge {
+.bocchi-notes .notes-menu > button {
+    color: @notes_fg;
+    background: alpha(@notes_fg, .09);
+    border: 1px solid alpha(@notes_fg, .08);
+    border-radius: 999px;
+    box-shadow: none;
+    min-width: 36px;
+    min-height: 36px;
+    padding: 0;
+}
+.bocchi-notes .notes-menu > button:hover,
+.bocchi-notes .notes-menu > button:checked {
     color: @notes_action;
-    background-color: alpha(@notes_accent, .22);
-    border: 1px solid alpha(@notes_accent, .31);
-    border-radius: 10px;
-    min-width: 30px;
-    min-height: 30px;
-    font-size: 13px;
-    font-weight: 900;
+    background: alpha(@notes_accent, .28);
+}
+.bocchi-notes .notes-menu popover > contents,
+.bocchi-notes .notes-menu popover > arrow {
+    background: @notes_card;
+    color: @notes_fg;
+    border: 1px solid alpha(@notes_accent, .30);
+}
+.bocchi-notes .notes-menu popover > contents {
+    border-radius: 13px;
+}
+.bocchi-notes .notes-menu modelbutton:hover,
+.bocchi-notes .notes-menu modelbutton:focus-visible {
+    color: @notes_action;
+    background: alpha(@notes_accent, .18);
 }
 .bocchi-notes .notes-tab-track,
 .bocchi-notes .notes-segment {
@@ -55,7 +74,7 @@ window.bocchi-notes.drawer {
     color: @notes_fg;
     background: transparent;
     caret-color: @notes_action;
-    font-size: 14pt;
+    font-size: 12pt;
 }
 .bocchi-notes textview text selection {
     background: alpha(@notes_accent, .33);

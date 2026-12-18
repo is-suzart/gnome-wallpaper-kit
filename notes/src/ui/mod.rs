@@ -1,6 +1,7 @@
 mod actions;
 mod file_actions;
 mod layout;
+mod lists;
 mod palette;
 mod rename;
 mod rich_text;
@@ -56,7 +57,11 @@ impl Editor {
                 .set_tooltip_text(Some(&format!("{}: {error}", storage.path().display())));
             layout.view.set_editable(false);
         } else {
-            layout.status.set_label("Salvamento automático");
+            layout.status.set_label(if storage.path().is_file() {
+                "Salvo"
+            } else {
+                "Salvamento automático"
+            });
         }
         let state = Rc::new(EditorState {
             layout,
@@ -92,6 +97,7 @@ impl EditorState {
     fn bind(self: &Rc<Self>, app: &gtk::Application) {
         self.bind_actions(app);
         self.bind_tab_scroll();
+        lists::bind(&self.layout.view);
         let weak = Rc::downgrade(self);
         self.layout.window.connect_close_request(move |_| {
             // Keep the editor open when the draft cannot be written.

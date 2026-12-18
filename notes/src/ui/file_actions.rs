@@ -3,25 +3,18 @@ use std::{path::Path, rc::Rc};
 
 use super::EditorState;
 
-pub fn footer(status: &gtk::Label) -> (gtk::Box, gtk::Button) {
-    let footer = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    status.set_hexpand(true);
-
-    let save_as = gtk::Button::with_label("Salvar como…");
-    save_as.add_css_class("bocchi-pill-tonal");
-    save_as.set_action_name(Some("win.save-as"));
-    save_as.set_tooltip_text(Some(
-        "Escolher o destino do arquivo de texto (Ctrl+Shift+S)",
-    ));
-
-    let save = gtk::Button::with_label("Salvar");
-    save.add_css_class("notes-primary");
-    save.set_action_name(Some("win.save"));
-
-    footer.append(status);
-    footer.append(&save_as);
-    footer.append(&save);
-    (footer, save)
+pub fn menu_button() -> gtk::MenuButton {
+    let menu = gio::Menu::new();
+    menu.append(Some("Salvar em arquivo…"), Some("win.save-as"));
+    menu.append(Some("Configurar atalho…"), Some("win.preferences"));
+    let button = gtk::MenuButton::builder()
+        .icon_name("view-more-symbolic")
+        .tooltip_text("Mais opções")
+        .menu_model(&menu)
+        .build();
+    button.update_property(&[gtk::accessible::Property::Label("Mais opções")]);
+    button.add_css_class("notes-menu");
+    button
 }
 
 impl EditorState {
@@ -102,23 +95,12 @@ impl EditorState {
         note.destination = Some(path.to_owned());
         drop(session);
         self.dirty.set(true);
-        self.update_save_destination();
         if self.flush() {
             self.layout.status.set_label("Arquivo salvo");
             self.layout
                 .status
                 .set_tooltip_text(Some(&path.to_string_lossy()));
         }
-    }
-
-    pub fn update_save_destination(&self) {
-        let session = self.session.borrow();
-        let destination = &session.tabs[session.active].destination;
-        let hint = destination.as_ref().map_or_else(
-            || "Salvar em um arquivo de texto (Ctrl+S)".into(),
-            |path| format!("Salvar em {} (Ctrl+S)", path.display()),
-        );
-        self.layout.save.set_tooltip_text(Some(&hint));
     }
 
     fn report_file_error(&self, detail: &str) {

@@ -20,12 +20,15 @@ gnome-extensions pack --out-dir="$staging" \
 gnome-extensions install --force "$staging/$uuid.shell-extension.zip"
 install -Dm755 "$build_dir/debug/bocchi-notes" "$bin_dir/bocchi-notes"
 install -Dm644 "$root/notes/com.bocchi.Notes.desktop" "$data_dir/applications/com.bocchi.Notes.desktop"
+install -Dm644 "$root/notes/com.bocchi.Notes.svg" "$data_dir/icons/hicolor/scalable/apps/com.bocchi.Notes.svg"
 if ! command -v bocchi-notes >/dev/null; then
     # The launcher may be used before the session picks up ~/.local/bin in PATH.
     desktop_exec=${bin_dir//\\/\\\\}
     desktop_exec=${desktop_exec//\"/\\\"}
     sed -i 's|^Exec=.*|Exec="'"$desktop_exec"'/bocchi-notes"|' "$data_dir/applications/com.bocchi.Notes.desktop"
 fi
+update-desktop-database "$data_dir/applications" 2>/dev/null || true
+gtk-update-icon-cache -f -t "$data_dir/icons/hicolor" 2>/dev/null || true
 
 if [[ ${1:-} != --no-enable ]]; then
     if ! gnome-extensions enable "$uuid"; then
