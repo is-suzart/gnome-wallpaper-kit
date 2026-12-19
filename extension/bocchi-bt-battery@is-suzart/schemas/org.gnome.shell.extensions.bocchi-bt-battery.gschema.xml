@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.bocchi-bt-battery"
+          path="/org/gnome/shell/extensions/bocchi-bt-battery/">
+    <key name="panel-mode" type="s">
+      <choices>
+        <choice value="icon"/>
+        <choice value="compact"/>
+        <choice value="split"/>
+        <choice value="hidden"/>
+      </choices>
+      <default>'split'</default>
+      <summary>Estilo do indicador na barra superior</summary>
+    </key>
+    <key name="hover-details" type="b">
+      <default>true</default>
+      <summary>Mostrar card Glass Bento detalhado ao passar o mouse</summary>
+    </key>
+    <key name="show-case" type="b">
+      <default>true</default>
+      <summary>Mostrar percentual da Case quando disponível</summary>
+    </key>
+  </schema>
+</schemalist>

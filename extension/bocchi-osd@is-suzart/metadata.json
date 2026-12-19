@@ -1,0 +1,7 @@
+{
+  "uuid": "bocchi-osd@is-suzart",
+  "name": "Bocchi OSD",
+  "description": "OSD de volume, brilho e teclado em vidro fosco Glass Bento OKLCH com barra animada e nome do dispositivo de áudio.",
+  "shell-version": ["51"],
+  "version": 1
+}

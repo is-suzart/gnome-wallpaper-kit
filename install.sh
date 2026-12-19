@@ -24,6 +24,8 @@ CLIPBOARD_UUID="nandomo-clipboard@is-suzart"
 ISLAND_UUID="bocchi-island@is-suzart"
 AUDIO_UUID="bocchi-audio@is-suzart"
 SWITCHER_UUID="bocchi-switcher@is-suzart"
+OSD_UUID="bocchi-osd@is-suzart"
+BT_BATTERY_UUID="bocchi-bt-battery@is-suzart"
 EXT_DIR="$DATA_HOME/gnome-shell/extensions"
 THEMES_DIR="$DATA_HOME/themes"
 ICONS_DIR="$DATA_HOME/icons"
@@ -349,7 +351,7 @@ install_local_assets() {
   if [[ -x "$ROOT/scripts/sync-shared.sh" ]]; then
     bash "$ROOT/scripts/sync-shared.sh"
   elif [[ -f "$ROOT/shared/palette.js" ]]; then
-    for u in "$EXT_UUID" "$CLIPBOARD_UUID" "$ISLAND_UUID" "$AUDIO_UUID" "$SWITCHER_UUID"; do
+    for u in "$EXT_UUID" "$CLIPBOARD_UUID" "$ISLAND_UUID" "$AUDIO_UUID" "$SWITCHER_UUID" "$OSD_UUID" "$BT_BATTERY_UUID"; do
       [[ -d "$ROOT/extension/$u" ]] && cp -f "$ROOT/shared/palette.js" "$ROOT/extension/$u/palette.js"
     done
   fi
@@ -393,6 +395,24 @@ install_local_assets() {
       glib-compile-schemas --strict "$EXT_DIR/$SWITCHER_UUID/schemas"
     fi
     ok "Extensão $SWITCHER_UUID instalada."
+  fi
+
+  if [[ -d "$ROOT/extension/$OSD_UUID" ]]; then
+    rm -rf "${EXT_DIR:?}/$OSD_UUID"
+    cp -a "$ROOT/extension/$OSD_UUID" "$EXT_DIR/$OSD_UUID"
+    if [[ -d "$EXT_DIR/$OSD_UUID/schemas" ]]; then
+      glib-compile-schemas --strict "$EXT_DIR/$OSD_UUID/schemas"
+    fi
+    ok "Extensão $OSD_UUID instalada."
+  fi
+
+  if [[ -d "$ROOT/extension/$BT_BATTERY_UUID" ]]; then
+    rm -rf "${EXT_DIR:?}/$BT_BATTERY_UUID"
+    cp -a "$ROOT/extension/$BT_BATTERY_UUID" "$EXT_DIR/$BT_BATTERY_UUID"
+    if [[ -d "$EXT_DIR/$BT_BATTERY_UUID/schemas" ]]; then
+      glib-compile-schemas --strict "$EXT_DIR/$BT_BATTERY_UUID/schemas"
+    fi
+    ok "Extensão $BT_BATTERY_UUID instalada."
   fi
 
   install -m 0755 "$ROOT/bin/wallpaper-style" "$BIN_HOME/wallpaper-style"
@@ -551,6 +571,8 @@ EOF
     "$ISLAND_UUID" \
     "$AUDIO_UUID" \
     "$SWITCHER_UUID" \
+    "$OSD_UUID" \
+    "$BT_BATTERY_UUID" \
     "user-theme@gnome-shell-extensions.gcampax.github.com" \
     "blur-my-shell@aunetx" \
     "tilingshell@ferrarodomenico.com" \

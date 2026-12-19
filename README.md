@@ -22,6 +22,10 @@ Setup completo e modular de **tema dinâmico OKLCH (`Bocchi-Material` + `Bocchi-
   - Mantém a seta `>` do slider de volume no Quick Settings sempre visível (mesmo com apenas 1 saída) e adiciona abas **Apps | Saídas** no cabeçalho do submenu: abre direto em **Apps** quando há áudio tocando, com volume por aplicativo via `Gvc.MixerControl`, botão de mute no ícone, VU meter ao vivo sob demanda (`parec`) e pílula clicável para trocar a saída de áudio de um app específico (ex: Discord no fone e jogo no alto-falante).
 - **Extensão `bocchi-switcher@is-suzart` (Bocchi Switcher)**:
   - Substitui o `Alt+Tab` padrão por um switcher **Glass Bento OKLCH** com card de preview real ao vivo da janela selecionada (miniatura `Clutter.Clone` arredondada, título completo, badge de workspace e botão fechar) + dock flutuante de ícones com pílula deslizante elástica, atalhos `1`–`9`, `W`/`F4` para fechar e `M` para minimizar.
+- **Extensão `bocchi-osd@is-suzart` (Bocchi OSD)**:
+  - Substitui os pop-ups de volume, brilho e teclado por uma cápsula flutuante **Glass Bento OKLCH** com badge circular, nome do dispositivo de áudio ativo, percentual numérico e barra animada suave.
+- **Extensão `bocchi-bt-battery@is-suzart` (Bocchi Bluetooth Battery)**:
+  - Exibe bateria Bluetooth em cards Bento no submenu do Quick Settings, no subtítulo do toggle Bluetooth e na barra superior, com leitura individual de **Esquerdo (E), Direito (D) e Case** via Google Fast Pair (`RFCOMM`) e fallback automático via `org.bluez.Battery1`.
 - **Extensão `nandomo-clipboard@is-suzart` (Nandomo Clipboard)**:
   - Painel centralizado de área de transferência com histórico de textos, imagens, fixados, emojis, kaomojis e GIFs do Klipy.
 - **Temas base portáveis**: `Graphite` (GTK 3/4 + GNOME Shell com padronização `#panelCenter` e legibilidade para `Blur my Shell`) + pastas `WhiteSur-Graphite-Teal`.

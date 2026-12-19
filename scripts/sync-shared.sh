@@ -11,7 +11,9 @@ fi
 
 TARGETS=(
   "$ROOT/extension/bocchi-audio@is-suzart/palette.js"
+  "$ROOT/extension/bocchi-bt-battery@is-suzart/palette.js"
   "$ROOT/extension/bocchi-island@is-suzart/palette.js"
+  "$ROOT/extension/bocchi-osd@is-suzart/palette.js"
   "$ROOT/extension/bocchi-switcher@is-suzart/palette.js"
   "$ROOT/extension/nandomo-clipboard@is-suzart/palette.js"
   "$ROOT/extension/wallpaper-carousel@alicerce.local/palette.js"
@@ -25,7 +27,9 @@ done
 
 # Extensions must be self-contained when copied into the GNOME extensions directory.
 BENTO_TARGETS=(
+  "$ROOT/extension/bocchi-bt-battery@is-suzart"
   "$ROOT/extension/bocchi-island@is-suzart"
+  "$ROOT/extension/bocchi-osd@is-suzart"
   "$ROOT/extension/bocchi-switcher@is-suzart"
   "$ROOT/extension/nandomo-clipboard@is-suzart"
   "$ROOT/extension/wallpaper-carousel@alicerce.local"

@@ -1,0 +1,83 @@
+/* Bocchi Bluetooth Battery — Fast Pair L/R/Case Bento UI for GNOME Shell 51 */
+
+.bb-panel-box {
+    spacing: 5px;
+}
+
+.bb-panel-label {
+    font-size: 11.5px;
+    font-weight: 700;
+}
+
+.bb-hover-card {
+    border-radius: 18px;
+    padding: 10px;
+    spacing: 8px;
+}
+
+.bb-hover-content {
+    spacing: 8px;
+}
+
+.bb-hover-hint {
+    font-size: 10px;
+    font-weight: 600;
+    opacity: 0.72;
+}
+
+.bb-cards-box {
+    spacing: 8px;
+    padding: 4px 0 6px 0;
+}
+
+.bb-device-card {
+    border-radius: 12px;
+    padding: 9px 10px;
+    spacing: 8px;
+}
+
+.bb-card-header {
+    spacing: 7px;
+}
+
+.bb-card-title {
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.bb-card-pct {
+    font-size: 11.5px;
+    font-weight: 700;
+}
+
+.bb-cells-row {
+    spacing: 6px;
+}
+
+.bb-cell {
+    border-radius: 9px;
+    padding: 6px 8px;
+    spacing: 5px;
+}
+
+.bb-cell-top {
+    spacing: 4px;
+}
+
+.bb-cell-label {
+    font-size: 10.5px;
+    font-weight: 700;
+}
+
+.bb-cell-val {
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.bb-bar-track {
+    border-radius: 999px;
+}
+
+.bb-bar-fill {
+    border-radius: 999px;
+}

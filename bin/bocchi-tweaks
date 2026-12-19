@@ -54,6 +54,8 @@ SETUP_EXTENSIONS = (
     ("Bocchi Island", "bocchi-island@is-suzart", True),
     ("Bocchi Audio", "bocchi-audio@is-suzart", True),
     ("Bocchi Switcher", "bocchi-switcher@is-suzart", True),
+    ("Bocchi OSD", "bocchi-osd@is-suzart", True),
+    ("Bocchi BT Battery", "bocchi-bt-battery@is-suzart", True),
     ("Nandomo Clipboard", "nandomo-clipboard@is-suzart", False),
 )
 
@@ -2278,6 +2280,8 @@ button.bocchi-seed-dot.active {{
             ("Bocchi Island", "bocchi-island@is-suzart"),
             ("Bocchi Audio", "bocchi-audio@is-suzart"),
             ("Bocchi Switcher", "bocchi-switcher@is-suzart"),
+            ("Bocchi OSD", "bocchi-osd@is-suzart"),
+            ("Bocchi BT Battery", "bocchi-bt-battery@is-suzart"),
             ("Nandomo Clipboard", "nandomo-clipboard@is-suzart"),
         ):
             present = (ext_root / uuid).is_dir() or (Path("/usr/share/gnome-shell/extensions") / uuid).is_dir()
