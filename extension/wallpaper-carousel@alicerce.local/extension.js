@@ -157,39 +157,23 @@ export default class WallpaperCarousel extends Extension {
 
         const actors = global.blur_my_shell?._panel_blur?.actors_list
             ?.find(entry => entry.widgets?.panel === panel);
-        const setStraight = target => {
+        const setStraight = (target, straight) => {
             if (!target)
                 return;
             if (target.static_blur)
-                target.widgets?.background?.setStraightCorners?.(true);
+                target.widgets?.background?.setStraightCorners?.(straight);
             else
-                target.pipeline?.set_straight_corners?.(true);
+                target.pipeline?.set_straight_corners?.(straight);
             const rounded = target.rounded_pipeline ?? target.pipeline?.roundedPipeline;
-            rounded?.setStraightCorners?.(true);
-        };
-        const restoreStraight = (target, prev) => {
-            if (!target)
-                return;
-            if (target.static_blur)
-                target.widgets?.background?.setStraightCorners?.(prev);
-            else
-                target.pipeline?.set_straight_corners?.(prev);
-            const rounded = target.rounded_pipeline ?? target.pipeline?.roundedPipeline;
-            rounded?.setStraightCorners?.(prev);
+            rounded?.setStraightCorners?.(straight);
         };
         if (this.squareBlur && (!square || this.squareBlur !== actors)) {
-            restoreStraight(this.squareBlur, Boolean(this.previousStraightCorners));
+            setStraight(this.squareBlur, false);
             this.squareBlur = null;
         }
-        if (square && actors) {
-            if (this.squareBlur !== actors) {
-                this.previousStraightCorners = Boolean(
-                    actors.widgets?.background?.straightCorners ??
-                    actors.rounded_pipeline?.straightCorners
-                );
-                this.squareBlur = actors;
-            }
-            setStraight(actors);
+        if (actors) {
+            setStraight(actors, Boolean(square));
+            this.squareBlur = square ? actors : null;
         }
     }
 

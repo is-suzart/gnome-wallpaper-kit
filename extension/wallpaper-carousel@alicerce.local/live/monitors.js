@@ -44,6 +44,7 @@ export class WindowChanges {
                 this._watch(win);
                 changed();
             })],
+            [global.display, global.display.connect('in-fullscreen-changed', changed)],
             [global.workspace_manager, global.workspace_manager.connect('active-workspace-changed', changed)],
             [Main.layoutManager, Main.layoutManager.connect('monitors-changed', changed)],
         ];
