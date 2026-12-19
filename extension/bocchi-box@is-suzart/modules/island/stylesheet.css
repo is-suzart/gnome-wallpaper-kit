@@ -230,33 +230,116 @@
 /* Right Column: Rounded Notifications Bento Card */
 .bi-ov-notif-card {
     padding: 12px;
-    spacing: 10px;
+    spacing: 8px;
+}
+
+.bi-ov-notif-header {
+    padding: 0 2px;
+    spacing: 6px;
+}
+
+.bi-ov-notif-title {
+    font-size: 11.5px;
+    font-weight: 700;
+    opacity: 0.90;
+}
+
+.bi-ov-notif-count {
+    font-size: 10.5px;
+    font-weight: 800;
+    padding: 1px 8px;
+    border-radius: 999px;
 }
 
 .bi-ov-notif-body {
-    min-height: 256px;
+    min-height: 210px;
 }
 
-/* Strip stock GNOME square border/padding on reparented CalendarMessageList */
-.bi-notif-host .bi-native-ml,
-.bi-notif-host .message-list {
-    border: none;
-    border-radius: 0;
-    background-color: transparent;
-    padding: 0;
-    margin: 0;
-    width: auto;
-    min-width: 0;
+/* Native Bocchi Bento Mini-Row Notifications */
+.bi-notif-scroll {
+    -st-vfade-offset: 16px;
 }
 
-.bi-notif-host .message-list-sections {
+.bi-notif-list {
     spacing: 6px;
-    margin: 0;
-    padding: 0;
+    padding: 0 1px 2px 0;
 }
 
-.bi-notif-host .message {
-    border-radius: 13px;
+.bi-notif-row {
+    border-radius: 12px;
+    padding: 7px 8px;
+    spacing: 6px;
+    transition-duration: 140ms;
+}
+
+.bi-notif-main {
+    spacing: 6px;
+}
+
+.bi-notif-hit {
+    padding: 0;
+    margin: 0;
+    background-color: transparent;
+    border: none;
+    text-align: left;
+}
+
+.bi-notif-hit-box {
+    spacing: 9px;
+}
+
+.bi-notif-icon-box {
+    width: 30px;
+    height: 30px;
+    border-radius: 10px;
+}
+
+.bi-notif-text {
+    spacing: 2px;
+}
+
+.bi-notif-title-row {
+    spacing: 6px;
+}
+
+.bi-notif-title {
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.bi-notif-time {
+    font-size: 10px;
+    font-weight: 600;
+}
+
+.bi-notif-body {
+    font-size: 11px;
+    line-height: 1.3;
+    opacity: 0.88;
+}
+
+.bi-notif-close {
+    width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    transition-duration: 140ms;
+}
+
+.bi-notif-actions {
+    spacing: 6px;
+    padding-left: 39px;
+}
+
+.bi-notif-action-pill {
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 3px 10px;
+    border-radius: 999px;
+    transition-duration: 140ms;
+}
+
+.bi-notif-action-pill:hover {
+    opacity: 0.88;
 }
 
 .bi-ov-empty {

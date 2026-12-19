@@ -3,6 +3,8 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Pango from 'gi://Pango';
 import St from 'gi://St';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 import {bocchiAccentCardCss, bocchiCardCss, contrastOnHex, hexToRgbaCss} from '../../palette.js';
 import {bindTactileButton} from '../../bento/tactile.js';
 import {wmoInfo} from './weatherService.js';
@@ -18,13 +20,59 @@ function pad2(n) {
     return String(n).padStart(2, '0');
 }
 
+function formatNotifTime(datetime) {
+    if (!datetime)
+        return '';
+    try {
+        const dtSec = datetime.to_unix();
+        const now = new Date();
+        const nowSec = Math.floor(now.getTime() / 1000);
+        const diff = Math.max(0, nowSec - dtSec);
+        if (diff < 60)
+            return 'agora';
+        if (diff < 3600)
+            return `${Math.floor(diff / 60)}m`;
+        if (datetime.get_year() === now.getFullYear() &&
+            datetime.get_month() === now.getMonth() + 1 &&
+            datetime.get_day_of_month() === now.getDate())
+            return `${pad2(datetime.get_hour())}:${pad2(datetime.get_minute())}`;
+        return `${pad2(datetime.get_day_of_month())}/${pad2(datetime.get_month())}`;
+    } catch {
+        return '';
+    }
+}
+
+function resolveNotifIcon(notif, source) {
+    const gicon = notif?.gicon ?? source?.icon ?? null;
+    if (gicon) {
+        let symbolic = false;
+        if (gicon instanceof Gio.ThemedIcon) {
+            const names = gicon.get_names();
+            symbolic = names.length > 0 && names[0].endsWith('-symbolic');
+        }
+        return {gicon, symbolic};
+    }
+    return {
+        gicon: new Gio.ThemedIcon({name: 'preferences-system-notifications-symbolic'}),
+        symbolic: true,
+    };
+}
+
+function truncateText(text, maxLen = 104) {
+    const clean = String(text || '').replace(/\s+/g, ' ').trim();
+    if (clean.length <= maxLen)
+        return clean;
+    return `${clean.slice(0, maxLen - 1).trimEnd()}…`;
+}
+
 export class OverviewView {
-    constructor({dateMenu, weather, mpris, palette, onSelectTab}) {
+    constructor({dateMenu, weather, mpris, palette, onSelectTab, onCloseMenu}) {
         this._dateMenu = dateMenu;
         this._weather = weather;
         this._mpris = mpris;
         this._palette = palette;
         this._onSelectTab = onSelectTab;
+        this._onCloseMenu = onCloseMenu;
 
         this._visible = false;
         this._clockTimerId = 0;
@@ -34,13 +82,16 @@ export class OverviewView {
 
         this._notifSettings = new Gio.Settings({schema_id: 'org.gnome.desktop.notifications'});
         this._dndSignalId = 0;
-        this._mvSignals = [];
-        this._messageList = dateMenu?._messageList ?? null;
-        this._origMsgParent = null;
-        this._origMsgIndex = 0;
-        this._origControls = null;
-        this._origPlaceholder = null;
-        this._origPlaceholderOpacity = 255;
+        this._traySignals = [];
+        this._sourceSignals = new Map();
+        this._notifSignals = new Map();
+        this._notifOrder = new WeakMap();
+        this._notifSeq = 0;
+        this._notifRows = [];
+        this._rebuildIdleId = 0;
+        this._lastStackH = 0;
+        this._leftAllocId = 0;
+        this._heightIdleId = 0;
 
         this._dayButtons = [];
         this._weekdayLabels = [];
@@ -53,14 +104,13 @@ export class OverviewView {
 
         this._buildLeftColumn();
         this._buildRightColumn();
-        this._attachMessageList();
         this._bindSignals();
 
         this._updateClock();
         this._renderCalendar();
         this.updateWeather(this._weather?.data);
         this.updateMedia();
-        this._syncNotificationsState();
+        this._rebuildNotifications();
         this.applyPalette(this._palette);
     }
 
@@ -69,7 +119,9 @@ export class OverviewView {
             orientation: Clutter.Orientation.VERTICAL,
             style_class: 'bi-ov-left',
             width: 314,
+            y_align: Clutter.ActorAlign.START,
         });
+        this._leftCol = left;
 
         // 1. Top mini-bento row: Expressive Clock + Compact Weather
         const topRow = new St.BoxLayout({
@@ -318,27 +370,65 @@ export class OverviewView {
             orientation: Clutter.Orientation.VERTICAL,
             style_class: 'bocchi-card bi-ov-notif-card',
             x_expand: true,
-            y_expand: true,
+            y_expand: false,
+            y_align: Clutter.ActorAlign.FILL,
         });
 
-        // Stack holding the real GNOME message list + our clean Material 3 empty state
-        const stack = new St.Widget({
+        // Clean Bento header (icon + "Notificações" + count pill, hidden when empty)
+        this._notifHeader = new St.BoxLayout({
+            style_class: 'bi-ov-notif-header',
+            x_expand: true,
+            y_align: Clutter.ActorAlign.CENTER,
+            visible: false,
+        });
+        this._notifHeaderIcon = new St.Icon({
+            icon_name: 'preferences-system-notifications-symbolic',
+            icon_size: 13,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        this._notifHeaderTitle = new St.Label({
+            text: 'Notificações',
+            style_class: 'bi-ov-notif-title',
+            x_expand: true,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        this._notifCountBadge = new St.Label({
+            text: '0',
+            style_class: 'bi-ov-notif-count',
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        this._notifHeader.add_child(this._notifHeaderIcon);
+        this._notifHeader.add_child(this._notifHeaderTitle);
+        this._notifHeader.add_child(this._notifCountBadge);
+        this._notifCard.add_child(this._notifHeader);
+
+        // Clipped stack holding our native Bocchi Bento list + Material 3 empty state,
+        // strictly locked to left-column height so Bocchi Island never stretches vertically.
+        this._notifStack = new St.Widget({
             layout_manager: new Clutter.BinLayout(),
             style_class: 'bi-ov-notif-body',
             x_expand: true,
-            y_expand: true,
+            y_expand: false,
+            clip_to_allocation: true,
         });
 
-        this._notifHost = new St.Bin({
-            style_class: 'bi-notif-host',
+        this._notifScroll = new St.ScrollView({
+            style_class: 'bi-notif-scroll',
+            hscrollbar_policy: St.PolicyType.NEVER,
+            vscrollbar_policy: St.PolicyType.AUTOMATIC,
+            overlay_scrollbars: true,
             x_expand: true,
             y_expand: true,
-            x_align: Clutter.ActorAlign.FILL,
-            y_align: Clutter.ActorAlign.FILL,
         });
-        stack.add_child(this._notifHost);
+        this._notifList = new St.BoxLayout({
+            orientation: Clutter.Orientation.VERTICAL,
+            style_class: 'bi-notif-list',
+            x_expand: true,
+        });
+        this._notifScroll.set_child(this._notifList);
+        this._notifStack.add_child(this._notifScroll);
 
-        // Refined Material 3 empty state (replaces GNOME's huge clunky bell)
+        // Refined Material 3 empty state
         this._emptyBox = new St.BoxLayout({
             orientation: Clutter.Orientation.VERTICAL,
             style_class: 'bi-ov-empty',
@@ -371,9 +461,9 @@ export class OverviewView {
         this._emptyBox.add_child(this._emptyBadge);
         this._emptyBox.add_child(this._emptyTitle);
         this._emptyBox.add_child(this._emptySub);
-        stack.add_child(this._emptyBox);
+        this._notifStack.add_child(this._emptyBox);
 
-        this._notifCard.add_child(stack);
+        this._notifCard.add_child(this._notifStack);
 
         // Bottom Material 3 action bar: full-width "Limpar tudo" pill + DND bell toggle
         const footer = new St.BoxLayout({
@@ -413,70 +503,451 @@ export class OverviewView {
         this.actor.add_child(this._notifCard);
     }
 
-    _attachMessageList() {
-        const ml = this._messageList;
-        if (!ml) return;
-
-        const parent = ml.get_parent();
-        if (parent) {
-            const siblings = parent.get_children();
-            this._origMsgParent = parent;
-            this._origMsgIndex = Math.max(0, siblings.indexOf(ml));
-            parent.remove_child(ml);
-        }
-
-        // Hide stock controls ("Limpar") & oversized stock bell placeholder
-        if (ml._clearButton) {
-            const controls = ml._clearButton.get_parent();
-            if (controls) {
-                this._origControls = controls;
-                controls.hide();
-            }
-        }
-        if (ml._placeholder) {
-            this._origPlaceholder = ml._placeholder;
-            this._origPlaceholderOpacity = ml._placeholder.opacity;
-            ml._placeholder.opacity = 0;
-        }
-
-        ml.add_style_class_name('bi-native-ml');
-        ml.set_x_expand(true);
-        ml.set_y_expand(true);
-        this._notifHost.set_child(ml);
-    }
-
     _bindSignals() {
         this._dndSignalId = this._notifSettings.connect(
-            'changed::show-banners', () => this._syncNotificationsState()
+            'changed::show-banners', () => this._scheduleNotifRebuild()
         );
-        const mv = this._messageList?._messageView;
-        if (mv) {
-            this._mvSignals.push(
-                [mv, mv.connect('notify::empty', () => this._syncNotificationsState())],
-                [mv, mv.connect('notify::can-clear', () => this._syncNotificationsState())]
+        if (this._leftCol) {
+            this._leftAllocId = this._leftCol.connect('notify::allocation', () => {
+                if (this._heightIdleId)
+                    return;
+                this._heightIdleId = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+                    this._heightIdleId = 0;
+                    this._syncNotifHeight();
+                    return GLib.SOURCE_REMOVE;
+                });
+            });
+        }
+
+        const tray = Main.messageTray;
+        if (tray) {
+            this._traySignals.push(
+                [tray, tray.connect('source-added', (_t, source) => {
+                    this._watchSource(source);
+                    this._scheduleNotifRebuild();
+                })],
+                [tray, tray.connect('source-removed', (_t, source) => {
+                    this._unwatchSource(source);
+                    this._scheduleNotifRebuild();
+                })]
+            );
+            for (const source of tray.getSources())
+                this._watchSource(source);
+        }
+    }
+
+    _watchSource(source) {
+        if (!source || this._sourceSignals.has(source))
+            return;
+        const ids = [
+            source.connect('notification-added', (_s, notif) => {
+                this._watchNotification(notif);
+                this._scheduleNotifRebuild();
+            }),
+            source.connect('destroy', () => {
+                this._unwatchSource(source);
+                this._scheduleNotifRebuild();
+            }),
+        ];
+        this._sourceSignals.set(source, ids);
+        for (const notif of source.notifications ?? [])
+            this._watchNotification(notif);
+    }
+
+    _unwatchSource(source) {
+        const ids = this._sourceSignals.get(source);
+        if (ids) {
+            for (const id of ids) {
+                try {
+                    source.disconnect(id);
+                } catch {
+                    /* Source already disposed. */
+                }
+            }
+            this._sourceSignals.delete(source);
+        }
+        for (const notif of source?.notifications ?? [])
+            this._unwatchNotification(notif);
+    }
+
+    _watchNotification(notif) {
+        if (!notif || this._notifSignals.has(notif))
+            return;
+        if (!this._notifOrder.has(notif))
+            this._notifOrder.set(notif, ++this._notifSeq);
+        const ids = [
+            notif.connect('destroy', () => {
+                this._unwatchNotification(notif);
+                this._scheduleNotifRebuild();
+            }),
+            notif.connect('notify::title', () => this._scheduleNotifRebuild()),
+            notif.connect('notify::body', () => this._scheduleNotifRebuild()),
+            notif.connect('notify::datetime', () => this._scheduleNotifRebuild()),
+            notif.connect('notify::urgency', () => this._scheduleNotifRebuild()),
+        ];
+        this._notifSignals.set(notif, ids);
+    }
+
+    _unwatchNotification(notif) {
+        const ids = this._notifSignals.get(notif);
+        if (!ids)
+            return;
+        for (const id of ids) {
+            try {
+                notif.disconnect(id);
+            } catch {
+                /* Notification already disposed. */
+            }
+        }
+        this._notifSignals.delete(notif);
+    }
+
+    _scheduleNotifRebuild() {
+        if (this._rebuildIdleId)
+            return;
+        this._rebuildIdleId = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+            this._rebuildIdleId = 0;
+            this._rebuildNotifications();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _collectNotifications() {
+        const tray = Main.messageTray;
+        if (!tray)
+            return [];
+        const items = [];
+        for (const source of tray.getSources()) {
+            this._watchSource(source);
+            for (const notif of source.notifications ?? []) {
+                if (notif.forFeedback)
+                    continue;
+                this._watchNotification(notif);
+                items.push({notif, source});
+            }
+        }
+        items.sort((a, b) => {
+            const ta = a.notif.datetime ? a.notif.datetime.to_unix() : 0;
+            const tb = b.notif.datetime ? b.notif.datetime.to_unix() : 0;
+            if (tb !== ta)
+                return tb - ta;
+            return (this._notifOrder.get(b.notif) ?? 0) - (this._notifOrder.get(a.notif) ?? 0);
+        });
+        return items;
+    }
+
+    _syncNotifHeight() {
+        if (!this._leftCol || !this._notifStack)
+            return;
+        const allocH = Math.round(this._leftCol.get_allocation_box().get_height());
+        let natLeftH = 0;
+        if (this._leftCol.get_stage())
+            [, natLeftH] = this._leftCol.get_preferred_height(314);
+        const fallbackH = this._mediaMiniCard?.visible ? 444 : 382;
+        const leftH = allocH > 100 ? allocH : (natLeftH > 100 ? natLeftH : fallbackH);
+        const headerH = this._notifHeader?.visible ? 24 : 0;
+        // 24px card padding (12+12) + 36px footer + 10px spacing above footer (+ 8px header spacing)
+        const overhead = 24 + 36 + 10 + (headerH ? headerH + 8 : 0);
+        const targetH = Math.max(210, Math.round(leftH - overhead));
+        if (Math.abs(targetH - this._lastStackH) <= 1)
+            return;
+        this._lastStackH = targetH;
+        this._notifStack.set_height(targetH);
+        this._notifScroll.set_height(targetH);
+    }
+
+    _buildNotifRow(notif, source) {
+        const pal = this._palette;
+        const isCritical = notif.urgency === MessageTray.Urgency.CRITICAL;
+        const canClose = !notif.resident;
+
+        const row = new St.BoxLayout({
+            orientation: Clutter.Orientation.VERTICAL,
+            style_class: 'bi-notif-row',
+            reactive: true,
+            track_hover: true,
+            x_expand: true,
+        });
+
+        const mainLine = new St.BoxLayout({
+            style_class: 'bi-notif-main',
+            x_expand: true,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+
+        // Clickable body (icon badge + text column) activates the notification
+        const activateBtn = new St.Button({
+            style_class: 'bi-notif-hit',
+            can_focus: true,
+            x_expand: true,
+            x_align: Clutter.ActorAlign.FILL,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        activateBtn.connect('clicked', () => {
+            try {
+                notif.activate();
+            } catch {
+                /* Notification may already be dismissed. */
+            }
+            this._onCloseMenu?.();
+        });
+
+        const hitBox = new St.BoxLayout({
+            style_class: 'bi-notif-hit-box',
+            x_expand: true,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+
+        const {gicon, symbolic} = resolveNotifIcon(notif, source);
+        const iconActor = new St.Icon({
+            gicon,
+            icon_size: symbolic ? 15 : 18,
+            style_class: 'bi-notif-icon',
+            x_align: Clutter.ActorAlign.CENTER,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        const iconBox = new St.Bin({
+            style_class: 'bi-notif-icon-box',
+            x_align: Clutter.ActorAlign.CENTER,
+            y_align: Clutter.ActorAlign.CENTER,
+            child: iconActor,
+        });
+
+        const textCol = new St.BoxLayout({
+            orientation: Clutter.Orientation.VERTICAL,
+            style_class: 'bi-notif-text',
+            x_expand: true,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+
+        const titleRow = new St.BoxLayout({
+            style_class: 'bi-notif-title-row',
+            x_expand: true,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        const rawTitle = (notif.title || source?.title || 'Notificação').trim();
+        const titleLbl = new St.Label({
+            text: rawTitle,
+            style_class: 'bi-notif-title',
+            x_expand: true,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        titleLbl.clutter_text.ellipsize = Pango.EllipsizeMode.END;
+
+        const timeLbl = new St.Label({
+            text: formatNotifTime(notif.datetime),
+            style_class: 'bi-notif-time',
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+
+        titleRow.add_child(titleLbl);
+        if (timeLbl.text)
+            titleRow.add_child(timeLbl);
+        textCol.add_child(titleRow);
+
+        const appName = (source?.title || '').trim();
+        const bodyClean = truncateText(notif.body, 102);
+        const showApp = appName && appName.toLowerCase() !== rawTitle.toLowerCase();
+
+        let bodyLbl = null;
+        if (showApp || bodyClean) {
+            bodyLbl = new St.Label({
+                style_class: 'bi-notif-body',
+                x_expand: true,
+            });
+            bodyLbl.clutter_text.line_wrap = true;
+            bodyLbl.clutter_text.line_wrap_mode = Pango.WrapMode.WORD_CHAR;
+            bodyLbl.clutter_text.ellipsize = Pango.EllipsizeMode.END;
+
+            if (showApp && bodyClean) {
+                const escApp = GLib.markup_escape_text(appName, -1);
+                const escBody = GLib.markup_escape_text(bodyClean, -1);
+                bodyLbl.clutter_text.set_markup(
+                    `<span font_weight="600">${escApp}</span> · ${escBody}`
+                );
+            } else if (bodyClean) {
+                bodyLbl.text = bodyClean;
+            } else {
+                bodyLbl.text = appName;
+            }
+            textCol.add_child(bodyLbl);
+        }
+
+        hitBox.add_child(iconBox);
+        hitBox.add_child(textCol);
+        activateBtn.set_child(hitBox);
+        mainLine.add_child(activateBtn);
+
+        let closeBtn = null;
+        if (canClose) {
+            closeBtn = bindTactileButton(new St.Button({
+                style_class: 'bi-notif-close',
+                can_focus: true,
+                y_align: Clutter.ActorAlign.CENTER,
+                accessible_name: 'Dispensar notificação',
+                child: new St.Icon({
+                    icon_name: 'window-close-symbolic',
+                    icon_size: 11,
+                }),
+            }), {hoverScale: 1.12, pressScale: 0.88});
+            closeBtn.connect('clicked', () => {
+                try {
+                    notif.destroy(MessageTray.NotificationDestroyedReason.DISMISSED);
+                } catch {
+                    /* Already dismissed. */
+                }
+            });
+            mainLine.add_child(closeBtn);
+        }
+
+        row.add_child(mainLine);
+
+        // Optional compact tonal action pills
+        const actionBtns = [];
+        const actions = Array.isArray(notif.actions) ? notif.actions.slice(0, 3) : [];
+        if (actions.length > 0) {
+            const actionsRow = new St.BoxLayout({
+                style_class: 'bi-notif-actions',
+                x_expand: true,
+            });
+            for (const action of actions) {
+                const btn = bindTactileButton(new St.Button({
+                    label: action.label || 'Abrir',
+                    style_class: 'bi-notif-action-pill',
+                    can_focus: true,
+                }), {hoverScale: 1.03, pressScale: 0.95});
+                btn.connect('clicked', () => {
+                    try {
+                        action.activate();
+                    } catch {
+                        /* Action failed or notification gone. */
+                    }
+                    if (!notif.resident)
+                        this._onCloseMenu?.();
+                });
+                actionsRow.add_child(btn);
+                actionBtns.push(btn);
+            }
+            row.add_child(actionsRow);
+        }
+
+        const refs = {
+            row, iconBox, iconActor, symbolic, isCritical,
+            titleLbl, timeLbl, bodyLbl, closeBtn, actionBtns, notif,
+        };
+        row.connect('notify::hover', () => this._styleNotifRow(refs));
+        if (closeBtn)
+            closeBtn.connect('notify::hover', () => this._styleNotifClose(refs));
+        if (pal)
+            this._styleNotifRow(refs);
+
+        return refs;
+    }
+
+    _styleNotifClose(refs) {
+        const pal = this._palette;
+        if (!pal || !refs.closeBtn)
+            return;
+        const hovered = refs.closeBtn.hover;
+        const bg = hovered
+            ? hexToRgbaCss(pal.fg, pal.light ? 0.14 : 0.13)
+            : 'transparent';
+        const fg = hovered ? pal.fg : hexToRgbaCss(pal.muted, 0.72);
+        refs.closeBtn.set_style(`background-color: ${bg}; color: ${fg};`);
+    }
+
+    _styleNotifRow(refs) {
+        const pal = this._palette;
+        if (!pal)
+            return;
+        const hovered = refs.row.hover;
+        let bg;
+        let border;
+        if (hovered) {
+            bg = hexToRgbaCss(pal.accent, pal.light ? 0.14 : 0.13);
+            border = hexToRgbaCss(pal.accent, pal.light ? 0.30 : 0.28);
+        } else if (refs.isCritical) {
+            bg = hexToRgbaCss(pal.accent, pal.light ? 0.11 : 0.10);
+            border = hexToRgbaCss(pal.accent, pal.light ? 0.28 : 0.26);
+        } else {
+            bg = hexToRgbaCss(pal.fg, pal.light ? 0.05 : 0.055);
+            border = 'transparent';
+        }
+        refs.row.set_style(`background-color: ${bg}; border: 1px solid ${border};`);
+
+        if (refs.symbolic) {
+            refs.iconBox.set_style(
+                `background-color: ${hexToRgbaCss(pal.accent, pal.light ? 0.16 : 0.16)}; ` +
+                'border: none;'
+            );
+            refs.iconActor.set_style(`color: ${pal.accent};`);
+        } else {
+            refs.iconBox.set_style(
+                `background-color: ${hexToRgbaCss(pal.fg, pal.light ? 0.06 : 0.07)}; ` +
+                'border: none;'
+            );
+            refs.iconActor.set_style(null);
+        }
+
+        refs.titleLbl.set_style(`color: ${pal.fg};`);
+        refs.timeLbl.set_style(`color: ${hexToRgbaCss(pal.muted, 0.76)};`);
+        if (refs.bodyLbl)
+            refs.bodyLbl.set_style(`color: ${pal.muted};`);
+
+        this._styleNotifClose(refs);
+
+        const pillBg = hexToRgbaCss(pal.accent, pal.light ? 0.18 : 0.18);
+        const pillBorder = hexToRgbaCss(pal.accent, 0.28);
+        for (const btn of refs.actionBtns) {
+            btn.set_style(
+                `background-color: ${pillBg}; color: ${pal.accent}; ` +
+                `border: 1px solid ${pillBorder};`
             );
         }
     }
 
-    _clearNotifications() {
-        const mv = this._messageList?._messageView;
-        if (mv?.clear) {
-            mv.clear();
-        } else if (this._messageList?._clearButton) {
-            this._messageList._clearButton.emit('clicked', 1);
+    _refreshNotifTimestamps() {
+        for (const refs of this._notifRows) {
+            if (refs.timeLbl)
+                refs.timeLbl.text = formatNotifTime(refs.notif?.datetime);
         }
-        this._syncNotificationsState();
     }
 
-    _syncNotificationsState() {
-        const mv = this._messageList?._messageView;
-        const isEmpty = mv ? Boolean(mv.empty) : true;
-        const canClear = mv ? Boolean(mv.canClear) : false;
+    _clearNotifications() {
+        const items = this._collectNotifications();
+        for (const {notif} of items) {
+            if (notif.resident)
+                continue;
+            try {
+                notif.destroy(MessageTray.NotificationDestroyedReason.DISMISSED);
+            } catch {
+                /* Already dismissed. */
+            }
+        }
+        this._rebuildNotifications();
+    }
+
+    _rebuildNotifications() {
+        const items = this._collectNotifications();
+        const realCount = items.length;
+        const isEmpty = realCount === 0;
+        const canClear = items.some(({notif}) => !notif.resident);
         const dnd = !this._notifSettings.get_boolean('show-banners');
 
+        this._notifList.destroy_all_children();
+        this._notifRows = [];
+
+        for (const {notif, source} of items) {
+            const refs = this._buildNotifRow(notif, source);
+            this._notifRows.push(refs);
+            this._notifList.add_child(refs.row);
+        }
+
+        this._notifHeader.visible = !isEmpty;
+        this._notifCountBadge.text = String(realCount);
+
         this._emptyBox.visible = isEmpty;
-        if (this._messageList?._scrollView)
-            this._messageList._scrollView.visible = !isEmpty;
+        this._notifScroll.visible = !isEmpty;
 
         this._emptyIcon.icon_name = dnd ? 'notifications-disabled-symbolic' : 'object-select-symbolic';
         this._emptyTitle.text = dnd ? 'Não perturbe ativo' : 'Tudo em dia';
@@ -493,6 +964,7 @@ export class OverviewView {
         this._dndBtn.accessible_name = dnd ? 'Desativar Não perturbe' : 'Ativar Não perturbe';
 
         this._styleNotifControls(canClear, dnd);
+        this._syncNotifHeight();
     }
 
     _styleNotifControls(canClear, dnd) {
@@ -623,6 +1095,7 @@ export class OverviewView {
         const player = this._mpris?.activePlayer;
         if (!player || !player.title) {
             this._mediaMiniCard.visible = false;
+            this._syncNotifHeight();
             return;
         }
         this._mediaTitle.text = player.title;
@@ -632,6 +1105,7 @@ export class OverviewView {
             ? 'media-playback-pause-symbolic'
             : 'media-playback-start-symbolic';
         this._mediaMiniCard.visible = true;
+        this._syncNotifHeight();
     }
 
     setVisible(visible) {
@@ -639,11 +1113,12 @@ export class OverviewView {
         if (visible) {
             this._updateClock();
             this._resetToToday();
-            this._syncNotificationsState();
+            this._rebuildNotifications();
             this.updateMedia();
             if (!this._clockTimerId) {
                 this._clockTimerId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 15, () => {
                     this._updateClock();
+                    this._refreshNotifTimestamps();
                     return GLib.SOURCE_CONTINUE;
                 });
             }
@@ -683,6 +1158,12 @@ export class OverviewView {
         );
 
         this._notifCard.set_style(cardCss);
+        this._notifHeaderIcon.set_style(`color: ${palette.accent};`);
+        this._notifHeaderTitle.set_style(`color: ${palette.fg};`);
+        this._notifCountBadge.set_style(
+            `background-color: ${hexToRgbaCss(palette.accent, palette.light ? 0.20 : 0.22)}; ` +
+            `color: ${palette.accent};`
+        );
         this._emptyBadge.set_style(
             `background-color: ${hexToRgbaCss(palette.accent, palette.light ? 0.16 : 0.14)}; ` +
             `border: 1px solid ${hexToRgbaCss(palette.accent, 0.22)};`
@@ -691,44 +1172,46 @@ export class OverviewView {
         this._emptyTitle.set_style(`color: ${palette.fg};`);
         this._emptySub.set_style(`color: ${palette.muted};`);
 
-        this._syncNotificationsState();
+        for (const refs of this._notifRows)
+            this._styleNotifRow(refs);
+
+        const dnd = !this._notifSettings.get_boolean('show-banners');
+        const canClear = this._notifRows.some(r => !r.notif?.resident);
+        this._styleNotifControls(canClear, dnd);
     }
 
     destroy() {
         this.setVisible(false);
+        if (this._rebuildIdleId) {
+            GLib.Source.remove(this._rebuildIdleId);
+            this._rebuildIdleId = 0;
+        }
+        if (this._heightIdleId) {
+            GLib.Source.remove(this._heightIdleId);
+            this._heightIdleId = 0;
+        }
+        if (this._leftAllocId && this._leftCol) {
+            this._leftCol.disconnect(this._leftAllocId);
+            this._leftAllocId = 0;
+        }
         if (this._dndSignalId) {
             this._notifSettings.disconnect(this._dndSignalId);
             this._dndSignalId = 0;
         }
-        for (const [obj, id] of this._mvSignals) {
+        for (const [obj, id] of this._traySignals) {
             try {
                 obj.disconnect(id);
             } catch {
                 /* Already disposed. */
             }
         }
-        this._mvSignals = [];
+        this._traySignals = [];
+        for (const source of [...this._sourceSignals.keys()])
+            this._unwatchSource(source);
+        for (const notif of [...this._notifSignals.keys()])
+            this._unwatchNotification(notif);
 
-        // Restore native GNOME CalendarMessageList cleanly back into dateMenu
-        const ml = this._messageList;
-        if (ml) {
-            ml.remove_style_class_name('bi-native-ml');
-            if (this._origControls)
-                this._origControls.show();
-            if (this._origPlaceholder)
-                this._origPlaceholder.opacity = this._origPlaceholderOpacity;
-            if (ml._scrollView)
-                ml._scrollView.show();
-            if (this._notifHost && this._notifHost.get_child() === ml)
-                this._notifHost.set_child(null);
-            if (this._origMsgParent && !ml.get_parent()) {
-                this._origMsgParent.insert_child_at_index(ml, this._origMsgIndex);
-            }
-        }
-        this._messageList = null;
-        this._origMsgParent = null;
-        this._origControls = null;
-        this._origPlaceholder = null;
+        this._notifRows = [];
         this._notifSettings = null;
         this.actor?.destroy();
         this.actor = null;

@@ -64,6 +64,7 @@ export class BocchiIsland {
             mpris: this._mpris,
             palette: this._palette,
             onSelectTab: tabId => this._setTab(tabId, true),
+            onCloseMenu: () => this._dateMenu?.menu?.close(),
         });
         this._mediaView = new MediaView(this._mpris, this._palette);
         this._weatherView = new WeatherView(this._weather, this._palette);
