@@ -374,6 +374,10 @@ install_local_assets() {
   update-desktop-database "$DATA_HOME/applications" 2>/dev/null || true
   gtk-update-icon-cache -f -t "$DATA_HOME/icons/hicolor" 2>/dev/null || true
   install -m 0644 "$ROOT/systemd/wallpaper-carousel-palette.service" "$SYSTEMD_DIR/wallpaper-carousel-palette.service"
+  if [[ -f "$SYSTEMD_DIR/wwe.service.d/20-wait-for-gnome-extension.conf" ]]; then
+    sed -i "s|wallpaper-carousel@alicerce.local/live/wait-for-carousel.py|$BOX_UUID/modules/carousel/live/wait-for-carousel.py|g" \
+      "$SYSTEMD_DIR/wwe.service.d/20-wait-for-gnome-extension.conf"
+  fi
   ok "App Bocchi Tweaks, CLI wallpaper-style e serviço systemd instalados."
 }
 
@@ -546,14 +550,14 @@ EOF
 }
 
 fetch_bundle_if_needed() {
-  if [[ -n "$ROOT" && -d "$ROOT/extension/$EXT_UUID" && -d "$ROOT/themes" ]]; then
+  if [[ -n "$ROOT" && -d "$ROOT/extension/$BOX_UUID" && -d "$ROOT/themes" ]]; then
     return 0
   fi
   info "Baixando pacote gnome-wallpaper-kit do GitHub..."
   TMP_BUNDLE="$(mktemp -d)"
   curl -fsSL "$REPO_TARBALL" | tar -xz -C "$TMP_BUNDLE"
   ROOT="$(find "$TMP_BUNDLE" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
-  if [[ -z "$ROOT" || ! -d "$ROOT/extension/$EXT_UUID" ]]; then
+  if [[ -z "$ROOT" || ! -d "$ROOT/extension/$BOX_UUID" ]]; then
     err "Falha ao baixar/extrair o pacote do GitHub."
     exit 1
   fi
@@ -585,9 +589,9 @@ install_gdm_sync() {
 
   dconf write /org/gnome/shell/extensions/wallpaper-carousel/sync-gdm true
 
-  local helper="$EXT_DIR/$EXT_UUID/prepare-greeter.js"
+  local helper="$EXT_DIR/$BOX_UUID/modules/carousel/prepare-greeter.js"
   if [[ ! -f "$helper" ]]; then
-    helper="$ROOT/extension/$EXT_UUID/prepare-greeter.js"
+    helper="$ROOT/extension/$BOX_UUID/modules/carousel/prepare-greeter.js"
   fi
   local cur_path=""
   cur_path="$(python3 - <<'PY'
@@ -605,8 +609,8 @@ PY
     else
       warn "Não foi possível publicar o wallpaper atual agora; escolha um wallpaper no carrossel para sincronizar."
     fi
-    local palette_py="$EXT_DIR/$EXT_UUID/wallpaper_palette.py"
-    [[ -f "$palette_py" ]] || palette_py="$ROOT/extension/$EXT_UUID/wallpaper_palette.py"
+    local palette_py="$EXT_DIR/$BOX_UUID/modules/carousel/wallpaper_palette.py"
+    [[ -f "$palette_py" ]] || palette_py="$ROOT/extension/$BOX_UUID/modules/carousel/wallpaper_palette.py"
     if [[ -d /var/lib/wallpaper-carousel/theme && -f "$palette_py" ]]; then
       if python3 -B "$palette_py" --install --image "$cur_path" >/dev/null 2>&1; then
         ok "Tema OKLCH do Shell publicado no GDM (/var/lib/wallpaper-carousel/theme/gnome-shell.css)!"

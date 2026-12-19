@@ -32,7 +32,10 @@ def previous_session_is_running(bus):
 
 
 def main():
-    schema_dir = Path(__file__).resolve().parents[1] / "schemas"
+    schema_dir = next(
+        (p / "schemas" for p in Path(__file__).resolve().parents if (p / "schemas").is_dir()),
+        Path(__file__).resolve().parents[3] / "schemas",
+    )
     sources = Gio.SettingsSchemaSource.new_from_directory(
         str(schema_dir), Gio.SettingsSchemaSource.get_default(), False,
     )
