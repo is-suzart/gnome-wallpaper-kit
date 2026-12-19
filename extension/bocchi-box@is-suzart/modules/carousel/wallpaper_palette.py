@@ -380,9 +380,13 @@ def sync_blur_panel(data_home, style):
         bms.set_int("corner-radius", target_radius)
     if bms.get_int("rounded-corners") != 0:
         bms.set_int("rounded-corners", 0)
+    # Keep Blur my Shell's proximity corner-squaring off: its window_proximity.js
+    # checks `panel_top === monitor.y`, which misclassifies our floating island
+    # (`margin-top: 6px`) as a bottom panel and squares corners whenever any
+    # window exists on screen. modules/carousel/index.js manages island corners.
     if bms.props.settings_schema.has_key("no-corner-on-proximity"):
-        if bms.get_boolean("no-corner-on-proximity") != is_island:
-            bms.set_boolean("no-corner-on-proximity", is_island)
+        if bms.get_boolean("no-corner-on-proximity"):
+            bms.set_boolean("no-corner-on-proximity", False)
     if is_island:
         if not bms.get_boolean("override-background"):
             bms.set_boolean("override-background", True)
