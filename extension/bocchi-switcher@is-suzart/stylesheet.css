@@ -1,0 +1,108 @@
+/* Bocchi Switcher — Glass Bento Alt+Tab for GNOME Shell 51 */
+
+.bs-root {
+    spacing: 12px;
+}
+
+.bs-glass-host {
+    padding: 0;
+}
+
+.bs-preview-card {
+    border-radius: 22px;
+    padding: 14px;
+    spacing: 10px;
+}
+
+.bs-preview-frame {
+    border-radius: 14px;
+}
+
+.bs-preview-meta {
+    spacing: 10px;
+    padding: 0 2px;
+}
+
+.bs-meta-icon {
+    border-radius: 8px;
+}
+
+.bs-meta-text {
+    spacing: 1px;
+}
+
+.bs-app-name {
+    font-size: 13px;
+    font-weight: 700;
+    max-width: 240px;
+}
+
+.bs-win-title {
+    font-size: 11px;
+    max-width: 240px;
+}
+
+.bs-ws-badge {
+    border-radius: 999px;
+    padding: 3px 9px;
+    font-size: 10.5px;
+    font-weight: 700;
+}
+
+.bs-close-btn {
+    width: 26px;
+    height: 26px;
+    border-radius: 999px;
+}
+
+.bs-close-btn:hover {
+    opacity: 0.85;
+}
+
+.bs-preview-fallback {
+    spacing: 10px;
+    padding: 20px;
+}
+
+.bs-fallback-label {
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.bs-dock-card {
+    border-radius: 22px;
+    padding: 8px 10px;
+}
+
+.bs-dock-row {
+    spacing: 6px;
+}
+
+.bs-dock-btn {
+    width: 66px;
+    padding: 8px 4px 6px 4px;
+    border-radius: 14px;
+    background-color: transparent;
+}
+
+.bs-dock-inner {
+    spacing: 6px;
+}
+
+.bs-dock-icon-wrap {
+    width: 48px;
+    height: 48px;
+}
+
+.bs-dots-row {
+    spacing: 3px;
+    height: 6px;
+}
+
+.bs-dot {
+    border-radius: 999px;
+}
+
+.bs-dock-card .bocchi-tab-indicator {
+    border-radius: 14px;
+}

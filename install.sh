@@ -22,6 +22,8 @@ BIN_HOME="$HOME/.local/bin"
 EXT_UUID="wallpaper-carousel@alicerce.local"
 CLIPBOARD_UUID="nandomo-clipboard@is-suzart"
 ISLAND_UUID="bocchi-island@is-suzart"
+AUDIO_UUID="bocchi-audio@is-suzart"
+SWITCHER_UUID="bocchi-switcher@is-suzart"
 EXT_DIR="$DATA_HOME/gnome-shell/extensions"
 THEMES_DIR="$DATA_HOME/themes"
 ICONS_DIR="$DATA_HOME/icons"
@@ -347,7 +349,7 @@ install_local_assets() {
   if [[ -x "$ROOT/scripts/sync-shared.sh" ]]; then
     bash "$ROOT/scripts/sync-shared.sh"
   elif [[ -f "$ROOT/shared/palette.js" ]]; then
-    for u in "$EXT_UUID" "$CLIPBOARD_UUID" "$ISLAND_UUID"; do
+    for u in "$EXT_UUID" "$CLIPBOARD_UUID" "$ISLAND_UUID" "$AUDIO_UUID" "$SWITCHER_UUID"; do
       [[ -d "$ROOT/extension/$u" ]] && cp -f "$ROOT/shared/palette.js" "$ROOT/extension/$u/palette.js"
     done
   fi
@@ -373,6 +375,24 @@ install_local_assets() {
       glib-compile-schemas --strict "$EXT_DIR/$ISLAND_UUID/schemas"
     fi
     ok "Extensão $ISLAND_UUID instalada e schema compilado."
+  fi
+
+  if [[ -d "$ROOT/extension/$AUDIO_UUID" ]]; then
+    rm -rf "${EXT_DIR:?}/$AUDIO_UUID"
+    cp -a "$ROOT/extension/$AUDIO_UUID" "$EXT_DIR/$AUDIO_UUID"
+    if [[ -d "$EXT_DIR/$AUDIO_UUID/schemas" ]]; then
+      glib-compile-schemas --strict "$EXT_DIR/$AUDIO_UUID/schemas"
+    fi
+    ok "Extensão $AUDIO_UUID instalada."
+  fi
+
+  if [[ -d "$ROOT/extension/$SWITCHER_UUID" ]]; then
+    rm -rf "${EXT_DIR:?}/$SWITCHER_UUID"
+    cp -a "$ROOT/extension/$SWITCHER_UUID" "$EXT_DIR/$SWITCHER_UUID"
+    if [[ -d "$EXT_DIR/$SWITCHER_UUID/schemas" ]]; then
+      glib-compile-schemas --strict "$EXT_DIR/$SWITCHER_UUID/schemas"
+    fi
+    ok "Extensão $SWITCHER_UUID instalada."
   fi
 
   install -m 0755 "$ROOT/bin/wallpaper-style" "$BIN_HOME/wallpaper-style"
@@ -529,6 +549,8 @@ EOF
     "$EXT_UUID" \
     "$CLIPBOARD_UUID" \
     "$ISLAND_UUID" \
+    "$AUDIO_UUID" \
+    "$SWITCHER_UUID" \
     "user-theme@gnome-shell-extensions.gcampax.github.com" \
     "blur-my-shell@aunetx" \
     "tilingshell@ferrarodomenico.com" \
