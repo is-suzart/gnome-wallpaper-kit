@@ -46,19 +46,35 @@ function resolveNotifIcon(notif, source) {
     const gicon = notif?.gicon ?? source?.icon ?? null;
     if (gicon) {
         let symbolic = false;
+        let isBitmap = false;
         if (gicon instanceof Gio.ThemedIcon) {
             const names = gicon.get_names();
-            symbolic = names.length > 0 && names[0].endsWith('-symbolic');
+            symbolic = names.some(n => n.endsWith('-symbolic'));
+        } else {
+            // BytesIcon / FileIcon / image data (e.g. Discord user avatars)
+            isBitmap = true;
         }
-        return {gicon, symbolic};
+        return {gicon, symbolic, isBitmap};
     }
     return {
         gicon: new Gio.ThemedIcon({name: 'preferences-system-notifications-symbolic'}),
         symbolic: true,
+        isBitmap: false,
     };
 }
 
-function truncateText(text, maxLen = 104) {
+function isRedundantAppName(appName, title) {
+    if (!appName || !title)
+        return true;
+    const norm = s => s.toLowerCase().replace(/(-app|\.desktop)/g, '').replace(/[^a-z0-9]+/g, '');
+    const a = norm(appName);
+    const t = norm(title);
+    if (!a || !t)
+        return true;
+    return a === t || t.startsWith(a) || a.startsWith(t);
+}
+
+function truncateText(text, maxLen = 68) {
     const clean = String(text || '').replace(/\s+/g, ' ').trim();
     if (clean.length <= maxLen)
         return clean;
@@ -698,10 +714,10 @@ export class OverviewView {
             y_align: Clutter.ActorAlign.CENTER,
         });
 
-        const {gicon, symbolic} = resolveNotifIcon(notif, source);
+        const {gicon, symbolic, isBitmap} = resolveNotifIcon(notif, source);
         const iconActor = new St.Icon({
             gicon,
-            icon_size: symbolic ? 15 : 18,
+            icon_size: symbolic ? 15 : (isBitmap ? 28 : 22),
             style_class: 'bi-notif-icon',
             x_align: Clutter.ActorAlign.CENTER,
             y_align: Clutter.ActorAlign.CENTER,
@@ -710,6 +726,7 @@ export class OverviewView {
             style_class: 'bi-notif-icon-box',
             x_align: Clutter.ActorAlign.CENTER,
             y_align: Clutter.ActorAlign.CENTER,
+            clip_to_allocation: true,
             child: iconActor,
         });
 
@@ -746,8 +763,9 @@ export class OverviewView {
         textCol.add_child(titleRow);
 
         const appName = (source?.title || '').trim();
-        const bodyClean = truncateText(notif.body, 102);
-        const showApp = appName && appName.toLowerCase() !== rawTitle.toLowerCase();
+        const showApp = !isRedundantAppName(appName, rawTitle);
+        const bodyBudget = showApp ? Math.max(22, 56 - appName.length - 3) : 58;
+        const bodyClean = truncateText(notif.body, bodyBudget);
 
         let bodyLbl = null;
         if (showApp || bodyClean) {
@@ -755,9 +773,11 @@ export class OverviewView {
                 style_class: 'bi-notif-body',
                 x_expand: true,
             });
+            // Disable Pango single-line ellipsize so line_wrap measures & renders
+            // the exact same 1-2 lines without empty vertical slack.
             bodyLbl.clutter_text.line_wrap = true;
             bodyLbl.clutter_text.line_wrap_mode = Pango.WrapMode.WORD_CHAR;
-            bodyLbl.clutter_text.ellipsize = Pango.EllipsizeMode.END;
+            bodyLbl.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
 
             if (showApp && bodyClean) {
                 const escApp = GLib.markup_escape_text(appName, -1);
@@ -832,7 +852,7 @@ export class OverviewView {
         }
 
         const refs = {
-            row, iconBox, iconActor, symbolic, isCritical,
+            row, iconBox, iconActor, symbolic, isBitmap, isCritical,
             titleLbl, timeLbl, bodyLbl, closeBtn, actionBtns, notif,
         };
         row.connect('notify::hover', () => this._styleNotifRow(refs));
@@ -881,9 +901,12 @@ export class OverviewView {
                 'border: none;'
             );
             refs.iconActor.set_style(`color: ${pal.accent};`);
+        } else if (refs.isBitmap) {
+            refs.iconBox.set_style('background-color: transparent; border: none;');
+            refs.iconActor.set_style('border-radius: 9px;');
         } else {
             refs.iconBox.set_style(
-                `background-color: ${hexToRgbaCss(pal.fg, pal.light ? 0.06 : 0.07)}; ` +
+                `background-color: ${hexToRgbaCss(pal.fg, pal.light ? 0.08 : 0.10)}; ` +
                 'border: none;'
             );
             refs.iconActor.set_style(null);
