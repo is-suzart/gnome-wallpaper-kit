@@ -3,6 +3,7 @@
 
 import json
 import math
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -24,11 +25,11 @@ BENTO_DIR = BENTO_SOURCE if BENTO_SOURCE.is_dir() else BENTO_INSTALLED
 sys.path.insert(0, str(BENTO_DIR))
 from gtk_tab_indicator import TabIndicator  # noqa: E402
 
-EXT_DIR = Path(GLib.get_user_data_dir()) / "gnome-shell/extensions/wallpaper-carousel@alicerce.local"
-if str(EXT_DIR) not in sys.path:
+EXT_DIR = Path(GLib.get_user_data_dir()) / "gnome-shell/extensions/bocchi-box@is-suzart/modules/carousel"
+if EXT_DIR.is_dir() and str(EXT_DIR) not in sys.path:
     sys.path.insert(0, str(EXT_DIR))
 
-SOURCE_EXT = Path(__file__).resolve().parents[1] / "extension" / EXT_DIR.name
+SOURCE_EXT = Path(__file__).resolve().parents[1] / "extension/bocchi-box@is-suzart/modules/carousel"
 if SOURCE_EXT.is_dir():
     sys.path.insert(0, str(SOURCE_EXT))
 
@@ -46,17 +47,11 @@ from palette_colors import (  # noqa: E402
 )
 
 SETUP_EXTENSIONS = (
-    ("Wallpaper Carousel", "wallpaper-carousel@alicerce.local", True),
+    ("Bocchi Box", "bocchi-box@is-suzart", True),
     ("User Themes", "user-theme@gnome-shell-extensions.gcampax.github.com", True),
     ("Blur my Shell", "blur-my-shell@aunetx", True),
     ("Tiling Shell", "tilingshell@ferrarodomenico.com", True),
     ("AppIndicator", "appindicatorsupport@rgcjonas.gmail.com", True),
-    ("Bocchi Island", "bocchi-island@is-suzart", True),
-    ("Bocchi Audio", "bocchi-audio@is-suzart", True),
-    ("Bocchi Switcher", "bocchi-switcher@is-suzart", True),
-    ("Bocchi OSD", "bocchi-osd@is-suzart", True),
-    ("Bocchi BT Battery", "bocchi-bt-battery@is-suzart", True),
-    ("Nandomo Clipboard", "nandomo-clipboard@is-suzart", False),
 )
 
 PRESETS = {
@@ -160,9 +155,53 @@ TOP_TABS = [
     ("home", "Início", "view-grid-symbolic"),
     ("colors", "Cores", "color-select-symbolic"),
     ("appearance", "Aparência", "applications-graphics-symbolic"),
+    ("modules", "Módulos", "application-x-addon-symbolic"),
     ("carousel", "Carrossel", "preferences-desktop-wallpaper-symbolic"),
     ("apps", "Apps", "applications-utilities-symbolic"),
 ]
+
+BOX_MODULES = (
+    ("enable-island", "Bocchi Island", "Hub central no relógio (Overview, Media, Weather, System, Settings)", "weather-clear-symbolic"),
+    ("enable-audio", "Bocchi Audio", "Mixer por app com VU meter ao vivo e troca de saída no Quick Settings", "audio-volume-high-symbolic"),
+    ("enable-bt-battery", "Bateria Bluetooth", "Fast Pair Esquerdo/Direito/Case + card flutuante Glass Bento no hover", "audio-headphones-symbolic"),
+    ("enable-switcher", "Bocchi Switcher", "Alt+Tab Glass Bento com preview ao vivo e dock elástico", "preferences-system-windows-symbolic"),
+    ("enable-osd", "Bocchi OSD", "Volume, brilho, teclado e Caps/Num Lock em vidro fosco OKLCH", "display-brightness-symbolic"),
+    ("enable-clipboard", "Nandomo Clipboard", "Histórico, fixados, emojis, kaomojis e GIFs (Super+V)", "edit-paste-symbolic"),
+    ("enable-notes", "Ryo · Notas", "Painel lateral com checklists e atalho global (Super+Shift+N)", "document-edit-symbolic"),
+    ("enable-carousel", "Wallpaper Carousel", "Carrossel Super+Alt+W, transições GPU, Workshop e favoritos", "preferences-desktop-wallpaper-symbolic"),
+)
+
+BT_PANEL_MODES = [
+    ("icon", "Só ícone"),
+    ("compact", "Compacto"),
+    ("split", "E · D"),
+    ("hidden", "Oculto"),
+]
+
+GIF_COPY_MODES = [
+    ("file", "Arquivo (.gif)"),
+    ("link", "Link direto"),
+]
+
+WWE_PAUSE_OPTIONS = [
+    ("focus", "Ao focar outro app"),
+    ("fullscreen", "Em tela cheia"),
+    ("never", "Nunca"),
+]
+
+WWE_SCALING_OPTIONS = [
+    ("fill", "Preencher"),
+    ("fit", "Ajustar"),
+    ("stretch", "Esticar"),
+    ("default", "Padrão"),
+]
+
+WWE_GPU_OPTIONS = [
+    ("igpu", "Integrada"),
+    ("dgpu", "Dedicada"),
+]
+
+WWE_BIN = Path.home() / ".local/bin/wwe"
 
 SEED_FALLBACKS = ["#88bbe4", "#c89dbf", "#9ac7a6", "#e0b386"]
 
@@ -196,8 +235,15 @@ def rounded_rect(cr, x, y, w, h, r):
 
 def extension_settings(uuid, schema_id):
     data_home = Path(GLib.get_user_data_dir())
-    for base in (data_home, Path("/usr/share")):
-        sdir = base / "gnome-shell/extensions" / uuid / "schemas"
+    repo_ext = Path(__file__).resolve().parents[1] / "extension"
+    candidates = [
+        data_home / "gnome-shell/extensions" / uuid / "schemas",
+        data_home / "gnome-shell/extensions/bocchi-box@is-suzart/schemas",
+        repo_ext / "bocchi-box@is-suzart/schemas",
+        Path("/usr/share/gnome-shell/extensions") / uuid / "schemas",
+        Path("/usr/share/gnome-shell/extensions/bocchi-box@is-suzart/schemas"),
+    ]
+    for sdir in candidates:
         if not sdir.is_dir():
             continue
         src = Gio.SettingsSchemaSource.new_from_directory(
@@ -760,13 +806,29 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
 
         self.style = load_style()
         self.buttons = read_button_layout()
+        self.box_settings = extension_settings(
+            "bocchi-box@is-suzart",
+            "org.gnome.shell.extensions.bocchi-box",
+        )
         self.carousel_settings = extension_settings(
-            "wallpaper-carousel@alicerce.local",
+            "bocchi-box@is-suzart",
             "org.gnome.shell.extensions.wallpaper-carousel",
         )
         self.island_settings = extension_settings(
-            "bocchi-island@is-suzart",
+            "bocchi-box@is-suzart",
             "org.gnome.shell.extensions.bocchi-island",
+        )
+        self.bt_settings = extension_settings(
+            "bocchi-box@is-suzart",
+            "org.gnome.shell.extensions.bocchi-bt-battery",
+        )
+        self.clipboard_settings = extension_settings(
+            "bocchi-box@is-suzart",
+            "org.gnome.shell.extensions.nandomo-clipboard",
+        )
+        self.notes_settings = extension_settings(
+            "bocchi-box@is-suzart",
+            "org.gnome.shell.extensions.bocchi-notes",
         )
         self._updating_ui = False
         self._apply_timer = 0
@@ -870,6 +932,7 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
         self.stack.add_named(self._wrap_scroll(self._build_home_page()), "home")
         self.stack.add_named(self._wrap_scroll(self._build_colors_page()), "colors")
         self.stack.add_named(self._wrap_scroll(self._build_appearance_page()), "appearance")
+        self.stack.add_named(self._wrap_scroll(self._build_modules_page()), "modules")
         self.stack.add_named(self._wrap_scroll(self._build_carousel_page()), "carousel")
         self.stack.add_named(self._wrap_scroll(self._build_apps_page()), "apps")
 
@@ -1134,7 +1197,8 @@ button.bocchi-pill-primary:disabled {{
   border-radius: 14px;
   padding: 8px 12px;
 }}
-entry.bocchi-entry {{
+entry.bocchi-entry,
+passwordentry.bocchi-entry {{
   background-color: {subtle_bg};
   border: 1px solid {border};
   border-radius: 12px;
@@ -1142,8 +1206,63 @@ entry.bocchi-entry {{
   color: {fg};
   min-height: 34px;
 }}
-entry.bocchi-entry:focus-within {{
+entry.bocchi-entry:focus-within,
+passwordentry.bocchi-entry:focus-within {{
   border-color: {accent};
+}}
+.bocchi-inner-row {{
+  background-color: {subtle_bg};
+  border: 1px solid {border};
+  border-radius: 13px;
+  padding: 10px 12px;
+}}
+button.bocchi-shortcut-btn {{
+  background-color: {pill_bg};
+  background-image: none;
+  color: {accent};
+  border: 1px solid {hero_border};
+  box-shadow: none;
+  border-radius: 10px;
+  padding: 5px 11px;
+  min-height: 28px;
+  font-size: 12px;
+  font-weight: 800;
+  transition: filter 150ms ease, background-color 150ms ease;
+}}
+button.bocchi-shortcut-btn:hover {{
+  filter: brightness(1.08);
+}}
+button.bocchi-chip-btn {{
+  background-color: {subtle_bg_hi};
+  background-image: none;
+  color: {muted};
+  border: 1px solid {border};
+  box-shadow: none;
+  border-radius: 999px;
+  padding: 3px 9px;
+  min-height: 0;
+  font-size: 11px;
+  font-weight: 700;
+  transition: color 140ms ease, background-color 140ms ease;
+}}
+button.bocchi-chip-btn:hover {{
+  color: {fg};
+  background-color: {hover_bg_hi};
+}}
+button.bocchi-icon-btn {{
+  background-color: {subtle_bg_hi};
+  background-image: none;
+  color: {muted};
+  border: 1px solid {border};
+  box-shadow: none;
+  border-radius: 10px;
+  min-width: 30px;
+  min-height: 30px;
+  padding: 4px;
+}}
+button.bocchi-icon-btn:hover {{
+  color: {fg};
+  background-color: {hover_bg_hi};
 }}
 button.bocchi-seed-dot {{
   background-color: transparent;
@@ -1954,7 +2073,709 @@ button.bocchi-seed-dot.active {{
         return root
 
     # ------------------------------------------------------------------
-    # TAB 4: CARROSSEL (Hero + GPU Transition Visual Tiles + GDM + Island Weather)
+    # TAB 4: MÓDULOS (Bocchi Box — Monólito Modular ao vivo)
+    # ------------------------------------------------------------------
+    def _build_modules_page(self):
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+
+        # Row 1: Hero Card
+        hero_card, hi = self._make_card(hero=True, spacing=8, pad=16)
+        hrow = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
+        hrow.append(self._make_icon_badge("application-x-addon-symbolic", hero=True))
+        htxt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3, hexpand=True, valign=Gtk.Align.CENTER)
+        htop = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        htop.append(make_label("Bocchi Box", "bocchi-hero-title"))
+        active_count = (
+            sum(1 for key, *_ in BOX_MODULES if self.box_settings.get_boolean(key))
+            if self.box_settings is not None else 0
+        )
+        self._box_count_pill = make_label(f"{active_count}/{len(BOX_MODULES)} ativos", "bocchi-status-pill active", xalign=0.5)
+        self._box_count_pill.set_valign(Gtk.Align.CENTER)
+        htop.append(self._box_count_pill)
+        htxt.append(htop)
+        htxt.append(make_label(
+            "Extensão única modular — ligue ou desligue qualquer recurso do Shell ao vivo, sem encerrar a sessão.",
+            "bocchi-sub", wrap=True,
+        ))
+        hrow.append(htxt)
+        hi.append(hrow)
+        root.append(hero_card)
+
+        # Row 2: 8 Live Module Toggle Tiles (2-column Bento grid)
+        mod_card, mi = self._make_card(spacing=10, pad=14)
+        mi.append(make_label("Módulos do Shell", "bocchi-title"))
+        if self.box_settings is None:
+            mi.append(make_label("Schema da extensão bocchi-box@is-suzart não encontrado.", "bocchi-sub"))
+        else:
+            grid = Gtk.Grid(column_spacing=8, row_spacing=8, column_homogeneous=True)
+            box_schema = self.box_settings.props.settings_schema
+
+            def update_count():
+                cnt = sum(
+                    1 for k, *_ in BOX_MODULES
+                    if box_schema.has_key(k) and self.box_settings.get_boolean(k)
+                )
+                self._box_count_pill.set_label(f"{cnt}/{len(BOX_MODULES)} ativos")
+
+            for idx, (key, title, subtitle, icon_name) in enumerate(BOX_MODULES):
+                has_key = box_schema.has_key(key)
+                cur = self.box_settings.get_boolean(key) if has_key else False
+
+                def on_mod_toggle(val, k=key, t=title):
+                    self.box_settings.set_boolean(k, val)
+                    update_count()
+                    self._toast(f"{t} {'ativado' if val else 'desativado'}")
+
+                tile, set_fn, _ = self._make_toggle_tile(
+                    icon_name, title, subtitle,
+                    active=cur,
+                    on_toggle=on_mod_toggle,
+                    inner_style=True,
+                    sensitive=has_key,
+                )
+                if has_key:
+                    self.box_settings.connect(
+                        f"changed::{key}",
+                        lambda s, k, fn=set_fn: (fn(s.get_boolean(k)), update_count()),
+                    )
+                grid.attach(tile, idx % 2, idx // 2, 1, 1)
+            mi.append(grid)
+        root.append(mod_card)
+
+        # Row 3: Module Settings Split (Left: BT Battery + Ryo | Right: Nandomo Clipboard & Klipy)
+        split = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12, homogeneous=True)
+
+        # Left Column: Bluetooth Battery + Ryo Notes
+        left_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+
+        bt_card, bi = self._make_card(spacing=10, pad=14)
+        bi.append(make_label("Bateria Bluetooth (Painel & Hover)", "bocchi-title"))
+        bi.append(make_label("Configure como o indicador dos fones aparece na barra superior.", "bocchi-sub", wrap=True))
+        if self.bt_settings is not None:
+            bt_schema = self.bt_settings.props.settings_schema
+            if bt_schema.has_key("panel-mode"):
+                bi.append(make_label("Estilo na barra", "bocchi-kicker"))
+                cur_mode = self.bt_settings.get_string("panel-mode")
+
+                def set_bt_mode(val):
+                    self.bt_settings.set_string("panel-mode", val)
+                    set_bt_seg(val)
+                    self._toast("Estilo da bateria Bluetooth atualizado")
+
+                seg, set_bt_seg = self._make_seg_group(BT_PANEL_MODES, cur_mode, set_bt_mode, fill=True)
+                self.bt_settings.connect("changed::panel-mode", lambda s, _k: set_bt_seg(s.get_string("panel-mode")))
+                bi.append(seg)
+
+            bt_toggles = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            if bt_schema.has_key("hover-details"):
+                ht, set_ht, _ = self._make_toggle_tile(
+                    "dialog-information-symbolic",
+                    "Card detalhado no hover",
+                    "Mostra card Glass Bento com E · D · Case ao passar o mouse",
+                    active=self.bt_settings.get_boolean("hover-details"),
+                    on_toggle=lambda v: self.bt_settings.set_boolean("hover-details", v),
+                    inner_style=True,
+                )
+                self.bt_settings.connect("changed::hover-details", lambda s, _k: set_ht(s.get_boolean("hover-details")))
+                bt_toggles.append(ht)
+            if bt_schema.has_key("show-case"):
+                ct, set_ct, _ = self._make_toggle_tile(
+                    "battery-full-symbolic",
+                    "Mostrar bateria da Case",
+                    "Exibe a caixinha quando disponível via Google Fast Pair",
+                    active=self.bt_settings.get_boolean("show-case"),
+                    on_toggle=lambda v: self.bt_settings.set_boolean("show-case", v),
+                    inner_style=True,
+                )
+                self.bt_settings.connect("changed::show-case", lambda s, _k: set_ct(s.get_boolean("show-case")))
+                bt_toggles.append(ct)
+            bi.append(bt_toggles)
+        else:
+            bi.append(make_label("Schema de Bateria Bluetooth indisponível.", "bocchi-sub"))
+        left_col.append(bt_card)
+
+        # Ryo Notes Card
+        ryo_card, ri = self._make_card(spacing=10, pad=14)
+        rhdr = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        rtxt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1, hexpand=True)
+        rtxt.append(make_label("Ryo · Notas", "bocchi-title"))
+        rtxt.append(make_label("Painel lateral com checklists e vidro fosco.", "bocchi-sub", wrap=True))
+        rhdr.append(rtxt)
+        rhdr.append(self._make_pill_button(
+            "Abrir Ryo",
+            icon_name="document-edit-symbolic",
+            on_click=lambda *_: self._launch_program("bocchi-notes", "--drawer"),
+        ))
+        ri.append(rhdr)
+        if self.notes_settings is not None and self.notes_settings.props.settings_schema.has_key("open-notes"):
+            ri.append(self._make_shortcut_row(
+                self.notes_settings,
+                "open-notes",
+                "Abrir ou fechar o painel",
+                "Toggle instantâneo de qualquer janela",
+                default_label="Super+Shift+N",
+            ))
+        else:
+            ri.append(make_label("Schema de Ryo · Notas indisponível.", "bocchi-sub"))
+        left_col.append(ryo_card)
+        split.append(left_col)
+
+        # Right Column: Nandomo Clipboard & Klipy (Full Parity)
+        cb_card, cbi = self._make_card(spacing=10, pad=14)
+        cb_hdr = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        cb_txt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1, hexpand=True)
+        cb_txt.append(make_label("Nandomo Clipboard & Klipy", "bocchi-title"))
+        cb_txt.append(make_label("Atalho global, indicador na barra e API de GIFs do Klipy.", "bocchi-sub", wrap=True))
+        cb_hdr.append(cb_txt)
+        cb_hdr.append(self._make_pill_button(
+            "Carrossel & Clima",
+            icon_name="preferences-desktop-wallpaper-symbolic",
+            on_click=lambda *_: self._select_tab("carousel", animate=True),
+        ))
+        cbi.append(cb_hdr)
+
+        if self.clipboard_settings is not None:
+            cb_schema = self.clipboard_settings.props.settings_schema
+
+            if cb_schema.has_key("show-indicator"):
+                cbt, set_cbt, _ = self._make_toggle_tile(
+                    "edit-paste-symbolic",
+                    "Ícone na barra superior",
+                    "O atalho continua funcionando mesmo com o ícone oculto",
+                    active=self.clipboard_settings.get_boolean("show-indicator"),
+                    on_toggle=lambda v: self.clipboard_settings.set_boolean("show-indicator", v),
+                    inner_style=True,
+                )
+                self.clipboard_settings.connect(
+                    "changed::show-indicator", lambda s, _k: set_cbt(s.get_boolean("show-indicator"))
+                )
+                cbi.append(cbt)
+
+            if cb_schema.has_key("open-clipboard"):
+                cbi.append(self._make_shortcut_row(
+                    self.clipboard_settings,
+                    "open-clipboard",
+                    "Atalho do Clipboard",
+                    "Super+V libera o atalho de notificações (que seguem em Super+M)",
+                    default_label="Super+V",
+                    presets=[("Super+V", "<Super>v"), ("Super+Shift+V", "<Super><Shift>v")],
+                ))
+
+            if cb_schema.has_key("klipy-key"):
+                khdr = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+                khdr.append(make_label("Chave de API do Klipy (GIFs)", "bocchi-kicker"))
+                khdr.append(Gtk.Box(hexpand=True))
+                cur_key = self.clipboard_settings.get_string("klipy-key") or ""
+                klipy_pill = make_label(
+                    "Configurada" if cur_key.strip() else "Sem chave",
+                    "bocchi-status-pill active" if cur_key.strip() else "bocchi-status-pill",
+                    xalign=0.5,
+                )
+                klipy_pill.set_valign(Gtk.Align.CENTER)
+                khdr.append(klipy_pill)
+                cbi.append(khdr)
+
+                krow = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+                klipy_entry = Gtk.PasswordEntry(
+                    show_peek_icon=True,
+                    placeholder_text="Cole sua chave de API do Klipy…",
+                    hexpand=True,
+                )
+                klipy_entry.add_css_class("bocchi-entry")
+                klipy_entry.set_text(cur_key)
+
+                def update_klipy_pill(val):
+                    ok = bool((val or "").strip())
+                    klipy_pill.set_label("Configurada" if ok else "Sem chave")
+                    if ok:
+                        klipy_pill.add_css_class("active")
+                    else:
+                        klipy_pill.remove_css_class("active")
+
+                def save_klipy(*_a):
+                    val = klipy_entry.get_text().strip()
+                    self.clipboard_settings.set_string("klipy-key", val)
+                    update_klipy_pill(val)
+                    self._toast("Chave da API Klipy salva" if val else "Chave da API Klipy removida")
+
+                def clear_klipy(*_a):
+                    klipy_entry.set_text("")
+                    self.clipboard_settings.set_string("klipy-key", "")
+                    update_klipy_pill("")
+                    self._toast("Chave da API Klipy removida")
+
+                def on_klipy_external(s, _k):
+                    v = s.get_string("klipy-key") or ""
+                    if klipy_entry.get_text() != v:
+                        klipy_entry.set_text(v)
+                    update_klipy_pill(v)
+
+                klipy_entry.connect("activate", save_klipy)
+                self.clipboard_settings.connect("changed::klipy-key", on_klipy_external)
+
+                clear_btn = Gtk.Button(
+                    icon_name="edit-clear-symbolic",
+                    tooltip_text="Limpar chave",
+                    valign=Gtk.Align.CENTER,
+                )
+                clear_btn.add_css_class("bocchi-icon-btn")
+                clear_btn.connect("clicked", clear_klipy)
+
+                save_klipy_btn = self._make_pill_button("Salvar", primary=True, on_click=save_klipy)
+                krow.append(klipy_entry)
+                krow.append(clear_btn)
+                krow.append(save_klipy_btn)
+                cbi.append(krow)
+                cbi.append(make_label(
+                    "Salva apenas nas configurações locais do GNOME. A busca de GIFs envia o termo ao Klipy.",
+                    "bocchi-sub", wrap=True,
+                ))
+
+            if cb_schema.has_key("gif-copy-mode"):
+                cbi.append(make_label("Ao clicar em um GIF", "bocchi-kicker"))
+                cur_gif = self.clipboard_settings.get_string("gif-copy-mode") or "file"
+
+                def set_gif_mode(val):
+                    self.clipboard_settings.set_string("gif-copy-mode", val)
+                    set_gif_seg(val)
+                    self._toast("Modo de cópia de GIF atualizado")
+
+                gseg, set_gif_seg = self._make_seg_group(GIF_COPY_MODES, cur_gif, set_gif_mode, fill=True)
+                self.clipboard_settings.connect(
+                    "changed::gif-copy-mode", lambda s, _k: set_gif_seg(s.get_string("gif-copy-mode") or "file")
+                )
+                cbi.append(gseg)
+
+            cbi.append(make_label(
+                "No modal: Ctrl+1..4 alterna abas · Enter copia o primeiro item · Esc fecha.",
+                "bocchi-sub", wrap=True,
+            ))
+        else:
+            cbi.append(make_label("Schema de Nandomo Clipboard indisponível.", "bocchi-sub"))
+        split.append(cb_card)
+
+        root.append(split)
+        return root
+
+    def _format_accel_label(self, settings, key):
+        vals = settings.get_strv(key)
+        accel = vals[0] if vals else ""
+        if not accel:
+            return "Desativado"
+        ok, keyval, mask = Gtk.accelerator_parse(accel)
+        if ok and keyval:
+            return Gtk.accelerator_get_label(keyval, mask)
+        return accel
+
+    def _capture_shortcut_dialog(self, settings, key, title):
+        dialog = Adw.AlertDialog(
+            heading=f"Novo atalho — {title}",
+            body="Pressione Super, Ctrl ou Alt junto com uma tecla. Esc cancela.",
+        )
+        dialog.add_response("cancel", "Cancelar")
+        dialog.add_response("disable", "Desativar")
+        dialog.set_close_response("cancel")
+
+        def on_response(_dlg, response):
+            if response == "disable":
+                settings.set_strv(key, [])
+                self._toast(f"Atalho de {title} desativado")
+
+        dialog.connect("response", on_response)
+
+        ctrl = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
+        req_mods = (
+            Gdk.ModifierType.SUPER_MASK
+            | Gdk.ModifierType.CONTROL_MASK
+            | Gdk.ModifierType.ALT_MASK
+        )
+
+        def on_key(_ctrl, keyval, _keycode, state):
+            if keyval == Gdk.KEY_Escape:
+                dialog.close()
+                return True
+            mask = state & Gtk.accelerator_get_default_mod_mask()
+            if (mask & req_mods) and Gtk.accelerator_valid(keyval, mask):
+                accel = Gtk.accelerator_name(keyval, mask)
+                settings.set_strv(key, [accel])
+                pretty = Gtk.accelerator_get_label(keyval, mask)
+                self._toast(f"{title}: {pretty}")
+                dialog.close()
+            return True
+
+        ctrl.connect("key-pressed", on_key)
+        dialog.add_controller(ctrl)
+        dialog.present(self)
+
+    def _make_shortcut_row(self, settings, key, title, subtitle, *, default_label, presets=None):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, hexpand=True)
+        box.add_css_class("bocchi-inner-row")
+
+        top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        txt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1, hexpand=True, valign=Gtk.Align.CENTER)
+        txt.append(make_label(title, "bocchi-title"))
+        txt.append(make_label(subtitle, "bocchi-sub", wrap=True))
+        top.append(txt)
+
+        key_btn = Gtk.Button(valign=Gtk.Align.CENTER, tooltip_text="Clique para gravar um novo atalho")
+        key_btn.add_css_class("bocchi-shortcut-btn")
+
+        def refresh(*_a):
+            key_btn.set_label(self._format_accel_label(settings, key))
+
+        refresh()
+        settings.connect(f"changed::{key}", refresh)
+        key_btn.connect("clicked", lambda *_: self._capture_shortcut_dialog(settings, key, title))
+
+        reset_btn = Gtk.Button(
+            icon_name="edit-undo-symbolic",
+            tooltip_text=f"Restaurar padrão ({default_label})",
+            valign=Gtk.Align.CENTER,
+        )
+        reset_btn.add_css_class("bocchi-icon-btn")
+        reset_btn.connect("clicked", lambda *_: (settings.reset(key), self._toast(f"Atalho restaurado: {default_label}")))
+
+        top.append(key_btn)
+        top.append(reset_btn)
+        box.append(top)
+
+        if presets:
+            prow = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            prow.append(make_label("Rápidos:", "bocchi-sub"))
+            for plabel, paccel in presets:
+                pbtn = Gtk.Button(label=plabel, valign=Gtk.Align.CENTER)
+                pbtn.add_css_class("bocchi-chip-btn")
+                pbtn.connect("clicked", lambda _b, a=paccel, l=plabel: (
+                    settings.set_strv(key, [a]),
+                    self._toast(f"{title}: {l}"),
+                ))
+                prow.append(pbtn)
+            box.append(prow)
+
+        return box
+
+    def _configured_carousel_folder(self):
+        configured = self.carousel_settings.get_string("folder") if self.carousel_settings else ""
+        if configured:
+            return configured
+        pics = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES)
+        return pics or str(Path.home())
+
+    def _choose_carousel_folder(self, path_label):
+        cur = self._configured_carousel_folder()
+        dialog = Gtk.FileDialog(title="Pasta de wallpapers")
+        if Path(cur).is_dir():
+            dialog.set_initial_folder(Gio.File.new_for_path(cur))
+
+        def on_done(dlg, res):
+            try:
+                chosen = dlg.select_folder_finish(res)
+            except GLib.Error:
+                return
+            path = chosen.get_path() if chosen else None
+            if not path or self.carousel_settings is None:
+                return
+            self.carousel_settings.set_string("folder", path)
+            path_label.set_label(path)
+            self._toast(f"Pasta definida: {Path(path).name}")
+
+        dialog.select_folder(self, None, on_done)
+
+    def _run_wwe(self, *args):
+        res = subprocess.run([str(WWE_BIN), *args], capture_output=True, text=True, check=False)
+        if res.returncode != 0:
+            raise RuntimeError((res.stderr or res.stdout).strip() or "O Wallpaper Engine não concluiu a operação.")
+        return res.stdout
+
+    def _build_wwe_card(self):
+        card, inner = self._make_card(spacing=10, pad=14)
+        hdr = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        hdr.append(self._make_icon_badge("video-display-symbolic"))
+        htxt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1, hexpand=True)
+        htxt.append(make_label("Wallpaper Engine · Reprodução & Cena", "bocchi-title"))
+        status_lbl = make_label("Carregando ajustes do wwe…", "bocchi-sub", wrap=True)
+        htxt.append(status_lbl)
+        hdr.append(htxt)
+        inner.append(hdr)
+
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        inner.append(body)
+
+        def load_async():
+            cfg, scene, err = None, None, None
+            try:
+                cfg = json.loads(self._run_wwe("config"))
+            except Exception as exc:
+                err = str(exc)
+            if err is None:
+                try:
+                    scene = json.loads(self._run_wwe("properties", "--json"))
+                except Exception:
+                    scene = None
+            GLib.idle_add(populate, cfg, scene, err)
+
+        def populate(cfg, scene, err):
+            if err is not None or not isinstance(cfg, dict):
+                status_lbl.set_label(err or "Não foi possível ler a configuração do wwe.")
+                return GLib.SOURCE_REMOVE
+
+            status_lbl.set_label("Alterações de reprodução salvas automaticamente.")
+            state = {
+                "fps": int(cfg.get("fps", 30)),
+                "volume": int(cfg.get("volume", 50)),
+                "silent": bool(cfg.get("silent", False)),
+                "automute": bool(cfg.get("automute", True)),
+                "disable_mouse": bool(cfg.get("disable_mouse", False)),
+                "pause": str(cfg.get("pause", "fullscreen")),
+                "scaling": str(cfg.get("scaling", "fill")),
+                "gpu": str(cfg.get("gpu", "igpu")),
+            }
+            save_timer = [0]
+
+            def flush_config():
+                save_timer[0] = 0
+                snap = dict(state)
+                status_lbl.set_label("Salvando no Wallpaper Engine…")
+
+                def worker():
+                    try:
+                        args = ["config", *(f"{k}={json.dumps(v)}" for k, v in snap.items())]
+                        self._run_wwe(*args)
+                        GLib.idle_add(lambda: (status_lbl.set_label("Alterações salvas automaticamente."), GLib.SOURCE_REMOVE)[1])
+                    except Exception as exc:
+                        msg = str(exc)
+                        GLib.idle_add(lambda: (status_lbl.set_label(msg), GLib.SOURCE_REMOVE)[1])
+
+                threading.Thread(target=worker, daemon=True).start()
+                return GLib.SOURCE_REMOVE
+
+            def schedule_save(delay_ms=0):
+                if save_timer[0]:
+                    GLib.source_remove(save_timer[0])
+                    save_timer[0] = 0
+                if delay_ms <= 0:
+                    flush_config()
+                else:
+                    save_timer[0] = GLib.timeout_add(delay_ms, flush_config)
+
+            # Row A: Numeric spins (FPS + Volume) + GPU
+            top_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+
+            fps_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8, hexpand=True)
+            fps_box.add_css_class("bocchi-inner-row")
+            fps_box.append(make_label("FPS", "bocchi-title"))
+            fps_box.append(Gtk.Box(hexpand=True))
+            spin_fps = Gtk.SpinButton(
+                adjustment=Gtk.Adjustment(lower=1, upper=240, value=state["fps"], step_increment=5, page_increment=15),
+                numeric=True, valign=Gtk.Align.CENTER,
+            )
+            spin_fps.connect("value-changed", lambda sp: (state.__setitem__("fps", int(sp.get_value())), schedule_save(250)))
+            fps_box.append(spin_fps)
+            top_row.append(fps_box)
+
+            vol_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8, hexpand=True)
+            vol_box.add_css_class("bocchi-inner-row")
+            vol_box.append(make_label("Volume (%)", "bocchi-title"))
+            vol_box.append(Gtk.Box(hexpand=True))
+            spin_vol = Gtk.SpinButton(
+                adjustment=Gtk.Adjustment(lower=0, upper=100, value=state["volume"], step_increment=5, page_increment=10),
+                numeric=True, valign=Gtk.Align.CENTER,
+            )
+            spin_vol.set_sensitive(not state["silent"])
+            spin_vol.connect("value-changed", lambda sp: (state.__setitem__("volume", int(sp.get_value())), schedule_save(250)))
+            vol_box.append(spin_vol)
+            top_row.append(vol_box)
+
+            gpu_seg, set_gpu = self._make_seg_group(
+                WWE_GPU_OPTIONS, state["gpu"],
+                lambda v: (state.__setitem__("gpu", v), set_gpu(v), schedule_save(0)),
+            )
+            top_row.append(gpu_seg)
+            body.append(top_row)
+
+            # Row B: Pause + Scaling segmented groups
+            seg_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12, homogeneous=True)
+            pbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            pbox.append(make_label("Pausar animações", "bocchi-kicker"))
+            pseg, set_pause = self._make_seg_group(
+                WWE_PAUSE_OPTIONS, state["pause"],
+                lambda v: (state.__setitem__("pause", v), set_pause(v), schedule_save(0)),
+                fill=True,
+            )
+            pbox.append(pseg)
+            seg_row.append(pbox)
+
+            sbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            sbox.append(make_label("Ajuste à tela", "bocchi-kicker"))
+            sseg, set_scale = self._make_seg_group(
+                WWE_SCALING_OPTIONS, state["scaling"],
+                lambda v: (state.__setitem__("scaling", v), set_scale(v), schedule_save(0)),
+                fill=True,
+            )
+            sbox.append(sseg)
+            seg_row.append(sbox)
+            body.append(seg_row)
+
+            # Row C: Toggles (Som, Silenciar com outro app, Interação com o mouse)
+            tgrid = Gtk.Grid(column_spacing=8, row_spacing=8, column_homogeneous=True)
+            t_snd, _, _ = self._make_toggle_tile(
+                "audio-volume-high-symbolic", "Som do wallpaper", "Reproduz áudio da cena",
+                not state["silent"],
+                lambda v: (state.__setitem__("silent", not v), spin_vol.set_sensitive(v), schedule_save(0)),
+                inner_style=True,
+            )
+            t_auto, _, _ = self._make_toggle_tile(
+                "audio-volume-muted-symbolic", "Silenciar em uso", "Muta quando outro app tocar áudio",
+                state["automute"],
+                lambda v: (state.__setitem__("automute", v), schedule_save(0)),
+                inner_style=True,
+            )
+            t_mouse, _, _ = self._make_toggle_tile(
+                "input-mouse-symbolic", "Interação do mouse", "Reage ao cursor no desktop",
+                not state["disable_mouse"],
+                lambda v: (state.__setitem__("disable_mouse", not v), schedule_save(0)),
+                inner_style=True,
+            )
+            tgrid.attach(t_snd, 0, 0, 1, 1)
+            tgrid.attach(t_auto, 1, 0, 1, 1)
+            tgrid.attach(t_mouse, 2, 0, 1, 1)
+            body.append(tgrid)
+
+            # Row D: Current Scene Editable Properties (if active scene has fields)
+            if isinstance(scene, dict) and scene.get("type") == "scene":
+                fields = scene.get("fields") or {}
+                values = dict(scene.get("values") or {})
+                ordered = sorted(
+                    ((k, f) for k, f in fields.items() if isinstance(f, dict)),
+                    key=lambda item: item[1].get("order", 0),
+                )
+                controls = []
+                exp = Gtk.Expander(label=f"Ajustes da cena atual — {scene.get('title') or scene.get('id', '')}")
+                exp_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+                set_margins(exp_box, top=8)
+
+                for fkey, field in ordered:
+                    ftype = field.get("type")
+                    val = values.get(fkey, field.get("value"))
+                    title = "Cor da cena" if fkey == "schemecolor" else str(field.get("text") or fkey).strip() or fkey
+                    row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+                    row.add_css_class("bocchi-inner-row")
+                    row.append(make_label(title, "bocchi-sub", ellipsize=True))
+                    row.append(Gtk.Box(hexpand=True))
+
+                    if ftype == "bool":
+                        sw = Gtk.Switch(active=val in (True, "true", 1, "1"), valign=Gtk.Align.CENTER)
+                        row.append(sw)
+                        getter = lambda w=sw: str(w.get_active()).lower()
+                    elif ftype == "slider":
+                        try:
+                            lo, hi = float(field.get("min", 0)), float(field.get("max", 1))
+                        except (TypeError, ValueError):
+                            continue
+                        if hi <= lo:
+                            continue
+                        step = abs(float(field.get("step") or 1)) or 1.0
+                        digits = min(6, max(0, int(field.get("precision", 2) or 0)))
+                        sp = Gtk.SpinButton(
+                            adjustment=Gtk.Adjustment(lower=lo, upper=hi, value=float(val or 0), step_increment=step, page_increment=step * 5),
+                            digits=digits, numeric=True, valign=Gtk.Align.CENTER,
+                        )
+                        row.append(sp)
+                        getter = lambda w=sp: str(w.get_value())
+                    elif ftype == "combo":
+                        opts = [
+                            (str(o["value"]), str(o.get("label", o["value"])))
+                            for o in (field.get("options") or [])
+                            if isinstance(o, dict) and "value" in o
+                        ]
+                        if not opts:
+                            continue
+                        dd = Gtk.DropDown(model=Gtk.StringList.new([lbl for _, lbl in opts]), valign=Gtk.Align.CENTER)
+                        cur_i = next((i for i, (k, _) in enumerate(opts) if k == str(val)), 0)
+                        dd.set_selected(cur_i)
+                        row.append(dd)
+                        getter = lambda w=dd, o=opts: o[w.get_selected()][0]
+                    elif ftype == "color":
+                        parts = [float(p) for p in str(val or "0 0 0").split()[:3]]
+                        while len(parts) < 3:
+                            parts.append(0.0)
+                        rgba = Gdk.RGBA()
+                        rgba.red, rgba.green, rgba.blue, rgba.alpha = (
+                            max(0.0, min(1.0, parts[0])),
+                            max(0.0, min(1.0, parts[1])),
+                            max(0.0, min(1.0, parts[2])),
+                            1.0,
+                        )
+                        cbtn = Gtk.ColorDialogButton(rgba=rgba, dialog=Gtk.ColorDialog(with_alpha=False), valign=Gtk.Align.CENTER)
+                        row.append(cbtn)
+                        getter = lambda w=cbtn: " ".join(f"{c:.6f}" for c in (w.get_rgba().red, w.get_rgba().green, w.get_rgba().blue))
+                    elif ftype == "textinput":
+                        ent = Gtk.Entry(text=str(val or ""), valign=Gtk.Align.CENTER)
+                        ent.add_css_class("bocchi-entry")
+                        row.append(ent)
+                        getter = lambda w=ent: w.get_text()
+                    else:
+                        continue
+
+                    exp_box.append(row)
+                    controls.append({"key": fkey, "get": getter, "prev": getter()})
+
+                if controls:
+                    def save_scene(btn):
+                        changed = [c for c in controls if c["get"]() != c["prev"]]
+                        if not changed:
+                            self._toast("Nenhuma alteração na cena")
+                            return
+                        btn.set_sensitive(False)
+                        new_vals = {c["key"]: c["get"]() for c in changed}
+                        merged = {**values, **new_vals}
+                        sid = str(scene.get("id", ""))
+
+                        def worker():
+                            try:
+                                self._run_wwe("config", "--for-wallpaper", sid, f"properties={json.dumps(merged)}")
+                                values.update(new_vals)
+                                for c in changed:
+                                    c["prev"] = new_vals[c["key"]]
+                                try:
+                                    Gio.bus_get_sync(Gio.BusType.SESSION, None).call_sync(
+                                        "org.gnome.Shell", "/org/alicerce/WallpaperCarousel",
+                                        "org.alicerce.WallpaperCarousel", "RefreshStill",
+                                        GLib.Variant("(s)", (sid,)), None, Gio.DBusCallFlags.NONE, 15000, None,
+                                    )
+                                except GLib.Error:
+                                    pass
+                                GLib.idle_add(lambda: (btn.set_sensitive(True), self._toast("Ajustes da cena aplicados"), GLib.SOURCE_REMOVE)[2])
+                            except Exception as exc:
+                                msg = str(exc)
+                                GLib.idle_add(lambda: (btn.set_sensitive(True), self._toast(msg), GLib.SOURCE_REMOVE)[2])
+
+                        threading.Thread(target=worker, daemon=True).start()
+
+                    sfoot = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, halign=Gtk.Align.END)
+                    sfoot.append(self._make_pill_button("Salvar ajustes da cena", primary=True, on_click=save_scene))
+                    exp_box.append(sfoot)
+                    exp.set_child(exp_box)
+                    body.append(exp)
+
+            return GLib.SOURCE_REMOVE
+
+        threading.Thread(target=load_async, daemon=True).start()
+        return card
+
+    def _launch_program(self, name, *args):
+        prog = shutil.which(name) or str(Path.home() / ".local/bin" / name)
+        if Path(prog).is_file():
+            try:
+                subprocess.Popen([prog, *args], start_new_session=True)
+                return
+            except OSError as error:
+                self._toast(f"Erro ao abrir {name}: {error}")
+                return
+        self._toast(f"{name} não encontrado em ~/.local/bin")
+
+    # ------------------------------------------------------------------
+    # TAB 5: CARROSSEL (Hero + GPU Transition Visual Tiles + GDM + Island Weather)
     # ------------------------------------------------------------------
     def _build_carousel_page(self):
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
@@ -2116,7 +2937,7 @@ button.bocchi-seed-dot.active {{
             self._update_carousel_hero()
         else:
             miss_card, mi = self._make_card(pad=14)
-            mi.append(make_label("Extensão wallpaper-carousel@alicerce.local não encontrada.", "bocchi-sub"))
+            mi.append(make_label("Extensão bocchi-box@is-suzart não encontrada.", "bocchi-sub"))
             left_box.append(miss_card)
         split.append(left_box)
 
@@ -2185,6 +3006,81 @@ button.bocchi-seed-dot.active {{
             split.append(w_card)
 
         root.append(split)
+
+        # Row 4: Folder, Shortcut, Bar Icon & Wallpaper Engine
+        if self.carousel_settings is not None and carousel_schema is not None:
+            src_card, si = self._make_card(spacing=10, pad=14)
+            si.append(make_label("Pasta, Atalho & Origem", "bocchi-title"))
+            si.append(make_label("PNG, JPEG e WebP na pasta escolhida (sem subpastas), atalho global e Wallpaper Engine.", "bocchi-sub", wrap=True))
+
+            top_split = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10, homogeneous=True)
+
+            if carousel_schema.has_key("folder"):
+                fbox = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+                fbox.add_css_class("bocchi-inner-row")
+                ftxt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1, hexpand=True, valign=Gtk.Align.CENTER)
+                ftxt.append(make_label("Pasta de wallpapers", "bocchi-title"))
+                folder_lbl = make_label(self._configured_carousel_folder(), "bocchi-sub", ellipsize=True)
+                self.carousel_settings.connect("changed::folder", lambda *_: folder_lbl.set_label(self._configured_carousel_folder()))
+                ftxt.append(folder_lbl)
+                fbox.append(ftxt)
+                fbox.append(self._make_pill_button(
+                    "Escolher…",
+                    icon_name="folder-open-symbolic",
+                    on_click=lambda *_: self._choose_carousel_folder(folder_lbl),
+                ))
+                top_split.append(fbox)
+
+            if carousel_schema.has_key("toggle-carousel"):
+                top_split.append(self._make_shortcut_row(
+                    self.carousel_settings,
+                    "toggle-carousel",
+                    "Atalho do carrossel",
+                    "Setas/scroll · F favoritar · Enter aplica · Esc fecha",
+                    default_label="Super+Alt+W",
+                ))
+            si.append(top_split)
+
+            has_wwe = WWE_BIN.is_file() and os.access(WWE_BIN, os.X_OK)
+            bot_grid = Gtk.Grid(column_spacing=8, row_spacing=8, column_homogeneous=True)
+            col = 0
+            if carousel_schema.has_key("show-indicator"):
+                t_ind, set_ind, _ = self._make_toggle_tile(
+                    "preferences-desktop-wallpaper-symbolic",
+                    "Ícone do carrossel na barra",
+                    "O atalho continua funcionando mesmo sem o ícone",
+                    self.carousel_settings.get_boolean("show-indicator"),
+                    lambda v: self.carousel_settings.set_boolean("show-indicator", v),
+                    inner_style=True,
+                )
+                self.carousel_settings.connect(
+                    "changed::show-indicator", lambda s, _k: set_ind(s.get_boolean("show-indicator"))
+                )
+                bot_grid.attach(t_ind, col, 0, 1, 1)
+                col += 1
+
+            if carousel_schema.has_key("engine-enabled"):
+                t_eng, set_eng, _ = self._make_toggle_tile(
+                    "video-display-symbolic",
+                    "Wallpaper Engine (Workshop)",
+                    "Adiciona a aba Workshop e animações no desktop" if has_wwe else "Renderizador wwe não instalado em ~/.local/bin/wwe",
+                    self.carousel_settings.get_boolean("engine-enabled") if has_wwe else False,
+                    lambda v: self.carousel_settings.set_boolean("engine-enabled", v),
+                    inner_style=True,
+                    sensitive=has_wwe,
+                )
+                if has_wwe:
+                    self.carousel_settings.connect(
+                        "changed::engine-enabled", lambda s, _k: set_eng(s.get_boolean("engine-enabled"))
+                    )
+                bot_grid.attach(t_eng, col, 0, 1, 1)
+            si.append(bot_grid)
+            root.append(src_card)
+
+            # Row 5: Wallpaper Engine playback & scene properties (shown automatically when wwe is installed)
+            if has_wwe:
+                root.append(self._build_wwe_card())
+
         return root
 
     # ------------------------------------------------------------------
@@ -2273,16 +3169,10 @@ button.bocchi-seed-dot.active {{
         )
         ext_root = Path(GLib.get_user_data_dir()) / "gnome-shell/extensions"
         for label, uuid in (
+            ("Bocchi Box", "bocchi-box@is-suzart"),
             ("Blur my Shell", "blur-my-shell@aunetx"),
             ("User Themes", "user-theme@gnome-shell-extensions.gcampax.github.com"),
             ("Tiling Shell", "tilingshell@ferrarodomenico.com"),
-            ("Wallpaper Carousel", "wallpaper-carousel@alicerce.local"),
-            ("Bocchi Island", "bocchi-island@is-suzart"),
-            ("Bocchi Audio", "bocchi-audio@is-suzart"),
-            ("Bocchi Switcher", "bocchi-switcher@is-suzart"),
-            ("Bocchi OSD", "bocchi-osd@is-suzart"),
-            ("Bocchi BT Battery", "bocchi-bt-battery@is-suzart"),
-            ("Nandomo Clipboard", "nandomo-clipboard@is-suzart"),
         ):
             present = (ext_root / uuid).is_dir() or (Path("/usr/share/gnome-shell/extensions") / uuid).is_dir()
             chip = make_label(

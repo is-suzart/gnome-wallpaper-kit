@@ -2,7 +2,7 @@
 set -euo pipefail
 
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-uuid=bocchi-notes@is-suzart
+uuid=bocchi-box@is-suzart
 data_dir=${XDG_DATA_HOME:-"$HOME/.local/share"}
 bin_dir="$HOME/.local/bin"
 case ${1:-} in
@@ -13,11 +13,12 @@ esac
 build_dir=${CARGO_TARGET_DIR:-"$root/notes/target"}
 build_dir=$(realpath -m -- "$build_dir")
 cargo build --locked --manifest-path "$root/notes/Cargo.toml" --target-dir "$build_dir"
-staging=$(mktemp -d)
-trap 'rm -rf -- "$staging"' EXIT
-gnome-extensions pack --out-dir="$staging" \
-    --extra-source=notesWindow.js "$root/extension/$uuid"
-gnome-extensions install --force "$staging/$uuid.shell-extension.zip"
+if [[ -d "$root/extension/$uuid" ]]; then
+    mkdir -p "$data_dir/gnome-shell/extensions"
+    rm -rf "${data_dir:?}/gnome-shell/extensions/$uuid"
+    cp -a "$root/extension/$uuid" "$data_dir/gnome-shell/extensions/$uuid"
+    glib-compile-schemas --strict "$data_dir/gnome-shell/extensions/$uuid/schemas"
+fi
 install -Dm755 "$build_dir/debug/bocchi-notes" "$bin_dir/bocchi-notes"
 install -Dm644 "$root/notes/com.bocchi.Notes.desktop" "$data_dir/applications/com.bocchi.Notes.desktop"
 install -Dm644 "$root/notes/com.bocchi.Notes.svg" "$data_dir/icons/hicolor/scalable/apps/com.bocchi.Notes.svg"

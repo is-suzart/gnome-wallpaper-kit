@@ -19,13 +19,17 @@ DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
 CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 BIN_HOME="$HOME/.local/bin"
 
-EXT_UUID="wallpaper-carousel@alicerce.local"
-CLIPBOARD_UUID="nandomo-clipboard@is-suzart"
-ISLAND_UUID="bocchi-island@is-suzart"
-AUDIO_UUID="bocchi-audio@is-suzart"
-SWITCHER_UUID="bocchi-switcher@is-suzart"
-OSD_UUID="bocchi-osd@is-suzart"
-BT_BATTERY_UUID="bocchi-bt-battery@is-suzart"
+BOX_UUID="bocchi-box@is-suzart"
+LEGACY_UUIDS=(
+  "wallpaper-carousel@alicerce.local"
+  "nandomo-clipboard@is-suzart"
+  "bocchi-island@is-suzart"
+  "bocchi-audio@is-suzart"
+  "bocchi-switcher@is-suzart"
+  "bocchi-osd@is-suzart"
+  "bocchi-bt-battery@is-suzart"
+  "bocchi-notes@is-suzart"
+)
 EXT_DIR="$DATA_HOME/gnome-shell/extensions"
 THEMES_DIR="$DATA_HOME/themes"
 ICONS_DIR="$DATA_HOME/icons"
@@ -350,70 +354,14 @@ install_local_assets() {
 
   if [[ -x "$ROOT/scripts/sync-shared.sh" ]]; then
     bash "$ROOT/scripts/sync-shared.sh"
-  elif [[ -f "$ROOT/shared/palette.js" ]]; then
-    for u in "$EXT_UUID" "$CLIPBOARD_UUID" "$ISLAND_UUID" "$AUDIO_UUID" "$SWITCHER_UUID" "$OSD_UUID" "$BT_BATTERY_UUID"; do
-      [[ -d "$ROOT/extension/$u" ]] && cp -f "$ROOT/shared/palette.js" "$ROOT/extension/$u/palette.js"
-    done
+  elif [[ -f "$ROOT/shared/palette.js" && -d "$ROOT/extension/$BOX_UUID" ]]; then
+    cp -f "$ROOT/shared/palette.js" "$ROOT/extension/$BOX_UUID/palette.js"
   fi
 
-  rm -rf "${EXT_DIR:?}/$EXT_UUID"
-  cp -a "$ROOT/extension/$EXT_UUID" "$EXT_DIR/$EXT_UUID"
-  glib-compile-schemas --strict "$EXT_DIR/$EXT_UUID/schemas"
-  ok "Extensão $EXT_UUID instalada e schema compilado."
-
-  if [[ -d "$ROOT/extension/$CLIPBOARD_UUID" ]]; then
-    rm -rf "${EXT_DIR:?}/$CLIPBOARD_UUID"
-    cp -a "$ROOT/extension/$CLIPBOARD_UUID" "$EXT_DIR/$CLIPBOARD_UUID"
-    if [[ -d "$EXT_DIR/$CLIPBOARD_UUID/schemas" ]]; then
-      glib-compile-schemas --strict "$EXT_DIR/$CLIPBOARD_UUID/schemas"
-    fi
-    ok "Extensão $CLIPBOARD_UUID instalada e schema compilado."
-  fi
-
-  if [[ -d "$ROOT/extension/$ISLAND_UUID" ]]; then
-    rm -rf "${EXT_DIR:?}/$ISLAND_UUID"
-    cp -a "$ROOT/extension/$ISLAND_UUID" "$EXT_DIR/$ISLAND_UUID"
-    if [[ -d "$EXT_DIR/$ISLAND_UUID/schemas" ]]; then
-      glib-compile-schemas --strict "$EXT_DIR/$ISLAND_UUID/schemas"
-    fi
-    ok "Extensão $ISLAND_UUID instalada e schema compilado."
-  fi
-
-  if [[ -d "$ROOT/extension/$AUDIO_UUID" ]]; then
-    rm -rf "${EXT_DIR:?}/$AUDIO_UUID"
-    cp -a "$ROOT/extension/$AUDIO_UUID" "$EXT_DIR/$AUDIO_UUID"
-    if [[ -d "$EXT_DIR/$AUDIO_UUID/schemas" ]]; then
-      glib-compile-schemas --strict "$EXT_DIR/$AUDIO_UUID/schemas"
-    fi
-    ok "Extensão $AUDIO_UUID instalada."
-  fi
-
-  if [[ -d "$ROOT/extension/$SWITCHER_UUID" ]]; then
-    rm -rf "${EXT_DIR:?}/$SWITCHER_UUID"
-    cp -a "$ROOT/extension/$SWITCHER_UUID" "$EXT_DIR/$SWITCHER_UUID"
-    if [[ -d "$EXT_DIR/$SWITCHER_UUID/schemas" ]]; then
-      glib-compile-schemas --strict "$EXT_DIR/$SWITCHER_UUID/schemas"
-    fi
-    ok "Extensão $SWITCHER_UUID instalada."
-  fi
-
-  if [[ -d "$ROOT/extension/$OSD_UUID" ]]; then
-    rm -rf "${EXT_DIR:?}/$OSD_UUID"
-    cp -a "$ROOT/extension/$OSD_UUID" "$EXT_DIR/$OSD_UUID"
-    if [[ -d "$EXT_DIR/$OSD_UUID/schemas" ]]; then
-      glib-compile-schemas --strict "$EXT_DIR/$OSD_UUID/schemas"
-    fi
-    ok "Extensão $OSD_UUID instalada."
-  fi
-
-  if [[ -d "$ROOT/extension/$BT_BATTERY_UUID" ]]; then
-    rm -rf "${EXT_DIR:?}/$BT_BATTERY_UUID"
-    cp -a "$ROOT/extension/$BT_BATTERY_UUID" "$EXT_DIR/$BT_BATTERY_UUID"
-    if [[ -d "$EXT_DIR/$BT_BATTERY_UUID/schemas" ]]; then
-      glib-compile-schemas --strict "$EXT_DIR/$BT_BATTERY_UUID/schemas"
-    fi
-    ok "Extensão $BT_BATTERY_UUID instalada."
-  fi
+  rm -rf "${EXT_DIR:?}/$BOX_UUID"
+  cp -a "$ROOT/extension/$BOX_UUID" "$EXT_DIR/$BOX_UUID"
+  glib-compile-schemas --strict "$EXT_DIR/$BOX_UUID/schemas"
+  ok "Extensão unificada $BOX_UUID instalada e schemas compilados."
 
   install -m 0755 "$ROOT/bin/wallpaper-style" "$BIN_HOME/wallpaper-style"
   install -m 0755 "$ROOT/bin/bocchi-tweaks" "$BIN_HOME/bocchi-tweaks"
@@ -564,15 +512,14 @@ EOF
     done
   fi
 
+  # Disable legacy split Bocchi extensions before enabling unified Bocchi Box
+  for legacy in "${LEGACY_UUIDS[@]}"; do
+    gnome-extensions disable "$legacy" >/dev/null 2>&1 || true
+  done
+
   # Enable extensions (will activate immediately if already known, or on next login)
   for uuid in \
-    "$EXT_UUID" \
-    "$CLIPBOARD_UUID" \
-    "$ISLAND_UUID" \
-    "$AUDIO_UUID" \
-    "$SWITCHER_UUID" \
-    "$OSD_UUID" \
-    "$BT_BATTERY_UUID" \
+    "$BOX_UUID" \
     "user-theme@gnome-shell-extensions.gcampax.github.com" \
     "blur-my-shell@aunetx" \
     "tilingshell@ferrarodomenico.com" \
@@ -587,7 +534,7 @@ EOF
 
   # Generate initial dynamic palette & start systemd watcher
   info "Gerando paleta OKLCH inicial a partir do wallpaper atual..."
-  if python3 -B "$EXT_DIR/$EXT_UUID/wallpaper_palette.py" --install; then
+  if python3 -B "$EXT_DIR/$BOX_UUID/modules/carousel/wallpaper_palette.py" --install; then
     ok "Paleta OKLCH aplicada!"
   else
     warn "Sem wallpaper local configurado no GNOME agora — assim que você escolher um wallpaper, a paleta aplica automaticamente."

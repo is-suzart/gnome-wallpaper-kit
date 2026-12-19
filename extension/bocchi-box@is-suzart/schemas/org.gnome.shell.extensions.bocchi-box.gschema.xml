@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.bocchi-box"
+          path="/org/gnome/shell/extensions/bocchi-box/">
+    <key name="enable-carousel" type="b">
+      <default>true</default>
+      <summary>Ativar Wallpaper Carousel (carrossel, transições GPU e favoritos)</summary>
+    </key>
+    <key name="enable-island" type="b">
+      <default>true</default>
+      <summary>Ativar Bocchi Island (hub central no relógio)</summary>
+    </key>
+    <key name="enable-audio" type="b">
+      <default>true</default>
+      <summary>Ativar Bocchi Audio (mixer por aplicativo no Quick Settings)</summary>
+    </key>
+    <key name="enable-bt-battery" type="b">
+      <default>true</default>
+      <summary>Ativar Bateria Bluetooth (Fast Pair E/D/Case + card hover)</summary>
+    </key>
+    <key name="enable-switcher" type="b">
+      <default>true</default>
+      <summary>Ativar Bocchi Switcher (Alt+Tab Glass Bento)</summary>
+    </key>
+    <key name="enable-osd" type="b">
+      <default>true</default>
+      <summary>Ativar Bocchi OSD (volume, brilho, Caps/Num Lock em vidro fosco)</summary>
+    </key>
+    <key name="enable-clipboard" type="b">
+      <default>true</default>
+      <summary>Ativar Nandomo Clipboard (histórico, emojis, kaomojis e GIFs)</summary>
+    </key>
+    <key name="enable-notes" type="b">
+      <default>true</default>
+      <summary>Ativar Ryo Sidebar (painel lateral e atalho global)</summary>
+    </key>
+  </schema>
+</schemalist>

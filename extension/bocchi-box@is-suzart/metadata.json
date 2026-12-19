@@ -1,0 +1,8 @@
+{
+  "uuid": "bocchi-box@is-suzart",
+  "name": "Bocchi Box",
+  "description": "Monólito modular do ecossistema Bocchi Material Bento: Wallpaper Carousel, Bocchi Island, Audio Mixer, Bateria Bluetooth (E/D/Case), Alt+Tab Glass Bento, OSD, Nandomo Clipboard e Ryo Sidebar — tudo controlado ao vivo pelo Bocchi Tweaks.",
+  "shell-version": ["51"],
+  "version": 1,
+  "settings-schema": "org.gnome.shell.extensions.bocchi-box"
+}

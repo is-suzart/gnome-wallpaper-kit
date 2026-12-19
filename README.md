@@ -11,23 +11,16 @@ Setup completo e modular de **tema dinâmico OKLCH (`Bocchi-Material` + `Bocchi-
 - **Tema unificado `Bocchi-Material` + `Bocchi-Icons`**: GTK 3, GTK 4, GNOME Shell e pastas dinâmicas sob um único tema limpo.
 
 - **Motor OKLCH dinâmico (`wallpaper-carousel-palette.service`)**: extrai cor primária + secundária harmônica do wallpaper atual, gera superfícies neutras tingidas (sem puxar azulado em wallpapers quentes) e mantém contraste WCAG alto.
-- **Extensão `wallpaper-carousel@alicerce.local`**:
-  - Carrossel animado (`Super+Alt+W`) para `Imagens`, `Workshop` (opcional) e `Favoritos`.
-  - Transições GPU customizáveis para o wallpaper (**Zoom Blur** padrão, **Circular Grow** a partir do cursor, **Diagonal Wipe** e **Organic Burn** com brilho OKLCH), compatíveis com wallpapers estáticos e Wallpaper Engine, e sincronizadas com o término da troca antes de recarregar a paleta.
-  - Favoritar com a estrela ou tecla `F`, selo dourado nos cards, sorteio no boot (sem disparar ao desbloquear a tela) e rotação automática entre favoritos (adiada durante tela cheia/jogos).
-  - Captura PNG completa (sem faixa cinza) quando usado com Wallpaper Engine.
-- **Extensão `bocchi-island@is-suzart` (Bocchi Island)**:
-  - Transforma o popover central do relógio em um Hub estilo Dux Shell / Material 3 Bento com transições animadas entre abas (pílula deslizante, slide direcional + crossfade e morph suave de altura): **Overview** (relógio com tint OKLCH, clima compacto clicável, calendário alinhado de 7 colunas, mini-player MPRIS e card arredondado de notificações com estado vazio limpo, *Limpar tudo* e toggle de *Não perturbe*), **Media** (card hero grande com capa borrada, capa circular, barra de progresso ondulada animada e seletor MPRIS), **Weather** (clima ao vivo via Open-Meteo, arco solar/lunar em Cairo e previsão Diária/Por hora) e **Settings** (ajustes pontuais inline: escolha entre 4 cores extraídas do wallpaper, intensidade do tema, transição do wallpaper, modo Dark/OLED/Light e estilo do painel, além de atalho para sortear wallpaper e abrir o Bocchi Tweaks).
-- **Extensão `bocchi-audio@is-suzart` (Bocchi Audio)**:
-  - Mantém a seta `>` do slider de volume no Quick Settings sempre visível (mesmo com apenas 1 saída) e adiciona abas **Apps | Saídas** no cabeçalho do submenu: abre direto em **Apps** quando há áudio tocando, com volume por aplicativo via `Gvc.MixerControl`, botão de mute no ícone, VU meter ao vivo sob demanda (`parec`) e pílula clicável para trocar a saída de áudio de um app específico (ex: Discord no fone e jogo no alto-falante).
-- **Extensão `bocchi-switcher@is-suzart` (Bocchi Switcher)**:
-  - Substitui o `Alt+Tab` padrão por um switcher **Glass Bento OKLCH** com card de preview real ao vivo da janela selecionada (miniatura `Clutter.Clone` arredondada, título completo, badge de workspace e botão fechar) + dock flutuante de ícones com pílula deslizante elástica, atalhos `1`–`9`, `W`/`F4` para fechar e `M` para minimizar.
-- **Extensão `bocchi-osd@is-suzart` (Bocchi OSD)**:
-  - Substitui os pop-ups de volume, brilho e teclado por uma cápsula flutuante **Glass Bento OKLCH** com badge circular, nome do dispositivo de áudio ativo, percentual numérico e barra animada suave.
-- **Extensão `bocchi-bt-battery@is-suzart` (Bocchi Bluetooth Battery)**:
-  - Exibe bateria Bluetooth em cards Bento no submenu do Quick Settings, no subtítulo do toggle Bluetooth e na barra superior, com leitura individual de **Esquerdo (E), Direito (D) e Case** via Google Fast Pair (`RFCOMM`) e fallback automático via `org.bluez.Battery1`.
-- **Extensão `nandomo-clipboard@is-suzart` (Nandomo Clipboard)**:
-  - Painel centralizado de área de transferência com histórico de textos, imagens, fixados, emojis, kaomojis e GIFs do Klipy.
+- **Extensão única modular `bocchi-box@is-suzart` (Bocchi Box — Monólito Modular)**:
+  - Reúne todos os módulos do Shell numa única extensão (com 1 único `PaletteWatcher`, 1 pasta `bento/` compartilhada, 1 `gschemas.compiled` e isolamento de falhas por módulo), todos ligáveis/desligáveis **ao vivo** na aba **Módulos** do `Bocchi Tweaks`:
+  - **Wallpaper Carousel**: carrossel animado (`Super+Alt+W`) para `Imagens`, `Workshop` (opcional) e `Favoritos`, transições GPU customizáveis (**Zoom Blur**, **Circular Grow**, **Diagonal Wipe**, **Organic Burn**), captura PNG completa para Wallpaper Engine, sorteio no boot e sincronização automática do GDM.
+  - **Bocchi Island**: hub central no relógio estilo Dux Shell / Material 3 Bento (**Overview**, **Media**, **Weather**, **System** e **Settings** inline com seletor de 4 cores do wallpaper).
+  - **Bocchi Audio**: seta `>` do slider de volume sempre visível no Quick Settings com abas **Apps | Saídas**, volume/mute por app via `Gvc.MixerControl`, VU meter ao vivo sob demanda e troca de saída por app.
+  - **Bateria Bluetooth**: leitura individual de **Esquerdo (E), Direito (D) e Case** via Google Fast Pair (`RFCOMM`) + fallback `org.bluez.Battery1`, card Bento no menu Bluetooth, modos configuráveis na barra e card flutuante Glass Bento no hover.
+  - **Bocchi Switcher**: `Alt+Tab` Glass Bento OKLCH com preview real ao vivo (`Clutter.Clone`), dock flutuante com pílula deslizante, atalhos `1`–`9`, `W`/`F4` para fechar e `M` para minimizar.
+  - **Bocchi OSD**: pop-ups de volume, brilho, teclado, **Caps Lock** e **Num Lock** em cápsula Glass Bento OKLCH.
+  - **Nandomo Clipboard**: histórico de textos/imagens, fixados, emojis, kaomojis e GIFs do Klipy (`Super+V`).
+  - **Ryo · Notas**: painel lateral com vidro fosco e atalho toggle global (`Super+Shift+N`).
 - **Temas base portáveis**: `Graphite` (GTK 3/4 + GNOME Shell com padronização `#panelCenter` e legibilidade para `Blur my Shell`) + pastas `WhiteSur-Graphite-Teal`.
 - **Extensões essenciais instaladas automaticamente** (se faltarem) via API oficial do `extensions.gnome.org` para a versão exata do seu GNOME Shell:
   - `user-theme` (User Themes)

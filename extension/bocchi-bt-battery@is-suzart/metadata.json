@@ -1,8 +1,0 @@
-{
-  "uuid": "bocchi-bt-battery@is-suzart",
-  "name": "Bocchi Bluetooth Battery",
-  "description": "Bateria Bluetooth Bento OKLCH no Quick Settings e na barra, com leitura de Esquerdo, Direito e Case via Google Fast Pair e BlueZ Battery1.",
-  "shell-version": ["51"],
-  "version": 1,
-  "settings-schema": "org.gnome.shell.extensions.bocchi-bt-battery"
-}

@@ -1,7 +1,0 @@
-{
-  "uuid": "bocchi-switcher@is-suzart",
-  "name": "Bocchi Switcher",
-  "description": "Alt+Tab em estilo Glass Bento OKLCH com preview ao vivo da janela selecionada e dock flutuante com pílula deslizante.",
-  "shell-version": ["51"],
-  "version": 1
-}

@@ -51,20 +51,28 @@ impl EditorState {
             state.layout.view.grab_focus();
         });
         self.action(app, "preferences", &[], |state| {
-            let result = gio::Subprocess::newv(
-                &[
-                    "gnome-extensions".as_ref(),
-                    "prefs".as_ref(),
-                    "bocchi-notes@is-suzart".as_ref(),
-                ],
-                gio::SubprocessFlags::NONE,
-            );
+            let tweaks = gtk::glib::home_dir().join(".local/bin/bocchi-tweaks");
+            let result = if tweaks.is_file() {
+                gio::Subprocess::newv(
+                    &[tweaks.as_os_str(), "--tab".as_ref(), "modules".as_ref()],
+                    gio::SubprocessFlags::NONE,
+                )
+            } else {
+                gio::Subprocess::newv(
+                    &[
+                        "gnome-extensions".as_ref(),
+                        "prefs".as_ref(),
+                        "bocchi-box@is-suzart".as_ref(),
+                    ],
+                    gio::SubprocessFlags::NONE,
+                )
+            };
             match result {
                 Ok(process) => {
                     let label = state.layout.status.clone();
                     process.wait_check_async(gio::Cancellable::NONE, move |result| {
                         if result.is_err() {
-                            label.set_label("Abra as preferências do Ryo no app Extensões.");
+                            label.set_label("Abra as preferências no Bocchi Tweaks → Módulos.");
                         }
                     });
                 }

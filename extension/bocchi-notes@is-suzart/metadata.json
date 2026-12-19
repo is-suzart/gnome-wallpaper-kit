@@ -1,8 +1,0 @@
-{
-  "uuid": "bocchi-notes@is-suzart",
-  "name": "Ryo",
-  "description": "Painel lateral e atalho global para o editor Ryo.",
-  "shell-version": ["51"],
-  "version": 1,
-  "settings-schema": "org.gnome.shell.extensions.bocchi-notes"
-}

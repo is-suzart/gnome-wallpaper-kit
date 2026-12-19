@@ -4,7 +4,7 @@ PartOf=graphical-session.target
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/python -B %h/.local/share/gnome-shell/extensions/wallpaper-carousel@alicerce.local/wallpaper_palette.py --watch
+ExecStart=/usr/bin/python -B %h/.local/share/gnome-shell/extensions/bocchi-box@is-suzart/modules/carousel/wallpaper_palette.py --watch
 Restart=on-failure
 
 [Install]

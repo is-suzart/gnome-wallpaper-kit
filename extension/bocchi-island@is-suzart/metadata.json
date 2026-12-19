@@ -1,8 +1,0 @@
-{
-  "uuid": "bocchi-island@is-suzart",
-  "name": "Bocchi Island",
-  "description": "Hub central no relógio com player Media hero, previsão Weather com arco solar, Overview, Wallpapers e Bocchi Tweaks.",
-  "shell-version": ["51"],
-  "version": 1,
-  "settings-schema": "org.gnome.shell.extensions.bocchi-island"
-}

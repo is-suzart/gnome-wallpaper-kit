@@ -1,7 +1,0 @@
-{
-  "uuid": "bocchi-audio@is-suzart",
-  "name": "Bocchi Audio",
-  "description": "Mixer de áudio por aplicativo com VU meter ao vivo e troca de saída por app direto na seta do volume do Quick Settings.",
-  "shell-version": ["51"],
-  "version": 1
-}
