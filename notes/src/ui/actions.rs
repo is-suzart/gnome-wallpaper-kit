@@ -46,6 +46,10 @@ impl EditorState {
             state.set_drawer(false);
             state.layout.view.grab_focus();
         });
+        self.action(app, "drawer", &[], |state| {
+            state.set_drawer(true);
+            state.layout.view.grab_focus();
+        });
         self.action(app, "preferences", &[], |state| {
             let result = gio::Subprocess::newv(
                 &[

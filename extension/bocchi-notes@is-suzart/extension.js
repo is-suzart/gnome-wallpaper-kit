@@ -20,7 +20,7 @@ export default class BocchiNotes extends Extension {
             this._track(actor.meta_window);
 
         Main.wm.addKeybinding('open-notes', this._settings, Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
-            Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW, () => this._open());
+            Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW, () => this._toggle());
     }
 
     _track(window) {
@@ -37,7 +37,36 @@ export default class BocchiNotes extends Extension {
         this._windows.set(window, presentation);
     }
 
-    _open() {
+    _toggle() {
+        const activeWorkspace = global.workspace_manager.get_active_workspace();
+        const tracked = [...this._windows.entries()];
+
+        const visibleHere = tracked.find(([win]) =>
+            !win.minimized && win.located_on_workspace(activeWorkspace));
+        if (visibleHere) {
+            visibleHere[0].delete(global.get_current_time());
+            return;
+        }
+
+        if (tracked.length > 0) {
+            const [win, presentation] = tracked[0];
+            if (Main.overview.visible)
+                Main.overview.hide();
+            if (!win.located_on_workspace(activeWorkspace))
+                win.change_workspace(activeWorkspace);
+            if (win.minimized)
+                win.unminimize();
+            if (presentation.isDrawer)
+                presentation.mapped();
+            else
+                this._spawnDrawer();
+            return;
+        }
+
+        this._spawnDrawer();
+    }
+
+    _spawnDrawer() {
         const program = GLib.find_program_in_path('bocchi-notes') ??
             GLib.build_filenamev([GLib.get_home_dir(), '.local', 'bin', 'bocchi-notes']);
         try {

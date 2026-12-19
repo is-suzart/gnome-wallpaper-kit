@@ -7,6 +7,7 @@ pub struct Layout {
     pub window: gtk::ApplicationWindow,
     pub header: gtk::HeaderBar,
     pub drawer_controls: gtk::Box,
+    pub dock_drawer: gtk::Button,
     pub view: gtk::TextView,
     pub tabs: gtk::Box,
     pub tab_scroll: gtk::ScrolledWindow,
@@ -52,6 +53,15 @@ impl Layout {
         close.add_css_class("bocchi-circle-btn");
         drawer_controls.append(&close);
         header.pack_end(&drawer_controls);
+        let dock_drawer = icon(
+            "sidebar-show-right-symbolic",
+            "Voltar ao painel lateral",
+            "win.drawer",
+        );
+        dock_drawer.add_css_class("notes-primary");
+        dock_drawer.add_css_class("notes-icon-only");
+        dock_drawer.set_visible(false);
+        header.pack_end(&dock_drawer);
         header.pack_end(&super::file_actions::menu_button());
 
         let root = gtk::Box::new(gtk::Orientation::Vertical, 9);
@@ -93,6 +103,7 @@ impl Layout {
             window,
             header,
             drawer_controls,
+            dock_drawer,
             view,
             tabs,
             tab_scroll,

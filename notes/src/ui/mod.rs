@@ -83,7 +83,7 @@ impl Editor {
 
     pub fn present(&self, drawer: bool, existing: bool) {
         let state = &self.0;
-        if drawer && existing && state.drawer.get() && state.layout.window.is_active() {
+        if drawer && existing && state.drawer.get() && state.layout.window.is_visible() {
             state.layout.window.close();
             return;
         }
@@ -143,7 +143,9 @@ impl EditorState {
         }
         self.layout.header.set_show_title_buttons(!drawer);
         self.layout.drawer_controls.set_visible(drawer);
+        self.layout.dock_drawer.set_visible(!drawer);
         self.set_enabled("window", drawer);
+        self.set_enabled("drawer", !drawer);
         self.set_enabled("close-drawer", drawer);
     }
 }
