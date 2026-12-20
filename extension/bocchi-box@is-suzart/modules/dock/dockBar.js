@@ -276,11 +276,11 @@ export class DockBar {
         btn.connect('clicked', () => {
             this._preview?.hideNow();
             if (Main.overview.visible) {
-                const showingApps = Main.overview.dash?.showAppsButton?.checked;
-                if (showingApps)
-                    Main.overview.hide();
+                const showAppsBtn = Main.overview.dash?.showAppsButton;
+                if (showAppsBtn)
+                    showAppsBtn.checked = !showAppsBtn.checked;
                 else
-                    Main.overview.showApps();
+                    Main.overview.hide();
             } else {
                 Main.overview.showApps();
             }

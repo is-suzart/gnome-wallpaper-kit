@@ -201,16 +201,21 @@ export class GlassSurface {
         if (!Number.isFinite(stageX) || !Number.isFinite(stageY))
             return;
 
-        this._backdrop.set_position(Math.round(stageX - hostX), Math.round(stageY - hostY));
-        this._backdrop.set_size(w, h);
+        // Inset backdrop by 1px so blurred pixels never peek past thin 1-1.5px CSS borders.
+        const inset = (w > 4 && h > 4) ? 1 : 0;
+        const bw = w - inset * 2;
+        const bh = h - inset * 2;
+        this._clipEffect.radius = Math.max(0, this._radius - inset);
+        this._backdrop.set_position(Math.round(stageX - hostX) + inset, Math.round(stageY - hostY) + inset);
+        this._backdrop.set_size(bw, bh);
 
         // Expand blurBox by BLUR_BLEED on all sides to avoid dark vignette along glass edges.
         this._blurBox.set_position(-BLUR_BLEED, -BLUR_BLEED);
-        this._blurBox.set_size(w + BLUR_BLEED * 2, h + BLUR_BLEED * 2);
+        this._blurBox.set_size(bw + BLUR_BLEED * 2, bh + BLUR_BLEED * 2);
 
         const [stageW, stageH] = global.stage.get_size();
         this._clone.set_size(stageW, stageH);
-        this._clone.set_position(Math.round(-stageX + BLUR_BLEED), Math.round(-stageY + BLUR_BLEED));
+        this._clone.set_position(Math.round(-(stageX + inset) + BLUR_BLEED), Math.round(-(stageY + inset) + BLUR_BLEED));
     }
 
     applyPalette(pal) {

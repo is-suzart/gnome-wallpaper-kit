@@ -4,12 +4,15 @@ import GObject from 'gi://GObject';
 
 const ROUNDED_DECL = `
 uniform vec2 u_size;
+uniform vec2 u_target;
 uniform float u_radius;
 `;
 
 const ROUNDED_POST = `
 vec2 size = max(u_size, vec2(1.0));
-vec2 pos = cogl_tex_coord_in[0].xy * size;
+vec2 target = max(u_target, size);
+vec2 pad = (target - size) * 0.5;
+vec2 pos = cogl_tex_coord_in[0].xy * target - pad;
 float r = min(u_radius, min(size.x, size.y) * 0.5);
 vec2 q = abs(pos - size * 0.5) - size * 0.5 + vec2(r);
 float dist = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - r;
@@ -53,7 +56,19 @@ export const RoundedClipEffect = GObject.registerClass({
             w = Math.max(1.0, box.get_width());
             h = Math.max(1.0, box.get_height());
         }
+        let tw = w;
+        let th = h;
+        try {
+            const [ok, rw, rh] = this.get_target_size();
+            if (ok && rw > 0 && rh > 0) {
+                tw = rw;
+                th = rh;
+            }
+        } catch {
+            // Fall back to allocation box.
+        }
         this.set_uniform_float('u_size', 2, [w, h]);
+        this.set_uniform_float('u_target', 2, [tw, th]);
         this.set_uniform_float('u_radius', 1, [this._radius]);
         super.vfunc_paint_target(...args);
     }
