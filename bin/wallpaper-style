@@ -7,12 +7,15 @@ from pathlib import Path
 import subprocess
 import sys
 
-EXT_DIR = Path.home() / ".local/share/gnome-shell/extensions/bocchi-box@is-suzart/modules/carousel"
-if not EXT_DIR.is_dir():
-    EXT_DIR = Path(__file__).resolve().parents[1] / "extension/bocchi-box@is-suzart/modules/carousel"
+from gi.repository import GLib
+
+DATA_HOME = Path(GLib.get_user_data_dir())
+SOURCE_EXT = Path(__file__).resolve().parents[1] / "extension/bocchi-box@is-suzart/modules/carousel"
+EXT_DIR = SOURCE_EXT if SOURCE_EXT.is_dir() else DATA_HOME / "gnome-shell/extensions/bocchi-box@is-suzart/modules/carousel"
 sys.path.insert(0, str(EXT_DIR))
 
 from palette_colors import STYLE_CHOICES, load_style, save_style, style_config_path  # noqa: E402
+from wallpaper_palette import sync_window_frame  # noqa: E402
 
 PRESETS = {
     "desktop": {
@@ -59,6 +62,7 @@ def sync_gnome_settings(style):
 
 def apply_now(style):
     clean = save_style(style)
+    sync_window_frame(DATA_HOME, clean)
     sync_gnome_settings(clean)
     svc_active = subprocess.run(
         ["systemctl", "--user", "is-active", "wallpaper-carousel-palette.service"],
@@ -111,7 +115,11 @@ def interactive():
     updated["surface"] = prompt_choice("5. Superfície / Blur my Shell", "surface", current["surface"])
     updated["gtk_sidebar"] = prompt_choice("6. Sidebar GTK (bento / clean / colorful)", "gtk_sidebar", current["gtk_sidebar"])
     updated["window_buttons"] = prompt_choice("7. Estilo dos botões de janela (GTK4)", "window_buttons", current["window_buttons"])
-    updated["border_width"] = prompt_choice("8. Borda das janelas Tiling Shell (px, 0=desliga)", "border_width", current["border_width"])
+    updated["window_frame"] = prompt_choice("8. Moldura das janelas", "window_frame", current["window_frame"])
+    if updated["window_frame"] == "outline":
+        updated["border_width"] = prompt_choice("9. Espessura da borda (px, 0=desliga)", "border_width", current["border_width"])
+        if updated["border_width"] == 0:
+            updated["window_frame"] = "none"
     apply_now(updated)
 
 
@@ -133,6 +141,7 @@ def main():
         return
     if args.cmd == "set":
         style = load_style()
+        keys = set()
         for pair in args.pairs:
             if "=" not in pair:
                 parser.error(f"Use chave=valor: {pair}")
@@ -143,6 +152,9 @@ def main():
             if parsed not in STYLE_CHOICES[key]:
                 parser.error(f"Valor inválido '{val}' para '{key}'. Válidos: {STYLE_CHOICES[key]}")
             style[key] = parsed
+            keys.add(key)
+        if "border_width" in keys and "window_frame" not in keys:
+            style["window_frame"] = "outline" if style["border_width"] else "none"
         apply_now(style)
         return
     interactive()

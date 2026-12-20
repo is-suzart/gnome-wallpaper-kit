@@ -77,9 +77,14 @@ export class ClipboardModule {
     }
 
     _syncKeybinding() {
+        if (this._keybindIdleId) {
+            GLib.Source.remove(this._keybindIdleId);
+            this._keybindIdleId = 0;
+        }
         Main.wm.removeKeybinding('open-clipboard');
         const shortcuts = this.settings.get_strv('open-clipboard');
         const wantsSuperV = shortcuts.some(s => SUPER_V_RE.test(s));
+        let claimedNow = false;
 
         if (wantsSuperV) {
             const current = this.shellKeybindings.get_strv('toggle-message-tray');
@@ -87,27 +92,43 @@ export class ClipboardModule {
                 const filtered = current.filter(s => !SUPER_V_RE.test(s));
                 this.shellKeybindings.set_strv('toggle-message-tray', filtered.length ? filtered : ['<Super>m']);
                 this.claimedSuperV = true;
+                claimedNow = true;
             }
         } else if (this.claimedSuperV) {
             this._restoreSuperV();
         }
 
-        Main.wm.addKeybinding(
-            'open-clipboard',
-            this.settings,
-            Meta.KeyBindingFlags.NONE,
-            Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW | Shell.ActionMode.SYSTEM_MODAL,
-            () => {
-                if (this.dialog.isOpen) {
-                    this.dialog.close();
-                } else if (
-                    Main.actionMode === Shell.ActionMode.NORMAL ||
-                    Main.actionMode === Shell.ActionMode.OVERVIEW
-                ) {
-                    this.dialog.openDialog();
+        const register = () => {
+            if (!this.settings || !this.dialog)
+                return;
+            Main.wm.addKeybinding(
+                'open-clipboard',
+                this.settings,
+                Meta.KeyBindingFlags.NONE,
+                Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW | Shell.ActionMode.SYSTEM_MODAL,
+                () => {
+                    if (this.dialog.isOpen) {
+                        this.dialog.close();
+                    } else if (
+                        Main.actionMode === Shell.ActionMode.NORMAL ||
+                        Main.actionMode === Shell.ActionMode.OVERVIEW
+                    ) {
+                        this.dialog.openDialog();
+                    }
                 }
-            }
-        );
+            );
+        };
+
+        if (claimedNow) {
+            // Let Mutter release <Super>v from toggle-message-tray before grabbing it.
+            this._keybindIdleId = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+                this._keybindIdleId = 0;
+                register();
+                return GLib.SOURCE_REMOVE;
+            });
+        } else {
+            register();
+        }
     }
 
     _restoreSuperV() {
@@ -185,6 +206,10 @@ export class ClipboardModule {
 
     disable() {
         ++this.generation;
+        if (this._keybindIdleId) {
+            GLib.Source.remove(this._keybindIdleId);
+            this._keybindIdleId = 0;
+        }
         if (this.selectionHandler) {
             this.selection.disconnect(this.selectionHandler);
             this.selectionHandler = 0;

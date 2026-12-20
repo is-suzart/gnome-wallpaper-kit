@@ -11,7 +11,9 @@ import {BocchiIsland} from './modules/island/island.js';
 import {NotesModule} from './modules/notes/index.js';
 import {BocchiOsdManager} from './modules/osd/osd.js';
 import {ProfileAvatar} from './modules/profile/avatar.js';
+import {QuickTogglesModule} from './modules/quick-toggles/index.js';
 import {SwitcherModule} from './modules/switcher/index.js';
+import {FocusedWindowShadow} from './modules/window-frame/shadow.js';
 
 const MODULE_SPECS = [
     {
@@ -114,6 +116,11 @@ const MODULE_SPECS = [
         key: 'enable-profile-avatar',
         create: ctx => new ProfileAvatar(() => ctx.openTweaks('profile')),
     },
+    {
+        id: 'quick-toggles',
+        key: 'enable-quick-toggles',
+        create: () => new QuickTogglesModule(),
+    },
 ];
 
 export default class BocchiBoxExtension extends Extension {
@@ -121,6 +128,8 @@ export default class BocchiBoxExtension extends Extension {
         this._boxSettings = this.getSettings('org.gnome.shell.extensions.bocchi-box');
         this._active = new Map();
         this._signalIds = [];
+        this._windowShadow = new FocusedWindowShadow();
+        this._windowShadow.enable();
 
         this._ctx = {
             uuid: this.uuid,
@@ -176,6 +185,8 @@ export default class BocchiBoxExtension extends Extension {
     }
 
     disable() {
+        this._windowShadow?.disable();
+        this._windowShadow = null;
         for (const id of this._signalIds || [])
             this._boxSettings?.disconnect(id);
         this._signalIds = [];

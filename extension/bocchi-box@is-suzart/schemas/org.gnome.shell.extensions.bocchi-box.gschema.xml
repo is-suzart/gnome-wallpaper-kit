@@ -42,5 +42,9 @@
       <default>true</default>
       <summary>Mostrar a foto da conta nas Configurações rápidas</summary>
     </key>
+    <key name="enable-quick-toggles" type="b">
+      <default>true</default>
+      <summary>Ativar Barra Compacta de Quick Toggles (agrupa botões simples nas Configurações rápidas com legenda viva)</summary>
+    </key>
   </schema>
 </schemalist>

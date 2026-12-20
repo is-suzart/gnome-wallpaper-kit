@@ -7,6 +7,7 @@
 @import url("modules/osd/stylesheet.css");
 @import url("modules/clipboard/stylesheet.css");
 @import url("modules/dock/stylesheet.css");
+@import url("modules/quick-toggles/stylesheet.css");
 .icon-button.bocchi-profile-avatar {
   padding: 0;
   border-radius: 999px;

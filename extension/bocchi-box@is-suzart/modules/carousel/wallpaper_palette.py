@@ -395,22 +395,23 @@ def sync_blur_panel(data_home, style):
     Gio.Settings.sync()
 
 
-def sync_window_border(data_home, interface, colors, style=None):
+def sync_window_frame(data_home, style):
     tiling = extension_settings(data_home, *TILING_SHELL_EXT)
-    if tiling is None:
-        return
-    if style is not None and "border_width" in style:
-        width = int(style["border_width"])
-        if width <= 0:
-            if tiling.get_boolean("enable-window-border"):
-                tiling.set_boolean("enable-window-border", False)
-                Gio.Settings.sync()
-            return
-        if not tiling.get_boolean("enable-window-border"):
-            tiling.set_boolean("enable-window-border", True)
-        if tiling.get_uint("window-border-width") != width:
-            tiling.set_uint("window-border-width", width)
-    if not tiling.get_boolean("enable-window-border"):
+    if tiling is None or style is None or "border_width" not in style:
+        return tiling
+    width = int(style["border_width"])
+    outline = style.get("window_frame", "outline") == "outline" and width > 0
+    if outline and tiling.get_uint("window-border-width") != width:
+        tiling.set_uint("window-border-width", width)
+    if tiling.get_boolean("enable-window-border") != outline:
+        tiling.set_boolean("enable-window-border", outline)
+    Gio.Settings.sync()
+    return tiling
+
+
+def sync_window_border(data_home, interface, colors, style=None):
+    tiling = sync_window_frame(data_home, style)
+    if tiling is None or not tiling.get_boolean("enable-window-border"):
         return
     if not tiling.get_boolean("window-use-custom-border-color"):
         return
@@ -614,7 +615,7 @@ def publish(image, data_home, state, current_wallpaper, interface):
             install_shell_theme(shell_theme_dir, current / "gnome-shell", data_home)
             sync_gdm_shell_theme(generation / "gnome-shell", data_home)
         if interface is not None:
-            sync_window_border(data_home, interface, colors, style)
+            sync_window_border(data_home, interface, colors, load_style())
             sync_blur_panel(data_home, style)
         sync_integrations(colors, s_colors, style)
         changed = not same_generation(previous, generation)

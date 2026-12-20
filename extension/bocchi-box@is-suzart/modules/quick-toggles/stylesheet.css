@@ -1,0 +1,35 @@
+/* Bocchi Quick Toggles — Compact Bento Bar with Live Hover Status */
+
+.bqt-root {
+    spacing: 5px;
+    padding: 2px 0 0 0;
+}
+
+.bqt-header {
+    padding: 0 3px;
+    spacing: 6px;
+}
+
+.bqt-title {
+    font-size: 11px;
+    font-weight: 700;
+    opacity: 0.78;
+}
+
+.bqt-live {
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.bqt-bar {
+    border-radius: 16px;
+    padding: 5px;
+    spacing: 5px;
+}
+
+.bqt-btn {
+    height: 38px;
+    border-radius: 11px;
+    padding: 0;
+    transition-duration: 140ms;
+}

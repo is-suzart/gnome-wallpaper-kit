@@ -37,6 +37,7 @@ DEFAULT_STYLE = {
     "surface": "glass",          # glass | oled | solid
     "gtk_sidebar": "bento",      # bento | clean | colorful
     "window_buttons": "graphite",# graphite | macos | accent | minimal
+    "window_frame": "outline",   # outline | shadow | none
     "border_width": 2,           # 0 | 1 | 2 | 3
     "seed_index": 0,             # 0 (primary) | 1 | 2 | 3 (alternate wallpaper colors)
 }
@@ -49,6 +50,7 @@ STYLE_CHOICES = {
     "surface": ("glass", "oled", "solid"),
     "gtk_sidebar": ("bento", "clean", "colorful"),
     "window_buttons": ("graphite", "macos", "accent", "minimal"),
+    "window_frame": ("outline", "shadow", "none"),
     "border_width": (0, 1, 2, 3),
     "seed_index": (0, 1, 2, 3),
 }
@@ -74,6 +76,10 @@ def normalize_style(raw=None):
         for key, valid in STYLE_CHOICES.items():
             if key in raw and raw[key] in valid:
                 merged[key] = raw[key]
+        if raw.get("window_frame") not in STYLE_CHOICES["window_frame"] and merged["border_width"] == 0:
+            merged["window_frame"] = "none"
+        elif merged["window_frame"] == "outline" and merged["border_width"] == 0:
+            merged["border_width"] = DEFAULT_STYLE["border_width"]
         merged["schedule"] = normalize_schedule(raw.get("schedule"))
         merged["integrations"] = normalize_integrations(raw.get("integrations"))
     else:

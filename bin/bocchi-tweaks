@@ -44,9 +44,11 @@ from day_night import (  # noqa: E402
     apply_period_wallpaper, current_period, effective_style, night_light_hours, normalize_schedule,
 )
 from flatpak_theme import set_flatpak_theme, state_file as flatpak_theme_state  # noqa: E402
-from wallpaper_palette import DYNAMIC_ICONS, DYNAMIC_THEME, icon_base_theme, install_gtk4_loader  # noqa: E402
+from wallpaper_palette import (  # noqa: E402
+    DYNAMIC_ICONS, DYNAMIC_THEME, icon_base_theme, install_gtk4_loader, sync_window_frame,
+)
 from palette_colors import (  # noqa: E402
-    folder_colors, graphite_colors, load_style, rgb, rgb_to_oklch, save_style,
+    DEFAULT_STYLE, folder_colors, graphite_colors, load_style, normalize_style, rgb, rgb_to_oklch, save_style,
     seed_swatch_hexes, select_wallpaper_seeds, shell_center_color, shell_colors,
     style_config_path, wallpaper_seed_candidates,
 )
@@ -149,6 +151,12 @@ BUTTON_SIDE_ITEMS = [
     ("left", "Esquerda"),
 ]
 
+WINDOW_FRAME_ITEMS = [
+    ("outline", "Contorno"),
+    ("shadow", "Sombra suave"),
+    ("none", "Sem moldura"),
+]
+
 TRANSITION_ITEMS = [
     ("zoom", "Zoom Blur", "Pulso suave com blur na GPU", "zoom-in-symbolic"),
     ("circular", "Circular Grow", "Expande a partir do cursor", "media-record-symbolic"),
@@ -175,6 +183,7 @@ BOX_MODULES = (
     ("enable-clipboard", "Nandomo Clipboard", "Histórico, fixados, emojis, kaomojis e GIFs (Super+V)", "edit-paste-symbolic"),
     ("enable-notes", "Ryo · Notas", "Painel lateral com checklists e atalho global (Super+Shift+N)", "document-edit-symbolic"),
     ("enable-dock", "Bocchi Dock", "Dock Glass Bento unificado com mídia viva, prévia de janelas e intellihide", "view-app-grid-symbolic"),
+    ("enable-quick-toggles", "Quick Toggles Compactos", "Agrupa botões simples nas Configurações rápidas em barra Bento com status no hover", "view-more-horizontal-symbolic"),
     ("enable-carousel", "Wallpaper Carousel", "Carrossel Super+Alt+W, transições GPU, Workshop e favoritos", "preferences-desktop-wallpaper-symbolic"),
     ("enable-profile-avatar", "Foto nas Configurações rápidas", "Abre Meu perfil no Bocchi Tweaks", "avatar-default-symbolic"),
 )
@@ -587,18 +596,22 @@ class DesktopPreview(Gtk.DrawingArea):
         win_w = min(width * 0.58, width - 168)
         win_h = height - win_y - 12
         if win_w > 140 and win_h > 85:
+            frame = style["window_frame"]
+            if frame == "shadow":
+                for spread in range(12, -1, -1):
+                    rounded_rect(cr, win_x - spread, win_y + 4 - spread,
+                                 win_w + 2 * spread, win_h + 2 * spread, 10 + spread)
+                    cr.set_source_rgba(0, 0, 0, 0.095 * (1 - spread / 13))
+                    cr.fill()
             rounded_rect(cr, win_x, win_y, win_w, win_h, 10)
             cr.set_source_rgba(*hex_to_rgb_f(bg_hex), 0.94 if surface != "solid" else 1.0)
-            cr.fill_preserve()
-            bw = int(style["border_width"])
-            if bw > 0:
-                cr.set_line_width(max(1.2, bw))
+            if frame == "outline":
+                cr.fill_preserve()
+                cr.set_line_width(max(1.2, int(style["border_width"])))
                 cr.set_source_rgb(*hex_to_rgb_f(acc_hex))
                 cr.stroke()
             else:
-                cr.set_line_width(1.0)
-                cr.set_source_rgba(1, 1, 1, 0.14)
-                cr.stroke()
+                cr.fill()
 
             pill_w = min(96, win_w * 0.36)
             rounded_rect(cr, win_x + (win_w - pill_w) / 2, win_y + 6, pill_w, 14, 7)
@@ -1590,6 +1603,8 @@ button.bocchi-seed-dot.active {{
         if self.style.get(key) == value:
             return
         self.style[key] = value
+        if key == "window_frame" and value == "outline" and self.style["border_width"] == 0:
+            self.style["border_width"] = DEFAULT_STYLE["border_width"]
         if key == "polarity" and value == "light":
             self._toast("Modo claro ativado — separe os óculos escuros 🕶️")
         self._sync_ui_from_state()
@@ -1916,7 +1931,7 @@ button.bocchi-seed-dot.active {{
         pi.append(pgrid)
         row1.append(panel_card)
 
-        # Right: GTK4 Sidebar Style + Window Border Width
+        # Right: GTK4 Sidebar Style
         sb_card, si = self._make_card(spacing=10, pad=14)
         shdr = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         stxt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1, hexpand=True)
@@ -1934,17 +1949,6 @@ button.bocchi-seed-dot.active {{
             self._tile_groups["gtk_sidebar"][sid] = set_on
             si.append(btn)
 
-        bw_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        bw_row.append(make_label("Borda Tiling Shell", "bocchi-sub"))
-        bw_row.append(Gtk.Box(hexpand=True))
-        bw_seg, _ = self._make_seg_group(
-            [(0, "0px"), (1, "1px"), (2, "2px"), (3, "3px")],
-            int(self.style["border_width"]),
-            lambda v: self._set_style_value("border_width", v),
-            registry_key="border_width",
-        )
-        bw_row.append(bw_seg)
-        si.append(bw_row)
         row1.append(sb_card)
         root.append(row1)
 
@@ -1953,10 +1957,29 @@ button.bocchi-seed-dot.active {{
 
         # Left: Window Buttons
         wbtn_card, wi = self._make_card(spacing=10, pad=14)
-        wi.append(make_label("Botões da janela", "bocchi-title"))
+        wi.append(make_label("Janelas", "bocchi-title"))
+
+        wi.append(make_label("Moldura da janela ativa", "bocchi-sub"))
+        frame_seg, _ = self._make_seg_group(
+            WINDOW_FRAME_ITEMS, self.style["window_frame"],
+            lambda v: self._set_style_value("window_frame", v),
+            registry_key="window_frame", fill=True,
+        )
+        wi.append(frame_seg)
+        self._border_width_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self._border_width_row.append(make_label("Espessura do contorno", "bocchi-sub"))
+        self._border_width_row.append(Gtk.Box(hexpand=True))
+        bw_seg, _ = self._make_seg_group(
+            [(1, "1 px"), (2, "2 px"), (3, "3 px")],
+            int(self.style["border_width"]),
+            lambda v: self._set_style_value("border_width", v),
+            registry_key="border_width",
+        )
+        self._border_width_row.append(bw_seg)
+        wi.append(self._border_width_row)
 
         wstyle_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        wstyle_row.append(make_label("Estilo", "bocchi-sub"))
+        wstyle_row.append(make_label("Estilo dos botões", "bocchi-sub"))
         wstyle_row.append(Gtk.Box(hexpand=True))
         wstyle_seg, _ = self._make_seg_group(
             BUTTON_STYLE_ITEMS, self.style["window_buttons"],
@@ -3797,7 +3820,7 @@ button.bocchi-seed-dot.active {{
         keep_sched = self.style.get("schedule")
         keep_integ = self.style.get("integrations")
         keep_seed = self.style.get("seed_index", 0)
-        self.style = dict(PRESETS[name]["style"])
+        self.style = normalize_style(PRESETS[name]["style"])
         self.style["seed_index"] = keep_seed
         if keep_sched is not None:
             self.style["schedule"] = keep_sched
@@ -3813,6 +3836,7 @@ button.bocchi-seed-dot.active {{
                 val = self.buttons["side"] if key == "_button_side" else self.style.get(key)
                 for fn in setters:
                     fn(val)
+            self._border_width_row.set_visible(self.style["window_frame"] == "outline")
 
             for key, group in self._tile_groups.items():
                 cur = self.style.get(key)
@@ -3946,6 +3970,7 @@ button.bocchi-seed-dot.active {{
         def worker():
             try:
                 clean = save_style(snapshot)
+                sync_window_frame(Path(GLib.get_user_data_dir()), clean)
                 eff = effective_style(clean)
                 scheme = "default" if eff["polarity"] == "light" else "prefer-dark"
                 iface = Gio.Settings.new("org.gnome.desktop.interface")
