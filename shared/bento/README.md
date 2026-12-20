@@ -51,3 +51,12 @@ rustc --edition 2024 shared/bento/components/generate.rs -o "$build_dir/bento"
 
 O instalador inclui o CSS pronto. O Tweaks continua executando em Python/GTK4
 e as extensões em GJS/St. O Notes e o gerador são escritos em Rust.
+
+## Proporções da dock
+
+A dock usa uma superfície contínua. O modo de mídia embutida é compacto,
+com capa e play/pause, e mostra título e artista por hover ou foco. O modo
+cápsula mantém os detalhes expandidos. No Tweaks, tamanho dos ícones,
+respiro interno, espaço entre apps e distância da borda acompanham
+GSettings em tempo real. As métricas ficam em `modules/dock/layout.js`,
+e o widget de mídia em `modules/dock/mediaWidget.js` do Bocchi Box.

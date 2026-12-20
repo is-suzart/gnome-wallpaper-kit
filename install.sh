@@ -367,6 +367,10 @@ install_local_assets() {
   install -m 0755 "$ROOT/bin/bocchi-tweaks" "$BIN_HOME/bocchi-tweaks"
   mkdir -p "$DATA_HOME/bocchi-bento" "$DATA_HOME/bocchi-tweaks"
   install -m 0644 "$ROOT/app/bocchi_profile.py" "$DATA_HOME/bocchi-tweaks/"
+  install -m 0644 "$ROOT/app/search_catalog.py" "$ROOT/app/navigation_style.py" "$DATA_HOME/bocchi-tweaks/"
+  install -m 0644 "$ROOT/app/fonts_settings.py" "$ROOT/app/fonts_preview.py" "$ROOT/app/fonts_page.py" "$DATA_HOME/bocchi-tweaks/"
+  install -m 0644 "$ROOT/app/window_style_state.py" "$ROOT/app/windows_settings.py" "$ROOT/app/window_frame_controls.py" "$ROOT/app/windows_page.py" "$DATA_HOME/bocchi-tweaks/"
+  install -m 0644 "$ROOT/app/nav_routes.py" "$ROOT/app/nav_sidebar.py" "$ROOT/app/search_ui.py" "$ROOT/app/system_page.py" "$DATA_HOME/bocchi-tweaks/"
   install -m 0644 "$ROOT/shared/bento/components/"{gtk.css,gtk_tab_indicator.py,bocchi_bento_motion.py} \
     "$DATA_HOME/bocchi-bento/"
   mkdir -p "$DATA_HOME/applications" "$DATA_HOME/icons/hicolor/scalable/apps"

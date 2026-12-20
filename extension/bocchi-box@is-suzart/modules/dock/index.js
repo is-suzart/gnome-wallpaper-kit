@@ -25,6 +25,9 @@ const VISUAL_KEYS = new Set([
     'launcher-icon',
     'launcher-custom-icon',
     'show-badges',
+    'dock-padding',
+    'item-spacing',
+    'edge-margin',
 ]);
 
 export class DockModule {

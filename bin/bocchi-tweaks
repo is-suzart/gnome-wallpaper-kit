@@ -23,12 +23,20 @@ BENTO_SOURCE = Path(__file__).resolve().parents[1] / "shared/bento/components"
 BENTO_INSTALLED = Path(GLib.get_user_data_dir()) / "bocchi-bento"
 BENTO_DIR = BENTO_SOURCE if BENTO_SOURCE.is_dir() else BENTO_INSTALLED
 sys.path.insert(0, str(BENTO_DIR))
-from gtk_tab_indicator import TabIndicator  # noqa: E402
 
 APP_SOURCE = Path(__file__).resolve().parents[1] / "app"
 APP_INSTALLED = Path(GLib.get_user_data_dir()) / "bocchi-tweaks"
 sys.path.insert(0, str(APP_SOURCE if (APP_SOURCE / "bocchi_profile.py").is_file() else APP_INSTALLED))
 from bocchi_profile import ProfilePage  # noqa: E402
+from fonts_page import FontsPage  # noqa: E402
+from nav_routes import ROUTE_KEYS, SearchIndex, resolve_route  # noqa: E402
+from navigation_style import navigation_css
+from nav_sidebar import NavContainer  # noqa: E402
+from search_catalog import register_existing_controls
+from search_ui import SearchDialog, reveal  # noqa: E402
+from system_page import SystemPage  # noqa: E402
+from window_frame_controls import build_window_frame_card  # noqa: E402
+from windows_page import WindowsPage  # noqa: E402
 
 EXT_DIR = Path(GLib.get_user_data_dir()) / "gnome-shell/extensions/bocchi-box@is-suzart/modules/carousel"
 if EXT_DIR.is_dir() and str(EXT_DIR) not in sys.path:
@@ -139,39 +147,11 @@ SIDEBAR_ITEMS = [
     ("colorful", "Accent Clássico", "Sidebar preenchida na cor de destaque"),
 ]
 
-BUTTON_STYLE_ITEMS = [
-    ("graphite", "Graphite"),
-    ("macos", "macOS"),
-    ("accent", "OKLCH"),
-    ("minimal", "Minimal"),
-]
-
-BUTTON_SIDE_ITEMS = [
-    ("right", "Direita"),
-    ("left", "Esquerda"),
-]
-
-WINDOW_FRAME_ITEMS = [
-    ("outline", "Contorno"),
-    ("shadow", "Sombra suave"),
-    ("none", "Sem moldura"),
-]
-
 TRANSITION_ITEMS = [
     ("zoom", "Zoom Blur", "Pulso suave com blur na GPU", "zoom-in-symbolic"),
     ("circular", "Circular Grow", "Expande a partir do cursor", "media-record-symbolic"),
     ("diagonal", "Diagonal Wipe", "Varredura diagonal em 30°", "object-flip-horizontal-symbolic"),
     ("organic", "Organic Burn", "Dissolve orgânico em OKLCH", "weather-clear-symbolic"),
-]
-
-TOP_TABS = [
-    ("home", "Início", "view-grid-symbolic"),
-    ("colors", "Cores", "color-select-symbolic"),
-    ("appearance", "Aparência", "applications-graphics-symbolic"),
-    ("modules", "Módulos", "application-x-addon-symbolic"),
-    ("carousel", "Carrossel", "preferences-desktop-wallpaper-symbolic"),
-    ("apps", "Apps", "applications-utilities-symbolic"),
-    ("profile", "Perfil", "avatar-default-symbolic"),
 ]
 
 BOX_MODULES = (
@@ -207,7 +187,7 @@ DOCK_MONITORS = [
 
 DOCK_MEDIA_MODES = [
     ("off", "Desligada"),
-    ("embedded", "Embutida"),
+    ("embedded", "Compacta"),
     ("capsule", "Cápsula"),
 ]
 
@@ -866,7 +846,7 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
         super().__init__(application=app, title="Bocchi Tweaks")
         self.add_css_class("bocchi-tweaks-win")
         self.set_default_size(980, 710)
-        self.set_size_request(740, 520)
+        self.set_size_request(520, 520)
 
         self.style = load_style()
         self.buttons = read_button_layout()
@@ -929,34 +909,19 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
         brand_box.append(brand_text)
         header.pack_start(brand_box)
 
-        # Top tabs bar with a sliding active indicator.
-        self._tab_keys = [k for k, _, _ in TOP_TABS]
-        self._tab_btns = {}
+        # The sidebar replaces the horizontal tabs; search is reachable from any page.
+        header.set_title_widget(Gtk.Box())
+        self.header = header
+        self._tab_keys = list(ROUTE_KEYS)
         self._tab_idx = -1
+        self.search_index = SearchIndex()
+        self._search = SearchDialog(self)
 
-        tab_track = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, valign=Gtk.Align.CENTER)
-        tab_track.add_css_class("bocchi-tab-track")
-
-        self._tab_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
-        for key, label, icon_name in TOP_TABS:
-            btn = Gtk.Button()
-            btn.add_css_class("bocchi-tab-btn")
-            inner = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6,
-                            halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
-            ic = Gtk.Image.new_from_icon_name(icon_name)
-            ic.set_pixel_size(14)
-            inner.append(ic)
-            inner.append(Gtk.Label(label=label))
-            btn.set_child(inner)
-            btn.connect("clicked", lambda _b, k=key: self._select_tab(k, animate=True))
-            self._tab_row.append(btn)
-            self._tab_btns[key] = btn
-
-        self._tab_indicator = TabIndicator(self._tab_row)
-        self._tab_row.connect("map", lambda *_: GLib.idle_add(self._sync_tab_pill, False))
-        self.connect("notify::default-width", lambda *_: GLib.idle_add(self._sync_tab_pill, False))
-        tab_track.append(self._tab_indicator.actor)
-        header.set_title_widget(tab_track)
+        search_btn = Gtk.Button(icon_name="system-search-symbolic", valign=Gtk.Align.CENTER,
+                                tooltip_text="Buscar ajustes (Ctrl+K)")
+        search_btn.add_css_class("bocchi-circle-btn")
+        search_btn.connect("clicked", lambda *_: self._search.open())
+        header.pack_end(search_btn)
 
         refresh_btn = Gtk.Button(icon_name="view-refresh-symbolic", tooltip_text="Reaplicar tema agora",
                                  valign=Gtk.Align.CENTER)
@@ -982,7 +947,9 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
             vexpand=True,
             hexpand=True,
         )
-        root.append(self.stack)
+        self.stack.set_hhomogeneous(False)
+        self.nav = NavContainer(self, self.stack)
+        root.append(self.nav.widget)
 
         self.preview = DesktopPreview(lambda: (self.style, self.buttons))
         self.swatch_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8, homogeneous=True)
@@ -996,6 +963,9 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
         self._preset_tiles = {}       # preset_id -> set_active_fn
         self._quick_toggles = {}      # name -> [set_active_fn, ...]
         self._integ_tiles = {}        # app_key -> set_active_fn
+        self._border_width_rows = []  # [row widget, ...] for every frame card
+        self._btn_min_setters = []    # [set_active_fn, ...]
+        self._btn_max_setters = []
 
         self.stack.add_named(self._wrap_scroll(self._build_home_page()), "home")
         self.stack.add_named(self._wrap_scroll(self._build_colors_page()), "colors")
@@ -1004,7 +974,17 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
         self.stack.add_named(self._wrap_scroll(self._build_carousel_page()), "carousel")
         self.stack.add_named(self._wrap_scroll(self._build_apps_page()), "apps")
         self.stack.add_named(self._wrap_scroll(ProfilePage(self)), "profile")
+        fonts_page = FontsPage(self)
+        self.stack.add_named(self._wrap_scroll(fonts_page), "fonts")
+        self.search_index.register(
+            "fonts-scale", "Escala do texto", "Tamanho do texto em todo o sistema",
+            widget=fonts_page.scale, page="fonts",
+            terms=("escala", "zoom", "tamanho", "texto", "fonte", "tipografia"),
+        )
+        self.stack.add_named(self._wrap_scroll(WindowsPage(self)), "windows")
+        self.stack.add_named(self._wrap_scroll(SystemPage(self)), "system")
 
+        register_existing_controls(self)
         self._sync_ui_from_state()
         self._select_tab("home", animate=False)
 
@@ -1350,35 +1330,38 @@ button.bocchi-seed-dot.active {{
 .bocchi-moon-icon {{ color: #82bce7; }}
 .bocchi-time-spin {{ min-width: 54px; }}
 """
-        self._palette_css.load_from_string(css + self._bento_css)
+        self._palette_css.load_from_string(
+            css + self._bento_css + navigation_css(accent, fg, muted, border)
+        )
 
     # ------------------------------------------------------------------
-    # Top Tab Sliding Indicator (horizontal, Bocchi Island style)
+    # Page routes and directional Bento navigation
     # ------------------------------------------------------------------
-    def _sync_tab_pill(self, animate=True):
-        if self._tab_idx >= 0:
-            button = self._tab_btns[self._tab_keys[self._tab_idx]]
-            self._tab_indicator.select(button, animate)
-        return GLib.SOURCE_REMOVE
+    def open_route(self, route, item=None):
+        """Open a page by route name or alias; optionally highlight a search result."""
+        key = resolve_route(route) or route
+        if key in self._tab_keys:
+            self._select_tab(key, animate=False)
+        if item is not None:
+            reveal(self, item)
 
     def _select_tab(self, key, animate=True):
+        key = resolve_route(key) or key
+        if key not in self._tab_keys:
+            return
         idx = self._tab_keys.index(key)
         prev = self._tab_idx
         self._tab_idx = idx
-        for k, btn in self._tab_btns.items():
-            if k == key:
-                btn.add_css_class("active")
-            else:
-                btn.remove_css_class("active")
         if animate and prev >= 0 and prev != idx:
             self.stack.set_transition_type(
                 Gtk.StackTransitionType.SLIDE_LEFT if idx > prev else Gtk.StackTransitionType.SLIDE_RIGHT
             )
-            GLib.idle_add(self._sync_tab_pill, True)
         else:
             self.stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
-            GLib.idle_add(self._sync_tab_pill, False)
         self.stack.set_visible_child_name(key)
+        nav = getattr(self, "nav", None)
+        if nav is not None:
+            nav.select(key)
 
     # ------------------------------------------------------------------
     # Reusable Bocchi Material Bento Primitives
@@ -1955,65 +1938,8 @@ button.bocchi-seed-dot.active {{
         # Row 2: Window Buttons (left) + Blur my Shell (right)
         row2 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12, hexpand=True)
 
-        # Left: Window Buttons
-        wbtn_card, wi = self._make_card(spacing=10, pad=14)
-        wi.append(make_label("Janelas", "bocchi-title"))
-
-        wi.append(make_label("Moldura da janela ativa", "bocchi-sub"))
-        frame_seg, _ = self._make_seg_group(
-            WINDOW_FRAME_ITEMS, self.style["window_frame"],
-            lambda v: self._set_style_value("window_frame", v),
-            registry_key="window_frame", fill=True,
-        )
-        wi.append(frame_seg)
-        self._border_width_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        self._border_width_row.append(make_label("Espessura do contorno", "bocchi-sub"))
-        self._border_width_row.append(Gtk.Box(hexpand=True))
-        bw_seg, _ = self._make_seg_group(
-            [(1, "1 px"), (2, "2 px"), (3, "3 px")],
-            int(self.style["border_width"]),
-            lambda v: self._set_style_value("border_width", v),
-            registry_key="border_width",
-        )
-        self._border_width_row.append(bw_seg)
-        wi.append(self._border_width_row)
-
-        wstyle_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        wstyle_row.append(make_label("Estilo dos botões", "bocchi-sub"))
-        wstyle_row.append(Gtk.Box(hexpand=True))
-        wstyle_seg, _ = self._make_seg_group(
-            BUTTON_STYLE_ITEMS, self.style["window_buttons"],
-            lambda v: self._set_style_value("window_buttons", v),
-            registry_key="window_buttons",
-        )
-        wstyle_row.append(wstyle_seg)
-        wi.append(wstyle_row)
-
-        wside_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        wside_row.append(make_label("Posição", "bocchi-sub"))
-        wside_row.append(Gtk.Box(hexpand=True))
-        wside_seg, _ = self._make_seg_group(
-            BUTTON_SIDE_ITEMS, self.buttons["side"],
-            lambda v: self._set_style_value("_button_side", v),
-            registry_key="_button_side",
-        )
-        wside_row.append(wside_seg)
-        wi.append(wside_row)
-
-        mm_grid = Gtk.Grid(column_spacing=8, column_homogeneous=True, hexpand=True)
-        t_min, self._set_btn_min, _ = self._make_toggle_tile(
-            "window-minimize-symbolic", "Minimizar", "Na barra de título",
-            self.buttons["minimize"], lambda v: self._on_button_toggle("minimize", v),
-            inner_style=True, vertical=True,
-        )
-        t_max, self._set_btn_max, _ = self._make_toggle_tile(
-            "window-maximize-symbolic", "Maximizar", "Na barra de título",
-            self.buttons["maximize"], lambda v: self._on_button_toggle("maximize", v),
-            inner_style=True, vertical=True,
-        )
-        mm_grid.attach(t_min, 0, 0, 1, 1)
-        mm_grid.attach(t_max, 1, 0, 1, 1)
-        wi.append(mm_grid)
+        # Left: Window frame and title-bar buttons (shared with the Janelas page)
+        wbtn_card = build_window_frame_card(self, page="appearance")
         row2.append(wbtn_card)
 
         # Right: Blur my Shell
@@ -2447,7 +2373,7 @@ button.bocchi-seed-dot.active {{
         htxt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1, hexpand=True)
         htxt.append(make_label("Bocchi Dock (Glass Bento)", "bocchi-title"))
         htxt.append(make_label(
-            "Apps unificados sem divisória, pílula viva de mídia, prévia de janelas e ícone customizável.",
+            "Superfície contínua, mídia compacta e proporções ajustáveis.",
             "bocchi-sub", wrap=True,
         ))
         hdr.append(htxt)
@@ -2481,7 +2407,7 @@ button.bocchi-seed-dot.active {{
         add_seg(col_l, "visibility-mode", "Exibição", DOCK_VISIBILITY_MODES, "Modo de exibição do Dock atualizado")
         add_seg(col_l, "position", "Posição", DOCK_POSITIONS, "Posição do Dock atualizada")
         add_seg(col_l, "monitors", "Monitores", DOCK_MONITORS, "Monitores do Dock atualizados")
-        add_seg(col_l, "media-mode", "Pílula viva de mídia (MPRIS)", DOCK_MEDIA_MODES, "Mídia no Dock atualizada")
+        add_seg(col_l, "media-mode", "Mídia", DOCK_MEDIA_MODES, "Mídia no Dock atualizada")
 
         # Icon size slider
         if schema.has_key("icon-size"):
@@ -2511,6 +2437,40 @@ button.bocchi-seed-dot.active {{
                 ),
             )
             col_l.append(scale)
+
+        def add_slider(parent, key, kicker, lo, hi, step, unit="px"):
+            if not schema.has_key(key):
+                return
+            hdr = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            hdr.append(make_label(kicker, "bocchi-kicker", hexpand=True))
+            val_lbl = make_label(f"{ds.get_int(key)} {unit}", "bocchi-status-pill active", xalign=0.5)
+            hdr.append(val_lbl)
+            parent.append(hdr)
+
+            sc = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, lo, hi, step)
+            sc.set_draw_value(False)
+            sc.update_property([Gtk.AccessibleProperty.LABEL], [kicker])
+            sc.set_value(ds.get_int(key))
+
+            def on_slider_changed(scale, k=key):
+                val = int(round(scale.get_value()))
+                val_lbl.set_label(f"{val} {unit}")
+                if ds.get_int(k) != val:
+                    ds.set_int(k, val)
+
+            def on_setting_changed(settings, _k, k=key, scale=sc):
+                val = settings.get_int(k)
+                if int(round(scale.get_value())) != val:
+                    scale.set_value(val)
+                val_lbl.set_label(f"{val} {unit}")
+
+            sc.connect("value-changed", on_slider_changed)
+            ds.connect(f"changed::{key}", on_setting_changed)
+            parent.append(sc)
+
+        add_slider(col_l, "dock-padding", "Respiro interno", 0, 24, 1)
+        add_slider(col_l, "item-spacing", "Espaço entre apps", 0, 20, 1)
+        add_slider(col_r, "edge-margin", "Distância da borda", 0, 48, 1)
 
         add_seg(col_r, "hover-style", "Estilo do hover", DOCK_HOVER_STYLES, "Hover do Dock atualizado")
         add_seg(col_r, "launcher-position", "Botão de aplicativos (⊞)", DOCK_LAUNCHER_POSITIONS, "Botão de apps atualizado")
@@ -3836,7 +3796,8 @@ button.bocchi-seed-dot.active {{
                 val = self.buttons["side"] if key == "_button_side" else self.style.get(key)
                 for fn in setters:
                     fn(val)
-            self._border_width_row.set_visible(self.style["window_frame"] == "outline")
+            for row in self._border_width_rows:
+                row.set_visible(self.style["window_frame"] == "outline")
 
             for key, group in self._tile_groups.items():
                 cur = self.style.get(key)
@@ -3853,8 +3814,10 @@ button.bocchi-seed-dot.active {{
                 match = all(self.style.get(k) == v for k, v in PRESETS[pid]["style"].items())
                 set_on(match)
 
-            self._set_btn_min(self.buttons["minimize"])
-            self._set_btn_max(self.buttons["maximize"])
+            for setter in self._btn_min_setters:
+                setter(self.buttons["minimize"])
+            for setter in self._btn_max_setters:
+                setter(self.buttons["maximize"])
 
             sched = normalize_schedule(self.style.get("schedule"))
             self._set_sched_mode_seg(sched["mode"])
@@ -4039,8 +4002,8 @@ class BocchiTweaksApp(Adw.Application):
         win = self.props.active_window
         if not win:
             win = BocchiTweaksWindow(self)
-        if tab in win._tab_keys:
-            win._select_tab(tab, animate=False)
+        if tab:
+            win.open_route(tab)
         win.present()
         if self._smoke_test:
             GLib.timeout_add(350, lambda: (print("Bocchi Tweaks GUI OK!"), self.quit(), False)[2])

@@ -43,6 +43,21 @@
       <default>''</default>
       <summary>Caminho absoluto para ícone SVG/PNG personalizado do botão de aplicativos</summary>
     </key>
+    <key name="dock-padding" type="i">
+      <range min="0" max="24"/>
+      <default>8</default>
+      <summary>Padding interno da superfície do dock em pixels</summary>
+    </key>
+    <key name="item-spacing" type="i">
+      <range min="0" max="20"/>
+      <default>4</default>
+      <summary>Espaço entre os ícones de aplicativos em pixels</summary>
+    </key>
+    <key name="edge-margin" type="i">
+      <range min="0" max="48"/>
+      <default>12</default>
+      <summary>Distância entre o dock e a borda da tela em pixels</summary>
+    </key>
     <key name="show-badges" type="b">
       <default>true</default>
       <summary>Mostrar indicador de notificações não lidas nos ícones</summary>

@@ -2,7 +2,6 @@ import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
-import Pango from 'gi://Pango';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 
@@ -12,10 +11,11 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 import {GlassSurface} from '../../bento/glassSurface.js';
 import {bindTactileButton} from '../../bento/tactile.js';
-import {contrastOnHex, hexToRgbaCss} from '../../palette.js';
+import {hexToRgbaCss} from '../../palette.js';
 import {coversDesktop} from '../carousel/live/monitors.js';
+import {computeIconSize, groupGap, readDockMetrics, slotSize} from './layout.js';
+import {createMediaWidget, fillMediaWidget, styleMediaWidget} from './mediaWidget.js';
 
-const EDGE_MARGIN = 10;
 const EDGE_TRIGGER_THICKNESS = 4;
 const SLIDE_MS = 210;
 const HIDE_GRACE_MS = 380;
@@ -123,6 +123,10 @@ export class DockBar {
         return Main.layoutManager.monitors[this._monitorIndex] ?? Main.layoutManager.primaryMonitor;
     }
 
+    get _metrics() {
+        return readDockMetrics(this._settings);
+    }
+
     _buildActors() {
         const vertical = this._isVertical;
         const isAlways = this._visibilityMode === 'always';
@@ -164,6 +168,7 @@ export class DockBar {
             x_align: Clutter.ActorAlign.CENTER,
             y_align: Clutter.ActorAlign.CENTER,
         });
+        this._mainSurface.connect('notify::style', () => this._syncSurfaceStyle());
         this._mainHost.add_child(this._mainSurface);
         this._mainGlass = new GlassSurface({
             surface: this._mainSurface,
@@ -287,134 +292,67 @@ export class DockBar {
         });
         btn.connect('notify::hover', () => {
             this._styleLauncher();
-            if (btn.hover) {
-                this._preview?.scheduleShow({
-                    anchor: btn,
-                    position: this._position,
-                    monitor: this._monitor,
-                    title: 'Aplicativos',
-                    subtitle: 'Clique direito para ajustes do Dock',
-                    app: null,
-                    windows: [],
-                    showPreviews: false,
-                });
-            } else {
+            if (btn.hover)
+                this._showLauncherTooltip(btn);
+            else
                 this._preview?.scheduleHide();
-            }
+        });
+        btn.connect('key-focus-in', () => {
+            this._launcherFocused = true;
+            this._styleLauncher();
+            this._showLauncherTooltip(btn);
+        });
+        btn.connect('key-focus-out', () => {
+            this._launcherFocused = false;
+            this._styleLauncher();
+            this._preview?.scheduleHide();
         });
 
         return btn;
     }
 
+    _showLauncherTooltip(anchor) {
+        this._preview?.scheduleShow({
+            anchor,
+            position: this._position,
+            monitor: this._monitor,
+            title: 'Aplicativos',
+            subtitle: 'Clique direito para ajustes do Dock',
+            app: null,
+            windows: [],
+            showPreviews: false,
+        });
+    }
+
     _createMediaWidget(embedded) {
-        const vertical = this._isVertical;
-        const styleClass = embedded
-            ? (vertical ? 'bd-media-embedded-v' : 'bd-media-embedded-h')
-            : (vertical ? 'bd-media-capsule-v' : 'bd-media-capsule-h');
-
-        const actor = new St.BoxLayout({
-            orientation: vertical ? Clutter.Orientation.VERTICAL : Clutter.Orientation.HORIZONTAL,
-            style_class: styleClass,
-            x_align: !embedded && vertical ? Clutter.ActorAlign.FILL : Clutter.ActorAlign.CENTER,
-            y_align: !embedded && !vertical ? Clutter.ActorAlign.FILL : Clutter.ActorAlign.CENTER,
-            x_expand: !embedded && vertical,
-            y_expand: !embedded && !vertical,
-            visible: false,
+        return createMediaWidget({
+            embedded,
+            vertical: this._isVertical,
+            onOpenMedia: () => {
+                this._preview?.hideNow();
+                this._onOpenMediaTab?.();
+            },
+            onPlayPause: () => this._mediaPlayer?.playPause(),
+            onHover: (anchor, hovering) => this._showMediaTooltip(anchor, hovering),
         });
+    }
 
-        const artSize = embedded ? 30 : 34;
-        const artIcon = new St.Icon({
-            icon_name: 'audio-x-generic-symbolic',
-            icon_size: embedded ? 14 : 16,
-            x_align: Clutter.ActorAlign.CENTER,
-            y_align: Clutter.ActorAlign.CENTER,
-        });
-        const artBox = new St.Bin({
-            style_class: 'bd-media-art',
-            width: artSize,
-            height: artSize,
-            x_align: Clutter.ActorAlign.CENTER,
-            y_align: Clutter.ActorAlign.CENTER,
-            clip_to_allocation: true,
-            child: artIcon,
-        });
-
-        let titleLbl = null;
-        let artistLbl = null;
-        const infoBtn = new St.Button({
-            style_class: 'bd-media-info-btn',
-            can_focus: true,
-            x_align: Clutter.ActorAlign.CENTER,
-            y_align: Clutter.ActorAlign.CENTER,
-            accessible_name: 'Abrir controles de mídia',
-        });
-        infoBtn.connect('clicked', () => {
-            this._preview?.hideNow();
-            this._onOpenMediaTab?.();
-        });
-
-        if (vertical) {
-            infoBtn.set_child(artBox);
-            infoBtn.connect('notify::hover', () => {
-                if (infoBtn.hover && this._mediaPlayer?.title) {
-                    this._preview?.scheduleShow({
-                        anchor: infoBtn,
-                        position: this._position,
-                        monitor: this._monitor,
-                        title: this._mediaPlayer.title,
-                        subtitle: this._mediaPlayer.artist || this._mediaPlayer.identity || '',
-                        app: null,
-                        windows: [],
-                        showPreviews: false,
-                    });
-                } else {
-                    this._preview?.scheduleHide();
-                }
-            });
-            actor.add_child(infoBtn);
-        } else {
-            const infoRow = new St.BoxLayout({
-                style: 'spacing: 7px;',
-                y_align: Clutter.ActorAlign.CENTER,
-            });
-            infoRow.add_child(artBox);
-
-            const textCol = new St.BoxLayout({
-                orientation: Clutter.Orientation.VERTICAL,
-                style_class: 'bd-media-text',
-                y_align: Clutter.ActorAlign.CENTER,
-            });
-            titleLbl = new St.Label({text: '', style_class: 'bd-media-title'});
-            titleLbl.clutter_text.ellipsize = Pango.EllipsizeMode.END;
-            artistLbl = new St.Label({text: '', style_class: 'bd-media-artist'});
-            artistLbl.clutter_text.ellipsize = Pango.EllipsizeMode.END;
-            textCol.add_child(titleLbl);
-            textCol.add_child(artistLbl);
-            infoRow.add_child(textCol);
-
-            infoBtn.set_child(infoRow);
-            actor.add_child(infoBtn);
+    _showMediaTooltip(anchor, hovering) {
+        const player = this._mediaPlayer;
+        if (!hovering || !player?.title) {
+            this._preview?.scheduleHide();
+            return;
         }
-
-        const playSize = embedded ? 28 : 30;
-        const playIcon = new St.Icon({
-            icon_name: 'media-playback-start-symbolic',
-            icon_size: 13,
+        this._preview?.scheduleShow({
+            anchor,
+            position: this._position,
+            monitor: this._monitor,
+            title: player.title,
+            subtitle: player.artist || player.identity || '',
+            app: null,
+            windows: [],
+            showPreviews: false,
         });
-        const playBtn = bindTactileButton(new St.Button({
-            style_class: 'bd-media-play',
-            width: playSize,
-            height: playSize,
-            can_focus: true,
-            x_align: Clutter.ActorAlign.CENTER,
-            y_align: Clutter.ActorAlign.CENTER,
-            accessible_name: 'Reproduzir ou pausar',
-            child: playIcon,
-        }), {hoverScale: 1.09, pressScale: 0.90});
-        playBtn.connect('clicked', () => this._mediaPlayer?.playPause());
-        actor.add_child(playBtn);
-
-        return {actor, artBox, artIcon, titleLbl, artistLbl, playBtn, playIcon, embedded};
     }
 
     _syncLauncherSlot() {
@@ -426,10 +364,9 @@ export class DockBar {
         this._launcherSymbolic = symbolic;
         this._launcherIcon.set_gicon(gicon);
 
-        const baseSize = this._effectiveIconSize();
-        const btnSize = Math.max(34, baseSize + 2);
+        const btnSize = slotSize(this._effectiveIconSize());
         this._launcherBtn.set_size(btnSize, btnSize);
-        this._launcherIcon.set_icon_size(symbolic ? Math.round(btnSize * 0.44) : Math.round(btnSize * 0.66));
+        this._launcherIcon.set_icon_size(symbolic ? Math.round(btnSize * 0.42) : Math.round(btnSize * 0.62));
 
         if (pos === 'hidden') {
             this._launcherBtn.visible = false;
@@ -447,31 +384,36 @@ export class DockBar {
         const pal = this._palette;
         if (!pal || !this._launcherBtn)
             return;
-        const hovered = this._launcherBtn.hover;
-        const bg = hexToRgbaCss(pal.accent, hovered ? (pal.light ? 0.30 : 0.28) : (pal.light ? 0.20 : 0.19));
-        const border = hexToRgbaCss(pal.accent, hovered ? 0.55 : 0.34);
-        this._launcherBtn.set_style(`background-color: ${bg}; border: 1px solid ${border};`);
-        this._launcherIcon.set_style(this._launcherSymbolic ? `color: ${pal.accent};` : null);
+        const active = this._launcherBtn.hover || Boolean(this._launcherFocused);
+        const bg = hexToRgbaCss(pal.accent, pal.light ? 0.20 : 0.18);
+        this._launcherBtn.set_style(active ? 'background-color: ' + bg + ';' : null);
+        this._launcherIcon.set_style(this._launcherSymbolic ? 'color: ' + pal.accent + ';' : null);
+    }
+
+    /** One continuous surface: padding, group gap and rim follow the metrics. */
+    _syncSurfaceStyle() {
+        if (this._destroyed || !this._mainSurface)
+            return;
+        const metrics = this._metrics;
+        // GlassSurface can refresh its style independently on contrast/theme changes.
+        const current = this._mainSurface.get_style() || '';
+        const surface = current.replace(/(?:padding|spacing):[^;]*;/g, '').trim();
+        const style = `${surface} padding: ${metrics.padding}px; spacing: ${groupGap(metrics)}px;`.trim();
+        if (current !== style)
+            this._mainSurface.set_style(style);
+        this._appsBox?.set_style('spacing: ' + metrics.spacing + 'px;');
     }
 
     _effectiveIconSize() {
-        const base = Math.max(28, Math.min(60, this._settings.get_int('icon-size') || 42));
-        const count = Math.max(1, this._appsData.length);
-        const monitor = this._monitor;
-        if (!monitor)
-            return base;
-        const vertical = this._isVertical;
-        const hasMedia = Boolean(this._mediaPlayer?.title) && this._mediaMode !== 'off';
-        const mediaReserve = hasMedia ? (vertical ? 78 : 210) : 0;
-        const launcherReserve = this._settings.get_string('launcher-position') === 'hidden' ? 0 : (base + 14);
-        const maxSpan = vertical
-            ? Math.round(monitor.height * 0.80) - mediaReserve - launcherReserve - 24
-            : Math.round(monitor.width * 0.86) - mediaReserve - launcherReserve - 24;
-        const perSlot = base + 12;
-        if (count * perSlot <= maxSpan)
-            return base;
-        const shrunk = Math.floor(maxSpan / count) - 12;
-        return Math.max(26, Math.min(base, shrunk));
+        const hasMedia = Boolean(this._mediaPlayer?.title);
+        return computeIconSize({
+            metrics: this._metrics,
+            count: this._appsData.length,
+            vertical: this._isVertical,
+            monitor: this._monitor,
+            mediaMode: hasMedia ? this._mediaMode : 'off',
+            launcherVisible: (this._settings.get_string('launcher-position') || 'end') !== 'hidden',
+        });
     }
 
     updateApps(appsData, activeAppId) {
@@ -509,75 +451,9 @@ export class DockBar {
         this._mediaGlass?.setActive(showCapsule && this._revealed);
 
         if (showEmbedded)
-            this._fillMediaWidget(this._embeddedMedia, player);
+            fillMediaWidget(this._embeddedMedia, player, this._palette);
         if (showCapsule)
-            this._fillMediaWidget(this._capsuleMedia, player);
-    }
-
-    _fillMediaWidget(widget, player) {
-        const pal = this._palette;
-        if (widget.titleLbl)
-            widget.titleLbl.text = player.title || '';
-        if (widget.artistLbl) {
-            widget.artistLbl.text = player.artist || player.identity || '';
-            widget.artistLbl.visible = Boolean(widget.artistLbl.text);
-        }
-        widget.playIcon.icon_name = player.status === 'Playing'
-            ? 'media-playback-pause-symbolic'
-            : 'media-playback-start-symbolic';
-
-        const artUrl = player.artUrl || '';
-        if (artUrl.startsWith('file://')) {
-            const path = GLib.filename_from_uri(artUrl)[0];
-            if (path && GLib.file_test(path, GLib.FileTest.IS_REGULAR)) {
-                widget.artIcon.visible = false;
-                widget.artBox.set_style(
-                    `background-image: url("${artUrl}"); background-size: cover; border-radius: 10px;`
-                );
-            } else {
-                this._styleDefaultArt(widget, pal);
-            }
-        } else {
-            this._styleDefaultArt(widget, pal);
-        }
-
-        this._styleMediaWidget(widget);
-    }
-
-    _styleDefaultArt(widget, pal) {
-        widget.artIcon.visible = true;
-        if (!pal)
-            return;
-        widget.artBox.set_style(
-            `background-color: ${hexToRgbaCss(pal.accent, 0.24)}; border-radius: 10px;`
-        );
-        widget.artIcon.set_style(`color: ${pal.accent};`);
-    }
-
-    _styleMediaWidget(widget) {
-        const pal = this._palette;
-        if (!pal || !widget)
-            return;
-        if (widget.embedded) {
-            widget.actor.set_style(
-                `background-color: ${hexToRgbaCss(pal.accent, pal.light ? 0.16 : 0.14)}; ` +
-                `border: 1px solid ${hexToRgbaCss(pal.accent, 0.28)};`
-            );
-        } else {
-            this._mediaGlass?.applyPalette(pal);
-            const cur = widget.actor.get_style() || '';
-            const rim = hexToRgbaCss(pal.accent, pal.light ? 0.48 : 0.52);
-            widget.actor.set_style(`${cur} border: 1.5px solid ${rim};`);
-        }
-        if (widget.titleLbl)
-            widget.titleLbl.set_style(`color: ${pal.fg};`);
-        if (widget.artistLbl)
-            widget.artistLbl.set_style(`color: ${pal.muted};`);
-        widget.playBtn.set_style(
-            `background-color: ${pal.accent}; color: ${contrastOnHex(pal.accent)};`
-        );
-        if (widget.artIcon.visible)
-            this._styleDefaultArt(widget, pal);
+            fillMediaWidget(this._capsuleMedia, player, this._palette);
     }
 
     _rebuildAppItems() {
@@ -586,8 +462,9 @@ export class DockBar {
         this._hoveredIndex = -1;
 
         const iconSize = this._effectiveIconSize();
-        const slotW = iconSize + 10;
-        const slotH = iconSize + 10;
+        const slotW = slotSize(iconSize);
+        const slotH = slotW;
+        this._syncSurfaceStyle();
         const showBadges = this._settings.get_boolean('show-badges');
         const vertical = this._isVertical;
 
@@ -684,6 +561,17 @@ export class DockBar {
                     this._preview?.scheduleHide();
                 }
                 this._styleItem(entry, true);
+            });
+
+            btn.connect('key-focus-in', () => {
+                entry.focused = true;
+                this._styleItem(entry, true);
+                this._showAppHover(entry);
+            });
+            btn.connect('key-focus-out', () => {
+                entry.focused = false;
+                this._styleItem(entry, true);
+                this._preview?.scheduleHide();
             });
 
             btn.connect('button-press-event', (_a, event) => {
@@ -854,7 +742,10 @@ export class DockBar {
 
             const tx = vertical ? shift : 0;
             const ty = vertical ? 0 : shift;
-            entry.btn.remove_all_transitions();
+            // Leave CSS background transitions running when neighboring icons move.
+            // Cancelling them freezes a departing icon at an intermediate hover tint.
+            for (const property of ['scale-x', 'scale-y', 'translation-x', 'translation-y'])
+                entry.btn.remove_transition(property);
             if (animate) {
                 entry.btn.ease({
                     scale_x: scale,
@@ -883,7 +774,7 @@ export class DockBar {
             return;
         const isFocused = entry.appId === this._activeAppId && entry.windows.length > 0;
         const isRunning = entry.windows.length > 0;
-        const hovered = entry.btn.hover;
+        const hovered = entry.btn.hover || Boolean(entry.focused);
 
         let bg = 'transparent';
         if (hovered)
@@ -931,13 +822,12 @@ export class DockBar {
         if (!pal || this._destroyed)
             return;
         this._mainGlass?.applyPalette(pal);
-        const rim = hexToRgbaCss(pal.accent, pal.light ? 0.48 : 0.52);
-        const curMain = this._mainSurface.get_style() || '';
-        this._mainSurface.set_style(`${curMain} border: 1.5px solid ${rim};`);
+        this._mediaGlass?.applyPalette(pal);
+        this._syncSurfaceStyle();
 
         this._styleLauncher();
-        this._styleMediaWidget(this._embeddedMedia);
-        this._styleMediaWidget(this._capsuleMedia);
+        styleMediaWidget(this._embeddedMedia, pal);
+        styleMediaWidget(this._capsuleMedia, pal);
         this._syncAllItemStyles(false);
     }
 
@@ -957,11 +847,18 @@ export class DockBar {
         if (this._destroyed || !monitor || !this._chrome || !this._chrome.get_stage() || !this._row?.get_stage())
             return;
 
+        this._syncSurfaceStyle();
+
         const [, natW] = this._row.get_preferred_width(-1);
         const [, natH] = this._row.get_preferred_height(natW);
         const w = Math.max(1, Math.round(natW));
         const h = Math.max(1, Math.round(natH));
+        const {edgeMargin} = this._metrics;
         const pos = this._position;
+        const always = this._visibilityMode === 'always';
+        this._row.x_align = always && pos === 'left' ? Clutter.ActorAlign.END
+            : always && pos === 'right' ? Clutter.ActorAlign.START : Clutter.ActorAlign.CENTER;
+        this._row.y_align = always && pos === 'bottom' ? Clutter.ActorAlign.START : Clutter.ActorAlign.CENTER;
         const panelH = this._monitorIndex === Main.layoutManager.primaryIndex
             ? Math.round(Main.layoutManager.panelBox?.height || 0)
             : 0;
@@ -971,36 +868,30 @@ export class DockBar {
         let chromeW = w;
         let chromeH = h;
         if (pos === 'left') {
-            x = monitor.x + EDGE_MARGIN;
+            x = monitor.x + edgeMargin;
             y = monitor.y + panelH + Math.round((monitor.height - panelH - h) / 2);
             if (this._visibilityMode === 'always') {
                 x = monitor.x;
-                chromeW = w + EDGE_MARGIN;
-                this._row.set_style(`margin-left: ${EDGE_MARGIN}px;`);
-            } else {
-                this._row.set_style(null);
+                chromeW = w + edgeMargin;
+
             }
             this._edgeTrigger.set_position(monitor.x, monitor.y + panelH);
             this._edgeTrigger.set_size(EDGE_TRIGGER_THICKNESS, Math.max(1, monitor.height - panelH));
         } else if (pos === 'right') {
-            x = monitor.x + monitor.width - w - EDGE_MARGIN;
+            x = monitor.x + monitor.width - w - edgeMargin;
             y = monitor.y + panelH + Math.round((monitor.height - panelH - h) / 2);
             if (this._visibilityMode === 'always') {
-                chromeW = w + EDGE_MARGIN;
-                this._row.set_style(`margin-right: ${EDGE_MARGIN}px;`);
-            } else {
-                this._row.set_style(null);
+                chromeW = w + edgeMargin;
+
             }
             this._edgeTrigger.set_position(monitor.x + monitor.width - EDGE_TRIGGER_THICKNESS, monitor.y + panelH);
             this._edgeTrigger.set_size(EDGE_TRIGGER_THICKNESS, Math.max(1, monitor.height - panelH));
         } else {
             x = monitor.x + Math.round((monitor.width - w) / 2);
-            y = monitor.y + monitor.height - h - EDGE_MARGIN;
+            y = monitor.y + monitor.height - h - edgeMargin;
             if (this._visibilityMode === 'always') {
-                chromeH = h + EDGE_MARGIN;
-                this._row.set_style(`margin-bottom: ${EDGE_MARGIN}px;`);
-            } else {
-                this._row.set_style(null);
+                chromeH = h + edgeMargin;
+
             }
             this._edgeTrigger.set_position(monitor.x, monitor.y + monitor.height - EDGE_TRIGGER_THICKNESS);
             this._edgeTrigger.set_size(monitor.width, EDGE_TRIGGER_THICKNESS);
@@ -1090,8 +981,9 @@ export class DockBar {
             return;
         this._revealed = show;
 
+        const {edgeMargin} = this._metrics;
         const pos = this._position;
-        const dist = (this._isVertical ? (this._restingRect.width || 64) : (this._restingRect.height || 64)) + EDGE_MARGIN + 10;
+        const dist = (this._isVertical ? (this._restingRect.width || 64) : (this._restingRect.height || 64)) + edgeMargin + 10;
         const hiddenTx = pos === 'left' ? -dist : (pos === 'right' ? dist : 0);
         const hiddenTy = pos === 'bottom' ? dist : 0;
 

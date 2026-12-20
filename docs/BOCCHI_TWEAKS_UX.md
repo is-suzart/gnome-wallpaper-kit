@@ -63,3 +63,55 @@ simuladas.
 
 - [Navegação, busca e páginas do Bocchi Tweaks](previews/bocchi-tweaks-navegacao.html)
 - [Alternativas de moldura de janela](previews/molduras-bocchi.html)
+
+## Progresso da implementação
+
+A página **Fontes** já oferece os três papéis de fonte, tamanho e escala do
+texto, prévia e restauração limitada às quatro chaves da página. Ela acompanha
+alterações externas em GSettings. Abra com `bocchi-tweaks --tab fonts` ou
+`--tab fontes`. Os módulos em `app/fonts_*.py` separam persistência, prévia
+e interface, com menos de 200 linhas em cada arquivo.
+
+A página **Janelas** reúne moldura, espessura do contorno, estilo e posição
+dos botões — controles extraídos de Aparência para `app/window_frame_controls.py`,
+sem duplicação — e o comportamento em `org.gnome.mutter`
+(`center-new-windows`, `attach-modal-dialogs`) e
+`org.gnome.desktop.wm.preferences` (`action-double-click-titlebar`). Cada chave
+lê o schema antes de usar, fica somente leitura quando indisponível ou não
+gravável, acompanha alterações externas e **Restaurar padrões** afeta apenas o
+grupo da página. Nenhuma chave de encaixe é escrita: o Tiling Shell continua
+dono do tiling.
+
+A **navegação lateral** agrupada (Personalização, Bocchi Box, Sistema e Meu
+perfil no fim) substitui as abas. Em janela estreita, um seletor mantém os
+mesmos grupos e rótulos, com `Adw.OverlaySplitView` quando disponível e
+um breakpoint de largura no Libadwaita. Início e Cores permanecem acessíveis
+na navegação para preservar os fluxos existentes. As rotas antigas continuam
+valendo por alias: `bocchi-tweaks --tab cores|apps|perfil|home|fontes|janelas`.
+
+A **busca global** (`Ctrl+K`, setas, `Enter`, `Esc`) indexa páginas, controles
+e painéis do GNOME, com sinônimos normalizados sem acento. Um resultado interno
+abre a página, destaca e rola até o controle; um resultado externo identifica o
+GNOME e abre o painel real com `gnome-control-center`. `escala` encontra
+**Escala do texto** (Fontes) e **Tela** (Configurações do GNOME).
+
+A seção **Sistema** abre Tela, Som, Energia, Teclado, Mouse, Notificações, Wi-Fi
+e Bluetooth nos painéis do GNOME, mantendo a página dentro do Bocchi Tweaks.
+Módulos novos: `app/windows_settings.py`, `app/window_frame_controls.py`,
+`app/windows_page.py`, `app/nav_routes.py`, `app/nav_sidebar.py`,
+`app/search_ui.py`, `app/system_page.py`, `app/window_style_state.py`,
+`app/navigation_style.py` e `app/search_catalog.py`, todos com menos de 200 linhas.
+A busca também indexa os títulos dos controles Bento das páginas existentes.
+
+A restauração de Janelas inclui moldura e botões. As alterações externas do
+layout de botões e do arquivo de estilo são acompanhadas, inclusive após
+substituições atômicas do arquivo. Valores locais pendentes são preservados.
+
+### Verificação
+
+Os testes em memória cobrem restauração limitada ao grupo, preservação do
+encaixe, padrões do schema, aliases e alterações atômicas do estilo.
+Execute `GSETTINGS_BACKEND=memory python3 -m unittest discover -s tests -v`.
+No GNOME isolado foram verificados navegação estreita e larga, busca com
+teclado, rolagem e destaque do controle, alterações externas, reutilização
+da janela e abertura do painel Tela do GNOME.

@@ -18,24 +18,22 @@
     margin: 0;
 }
 
+/* Padding and spacing are applied at runtime from dock-padding / item-spacing. */
 .bd-capsule-h {
     border-radius: 20px;
-    padding: 5px 8px;
-    spacing: 4px;
+    padding: 8px;
+    spacing: 8px;
 }
 
 .bd-capsule-v {
     border-radius: 20px;
-    padding: 8px 5px;
-    spacing: 4px;
+    padding: 8px;
+    spacing: 8px;
 }
 
-.bd-apps-h {
-    spacing: 2px;
-}
-
+.bd-apps-h,
 .bd-apps-v {
-    spacing: 2px;
+    spacing: 4px;
 }
 
 .bd-item-btn {
@@ -64,22 +62,27 @@
     border-radius: 13px;
     padding: 0;
     margin: 0;
+    background-color: transparent;
+    border: none;
     transition-duration: 150ms;
 }
 
 /* Live Contextual Media Slot (Embedded & Companion Capsule) */
-.bd-media-embedded-h {
+/* Compact embedded slot: lives inside the dock surface, no own background/outline. */
+.bd-media-compact-h {
     border-radius: 13px;
-    padding: 4px 6px 4px 5px;
-    spacing: 7px;
-    margin-left: 4px;
+    padding: 0;
+    spacing: 6px;
+    background-color: transparent;
+    border: none;
 }
 
-.bd-media-embedded-v {
+.bd-media-compact-v {
     border-radius: 13px;
-    padding: 5px 4px;
-    spacing: 5px;
-    margin-top: 4px;
+    padding: 0;
+    spacing: 4px;
+    background-color: transparent;
+    border: none;
 }
 
 .bd-media-capsule-h {
@@ -97,7 +100,6 @@
 .bd-media-art {
     border-radius: 10px;
     background-size: cover;
-    background-position: center;
 }
 
 .bd-media-info-btn {
