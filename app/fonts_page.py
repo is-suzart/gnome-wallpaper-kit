@@ -6,6 +6,7 @@ preview. The page reads and writes GSettings only through `FontsSettings`.
 
 from gi.repository import Adw, Gtk
 
+from bocchi_grouped_list import BentoPreferencesGroup
 from fonts_preview import FontsPreview
 from fonts_settings import (
     FONT_KEYS, MAX_SCALE, MIN_SCALE, SCALE_KEY, FontsSettings,
@@ -44,18 +45,14 @@ class FontsPage(Gtk.Box):
         content.append(reset)
         self.append(card)
 
-        card, content = window._make_card(spacing=12)
-        group = Adw.PreferencesGroup(title="Tipografia")
+        group = BentoPreferencesGroup(title="Tipografia")
         for key, row_title, row_subtitle in ROWS:
             group.add(self._build_font_row(key, row_title, row_subtitle))
-        content.append(group)
-        self.append(card)
+        self.append(group)
 
-        card, content = window._make_card(spacing=12)
-        scale_group = Adw.PreferencesGroup()
+        scale_group = BentoPreferencesGroup()
         scale_group.add(self._build_scale_row())
-        content.append(scale_group)
-        self.append(card)
+        self.append(scale_group)
 
         card, content = window._make_card(spacing=12)
         preview_title = Gtk.Label(label="Prévia ao vivo", xalign=0)

@@ -21,6 +21,19 @@ Eles recebem a aba selecionada e movem uma única pílula atrás da faixa de
 abas, deixando a navegação e o conteúdo a cargo de cada app. O tempo de
 animação vem de `components/motion.rs` e segue o Overview do Island.
 
+## Listas de navegação
+
+`components/bocchi_grouped_list.py` oferece `GroupedList` e `ListGroup` para
+aplicativos GTK4 em Python. Crie cada grupo com um título e use
+`add_destination(título, descrição, ícone, callback)` para adicionar linhas
+acionáveis por mouse ou teclado. Passe os grupos a `GroupedList.add_column`
+na ordem de leitura. As colunas empilham em janelas estreitas. O componente
+usa a paleta semântica do app pelo CSS GTK4 compartilhado.
+
+`BentoPreferencesGroup` recebe linhas nativas do Libadwaita, como
+`Adw.SwitchRow`, `Adw.ComboRow` e `Adw.ExpanderRow`. Para resultados
+selecionáveis em uma `Gtk.ListBox`, use `bocchi-card` e `bocchi-results-list`.
+
 ## Vidro fosco e recorte arredondado (GNOME Shell)
 
 - `components/shell/roundedClip.js` (`RoundedClipEffect`): efeito GLSL SDF para recorte arredondado anti-aliased em atores Clutter (onde `border-radius` do St não recorta filhos nem efeitos).

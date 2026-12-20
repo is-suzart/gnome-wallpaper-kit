@@ -3,7 +3,7 @@
 The sidebar groups, the stable `--tab` routes with their aliases and the search
 terms live here so navigation, search and the Sistema page share one registry.
 Search normalises accents and case, so `escala` finds both **Escala do texto**
-(Fontes) and **Tela** (Configurações do GNOME).
+(Fontes) and **Tela** (Sistema).
 """
 
 import shutil
@@ -47,14 +47,14 @@ ROUTE_ALIASES = {
     "perfil": "profile", "profile": "profile",
 }
 
-# (panel id of gnome-control-center, label, icon, search terms)
-EXTERNAL_PANELS = (
+# (system page key and GNOME panel id, label, icon, search terms)
+SYSTEM_PANELS = (
     ("display", "Tela", "video-display-symbolic",
-     ("tela", "monitor", "resolucao", "escala", "zoom", "brilho", "luz noturna", "display")),
+     ("tela", "monitor", "resolucao", "escala", "luz noturna", "display")),
     ("sound", "Som", "audio-volume-high-symbolic", ("som", "audio", "volume", "saida", "microfone")),
-    ("power", "Energia", "battery-symbolic", ("energia", "bateria", "suspensao", "desligar")),
+    ("power", "Energia", "battery-symbolic", ("energia", "bateria", "suspensao")),
     ("keyboard", "Teclado", "input-keyboard-symbolic", ("teclado", "atalho", "layout", "tecla")),
-    ("mouse", "Mouse", "input-mouse-symbolic", ("mouse", "rato", "ponteiro", "touchpad", "rolagem")),
+    ("mouse", "Mouse e touchpad", "input-mouse-symbolic", ("mouse", "rato", "ponteiro", "touchpad", "rolagem")),
     ("notifications", "Notificações", "preferences-system-notifications-symbolic",
      ("notificacoes", "alerta", "nao perturbe", "avisos")),
     ("wifi", "Wi-Fi", "network-wireless-symbolic", ("wifi", "rede", "wireless", "internet")),
@@ -96,12 +96,12 @@ class SearchIndex:
             self.register(f"page:{key}", label, "Página do Bocchi Tweaks", page=key,
                           terms=("pagina", "bocchi tweaks"))
 
-    def register(self, key, title, subtitle="", *, page=None, widget=None, panel=None, terms=()):
+    def register(self, key, title, subtitle="", *, page=None, widget=None, panel=None, terms=(), activate=None):
         """Add or replace one entry; `page` navigates, `panel` opens GNOME."""
         haystack = " ".join([title, subtitle, " ".join(terms), page or "", panel or ""])
         self._entries[key] = {
             "id": key, "title": title, "subtitle": subtitle, "page": page,
-            "widget": widget, "panel": panel, "terms": tuple(terms),
+            "widget": widget, "panel": panel, "terms": tuple(terms), "activate": activate,
             "_hay": normalize(haystack), "_title": normalize(title),
             "_terms": normalize(" ".join(terms)), "_order": self._order,
         }

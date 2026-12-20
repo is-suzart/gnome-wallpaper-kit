@@ -15,8 +15,5 @@ button.bocchi-nav-btn.active {{
   background: alpha({accent}, .22); color: {foreground}; font-weight: 700;
 }}
 button.bocchi-nav-btn:focus-visible {{ outline: 2px solid {accent}; }}
-.bocchi-search-results {{ background: transparent; }}
-.bocchi-search-results > row {{ border-radius: 10px; padding: 8px 10px; }}
-.bocchi-search-results > row:selected {{ background: alpha({accent}, .22); }}
 .bocchi-tweaks-win .bocchi-search-hit {{ outline: 2px solid {accent}; outline-offset: 3px; }}
 """

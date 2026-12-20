@@ -4,6 +4,8 @@
 servir como ponto de entrada para as Configurações do GNOME. A aplicação
 continua a usar os componentes e a paleta do Bocchi Material.
 
+- [Plano para substituir as Configurações do GNOME](BOCCHI_TWEAKS_SYSTEM_ROADMAP.md)
+
 ## Organização da janela
 
 A barra lateral substitui as abas horizontais do cabeçalho. O cabeçalho mantém
@@ -14,14 +16,14 @@ janela estreita, o seletor de páginas mantém os mesmos grupos e rótulos.
 | --- | --- |
 | Personalização | **Aparência** reúne cores, temas e painel. **Fontes** reúne tipografia e escala do texto. **Janelas** reúne moldura, botões e comportamento. **Carrossel** reúne wallpapers, favoritos e tela de login. |
 | Bocchi Box | **Módulos** reúne recursos do Shell e seus atalhos. **Integrações** reúne os apps que acompanham a paleta. |
-| Sistema | Abre painéis das Configurações do GNOME, como Tela, Som, Energia, Teclado, Mouse, Notificações, Wi-Fi e Bluetooth. |
+| Sistema | Reúne Tela, Som, Energia, Teclado, Mouse e touchpad, Notificações, Wi-Fi e Bluetooth. |
 | Meu perfil | Fica no fim da navegação. O avatar do menu rápido continua a levar à página da conta. |
 
 ## Busca e fluxos
 
 - **Buscar um ajuste.** A busca aceita palavras do rótulo e sinônimos. Digitar
-  `escala` mostra **Escala do texto**, em Fontes, e **Tela**, nas Configurações
-  do GNOME. Um resultado interno abre a página e destaca o controle. Um
+  `escala` encontra **Escala do texto** em Fontes e **Monitores** em Sistema.
+  Um resultado interno abre a página e destaca o controle. Um
   resultado externo identifica o GNOME e abre o painel de destino. A busca
   deve funcionar por teclado, com `Ctrl+K`, setas, `Enter` e `Esc`.
 - **Ajustar fontes.** A página oferece fontes de interface, documentos e
@@ -32,8 +34,7 @@ janela estreita, o seletor de páginas mantém os mesmos grupos e rótulos.
   **Contorno**. Os controles de comportamento incluem centralizar novas
   janelas, anexar diálogos e escolher a ação de duplo clique no título.
 - **Abrir um painel do GNOME.** A seção Sistema usa o nome do painel e o ícone
-  de saída. Por exemplo, **Luz noturna** leva a **Tela**. O botão abre o destino
-  na hora. O diálogo do protótipo apenas representa essa passagem.
+  de saída. Por exemplo, **Adicionar uma rede** abre as opções de Wi-Fi do GNOME.
 
 ## Implementação em etapas
 
@@ -48,8 +49,8 @@ janela estreita, o seletor de páginas mantém os mesmos grupos e rótulos.
    Abas existentes, como Cores e Apps, devem continuar acessíveis pelos
    atalhos que já as abrem.
 3. **Evoluir pelo uso.** Incorporar controles do GNOME diretamente ao Bocchi
-   quando houver ganho claro de uso. Acesso a rede, contas e monitores
-   continua nos painéis correspondentes do GNOME nesta proposta.
+   quando houver ganho claro de uso. Os ajustes avançados continuam acessíveis
+   dentro do painel correspondente em Sistema.
 
 Para validar a navegação, testar a busca de teclado, a ida direta ao ajuste,
 a abertura de um painel externo, a volta ao Bocchi com a página em que o
@@ -93,15 +94,28 @@ A **busca global** (`Ctrl+K`, setas, `Enter`, `Esc`) indexa páginas, controles
 e painéis do GNOME, com sinônimos normalizados sem acento. Um resultado interno
 abre a página, destaca e rola até o controle; um resultado externo identifica o
 GNOME e abre o painel real com `gnome-control-center`. `escala` encontra
-**Escala do texto** (Fontes) e **Tela** (Configurações do GNOME).
+**Escala do texto** (Fontes) e **Monitores** (Sistema).
 
-A seção **Sistema** abre Tela, Som, Energia, Teclado, Mouse, Notificações, Wi-Fi
-e Bluetooth nos painéis do GNOME, mantendo a página dentro do Bocchi Tweaks.
-Módulos novos: `app/windows_settings.py`, `app/window_frame_controls.py`,
-`app/windows_page.py`, `app/nav_routes.py`, `app/nav_sidebar.py`,
-`app/search_ui.py`, `app/system_page.py`, `app/window_style_state.py`,
-`app/navigation_style.py` e `app/search_catalog.py`, todos com menos de 200 linhas.
-A busca também indexa os títulos dos controles Bento das páginas existentes.
+Em **Sistema**, Tela mostra os monitores detectados e permite ajustar a Luz
+noturna. Som controla o dispositivo, o volume e o mudo da entrada e da saída.
+Energia oferece os perfis disponíveis, opções de economia e suspensão automática.
+
+**Teclado** cobre repetição, cursor piscante e NumLock. **Mouse e touchpad**
+reúne velocidade, botão primário, cliques e rolagem. **Notificações** oferece
+Não perturbe, opções da tela bloqueada e preferências dos aplicativos que já
+enviaram notificações. **Wi-Fi** controla o rádio, lista redes próximas e
+conecta ou desconecta perfis salvos. **Bluetooth** controla os adaptadores e
+conecta ou desconecta dispositivos pareados.
+
+Leiautes e atalhos de teclado, configuração avançada de monitores, adição de
+redes Wi-Fi e pareamento de novos dispositivos continuam acessíveis nas
+Configurações do GNOME. Som usa `pactl`, Wi-Fi usa o NetworkManager e Bluetooth
+usa o BlueZ. Os componentes de preferências usados pelos painéis GTK em Python
+ficam em `shared/bento/components/bocchi_settings.py`.
+
+Cards, grades e controles lado a lado se reorganizam conforme o espaço
+disponível. Em Cores, os horários de dia e noite podem ocupar linhas
+separadas. O cabeçalho mantém os botões da janela ao exibir o seletor de páginas.
 
 A restauração de Janelas inclui moldura e botões. As alterações externas do
 layout de botões e do arquivo de estilo são acompanhadas, inclusive após
@@ -114,4 +128,4 @@ encaixe, padrões do schema, aliases e alterações atômicas do estilo.
 Execute `GSETTINGS_BACKEND=memory python3 -m unittest discover -s tests -v`.
 No GNOME isolado foram verificados navegação estreita e larga, busca com
 teclado, rolagem e destaque do controle, alterações externas, reutilização
-da janela e abertura do painel Tela do GNOME.
+da janela.

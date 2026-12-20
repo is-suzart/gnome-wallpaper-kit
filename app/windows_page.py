@@ -9,6 +9,7 @@ writes snapping or tiling keys.
 
 from gi.repository import Adw, Gtk
 
+from bocchi_grouped_list import BentoPreferencesGroup
 from window_frame_controls import build_window_frame_card
 from window_style_state import WindowStyleState
 from windows_settings import (
@@ -52,20 +53,13 @@ class WindowsPage(Gtk.Box):
         self.append(card)
 
     def _build_behaviour(self):
-        card, content = self.window._make_card(spacing=12)
-        group = Adw.PreferencesGroup(title="Comportamento")
+        group = BentoPreferencesGroup(title="Comportamento")
         for key in (CENTER_KEY, ATTACH_KEY):
             group.add(self._build_switch_row(key))
         group.add(self._build_double_click_row())
-        content.append(group)
         if tiling_shell_enabled():
-            note = Gtk.Label(
-                label="O encaixe de janelas continua com o Tiling Shell; esta página não o altera.",
-                xalign=0, wrap=True,
-            )
-            note.add_css_class("bocchi-sub")
-            content.append(note)
-        self.append(card)
+            group.set_description("O encaixe de janelas continua com o Tiling Shell.")
+        self.append(group)
 
     def _build_switch_row(self, key):
         title, subtitle = KEY_LABELS[key]

@@ -6,6 +6,8 @@ from tempfile import TemporaryDirectory
 
 from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, Gtk
 
+from bocchi_grouped_list import BentoPreferencesGroup
+
 ACCOUNTS = "org.freedesktop.Accounts"
 USER = f"{ACCOUNTS}.User"
 PROPERTIES = "org.freedesktop.DBus.Properties"
@@ -124,8 +126,7 @@ class ProfilePage(Gtk.Box):
         content.append(heading)
         self.append(card)
 
-        card, content = window._make_card(spacing=12)
-        account = Adw.PreferencesGroup(title="Conta do GNOME")
+        account = BentoPreferencesGroup(title="Conta do GNOME")
         self.name = Adw.EntryRow(title="Nome de exibição")
         self.save_name = window._make_pill_button(
             "Salvar nome", primary=True, on_click=lambda *_: self._save_name(),
@@ -135,23 +136,18 @@ class ProfilePage(Gtk.Box):
         self.name.connect("changed", lambda *_: self._sync_controls())
         self.name.connect("entry-activated", lambda *_: self._save_name())
         account.add(self.name)
-        content.append(account)
-        self.account_status = Gtk.Label(xalign=0, wrap=True)
-        self.account_status.add_css_class("bocchi-sub")
-        content.append(self.account_status)
-        self.append(card)
+        self._account_group = account
+        self.append(account)
 
         settings = window.box_settings
         if settings is not None and settings.props.settings_schema.has_key(AVATAR_KEY):
-            card, content = window._make_card()
-            group = Adw.PreferencesGroup(title="Configurações rápidas")
+            group = BentoPreferencesGroup(title="Configurações rápidas")
             row = Adw.SwitchRow(
                 title="Mostrar foto da conta", subtitle="Clique na foto para abrir Meu perfil",
             )
             settings.bind(AVATAR_KEY, row, "active", Gio.SettingsBindFlags.DEFAULT)
             group.add(row)
-            content.append(group)
-            self.append(card)
+            self.append(group)
 
         self._sync_controls()
         self.connect("map", self._connect_account)
@@ -168,7 +164,7 @@ class ProfilePage(Gtk.Box):
             self._refresh()
         elif not self._connecting:
             self._connecting = True
-            self.account_status.set_label("Carregando perfil…")
+            self._account_group.set_description("Carregando perfil…")
             Gio.bus_get(Gio.BusType.SYSTEM, None, self._bus_ready)
 
     def _bus_ready(self, _source, result):
@@ -237,8 +233,8 @@ class ProfilePage(Gtk.Box):
             except GLib.Error:
                 photo = None
             self.avatar.set_custom_image(Gdk.Texture.new_for_pixbuf(photo) if photo else None)
-            self.account_status.set_label("")
-            self.account_status.set_visible(False)
+            self._account_group.set_description("")
+            self._account_group.set_tooltip_text(None)
             self._sync_controls()
         if self._refresh_pending:
             self._refresh_pending = False
@@ -248,9 +244,8 @@ class ProfilePage(Gtk.Box):
         self._connecting = False
         self._real_name = None
         self._sync_controls()
-        self.account_status.set_visible(True)
-        self.account_status.set_label("Não foi possível carregar a conta do GNOME.")
-        self.account_status.set_tooltip_text(error.message)
+        self._account_group.set_description("Não foi possível carregar a conta do GNOME.")
+        self._account_group.set_tooltip_text(error.message)
 
     def _save_name(self):
         if self.save_name.get_sensitive():

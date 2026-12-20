@@ -5,8 +5,9 @@ and highlights the control; an external result identifies the GNOME Settings and
 opens the real panel through `gnome-control-center`.
 """
 
-from gi.repository import Gdk, GLib, Gtk
+from gi.repository import Gdk, GLib, Gtk, Pango
 
+from bocchi_grouped_list import list_icon
 from nav_routes import open_external_panel
 
 CSS = b".bocchi-search-hit { outline: 2px solid currentColor; outline-offset: 4px; }"
@@ -59,6 +60,9 @@ def reveal(window, item):
     """Open the page of an internal result and highlight its control."""
     if item.get("page"):
         window.open_route(item["page"])
+    activate = item.get("activate")
+    if activate is not None:
+        activate()
     widget = item.get("widget")
     if widget is not None:
         GLib.timeout_add(120, _highlight, widget)
@@ -102,7 +106,8 @@ class SearchDialog:
         self.empty.add_css_class("bocchi-sub")
         box.append(self.empty)
         self.list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
-        self.list.add_css_class("bocchi-search-results")
+        self.list.add_css_class("bocchi-card")
+        self.list.add_css_class("bocchi-results-list")
         self.list.connect("row-activated", lambda *_a: self._activate_selected())
         scroller = Gtk.ScrolledWindow(child=self.list, vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
         box.append(scroller)
@@ -120,14 +125,14 @@ class SearchDialog:
     def _row(self, item):
         row = Gtk.ListBoxRow()
         box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        icon = Gtk.Image.new_from_icon_name(
-            "preferences-system-symbolic" if item.get("panel") else "go-next-symbolic")
-        icon.set_pixel_size(16)
-        text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1, hexpand=True)
-        text.append(Gtk.Label(label=item["title"], xalign=0))
+        icon = list_icon("preferences-system-symbolic" if item.get("panel") else "go-next-symbolic")
+        text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True, valign=Gtk.Align.CENTER)
+        title = Gtk.Label(label=item["title"], xalign=0, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR)
+        title.add_css_class("bocchi-list-title")
+        text.append(title)
         if item.get("subtitle"):
-            sub = Gtk.Label(label=item["subtitle"], xalign=0)
-            sub.add_css_class("bocchi-sub")
+            sub = Gtk.Label(label=item["subtitle"], xalign=0, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR)
+            sub.add_css_class("bocchi-list-subtitle")
             text.append(sub)
         origin = Gtk.Label(label="GNOME" if item.get("panel") else "Bocchi Tweaks")
         origin.add_css_class("bocchi-sub")
@@ -143,6 +148,7 @@ class SearchDialog:
         self._results = self.window.search_index.search(self.entry.get_text())
         for item in self._results:
             self.list.append(self._row(item))
+        self.list.set_visible(bool(self._results))
         self.empty.set_visible(not self._results)
         self.empty.set_label("Nenhum ajuste encontrado" if self.entry.get_text().strip()
                              else "Digite para buscar ajustes")

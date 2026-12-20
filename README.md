@@ -29,6 +29,7 @@ Setup completo e modular de **tema dinâmico OKLCH (`Bocchi-Material` + `Bocchi-
   - `tilingshell` (Tiling Shell — borda dinâmica seguindo o wallpaper)
   - `appindicatorsupport` (Ícones na bandeja)
   - *Opcionais no wizard:* `nowplaying` e `just-perfection`.
+- **Sistema** no Bocchi Tweaks reúne ajustes de tela, som, energia, teclado, mouse, touchpad e notificações. Também controla redes Wi-Fi salvas pelo NetworkManager e dispositivos pareados pelo BlueZ.
 - **Meu perfil** no Bocchi Tweaks permite editar o nome de exibição e recortar a foto da conta do GNOME. A foto nas Configurações rápidas abre essa página e substitui o módulo externo `quick-settings-avatar`.
 - **CLI `wallpaper-style`**: troque qualquer variação depois de instalado em segundos.
 

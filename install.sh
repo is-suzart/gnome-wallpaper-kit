@@ -297,6 +297,7 @@ check_dependencies() {
   python3 -c "import cairo, gi; gi.require_version('GdkPixbuf', '2.0'); gi.require_version('Gtk', '4.0'); gi.require_version('Adw', '1'); from gi.repository import Adw, GdkPixbuf, Gio, GLib, Gtk" 2>/dev/null || missing+=("python-gobject" "python-cairo" "gdk-pixbuf2" "gtk4" "libadwaita")
   command -v glib-compile-schemas >/dev/null 2>&1 || missing+=("glib2")
   command -v dconf >/dev/null 2>&1 || missing+=("dconf")
+  command -v pactl >/dev/null 2>&1 || missing+=("libpulse")
   command -v curl >/dev/null 2>&1 || missing+=("curl")
   command -v gnome-extensions >/dev/null 2>&1 || missing+=("gnome-shell")
 
@@ -371,7 +372,9 @@ install_local_assets() {
   install -m 0644 "$ROOT/app/fonts_settings.py" "$ROOT/app/fonts_preview.py" "$ROOT/app/fonts_page.py" "$DATA_HOME/bocchi-tweaks/"
   install -m 0644 "$ROOT/app/window_style_state.py" "$ROOT/app/windows_settings.py" "$ROOT/app/window_frame_controls.py" "$ROOT/app/windows_page.py" "$DATA_HOME/bocchi-tweaks/"
   install -m 0644 "$ROOT/app/nav_routes.py" "$ROOT/app/nav_sidebar.py" "$ROOT/app/search_ui.py" "$ROOT/app/system_page.py" "$DATA_HOME/bocchi-tweaks/"
-  install -m 0644 "$ROOT/shared/bento/components/"{gtk.css,gtk_tab_indicator.py,bocchi_bento_motion.py} \
+  install -m 0644 "$ROOT/app/sound_page.py" "$ROOT/app/system_controls.py" "$DATA_HOME/bocchi-tweaks/"
+  install -m 0644 "$ROOT/app/"{input_page,notifications_page,wifi_page,bluetooth_page}.py "$DATA_HOME/bocchi-tweaks/"
+  install -m 0644 "$ROOT/shared/bento/components/"{gtk.css,gtk_tab_indicator.py,bocchi_bento_motion.py,bocchi_settings.py,bocchi_grouped_list.py} \
     "$DATA_HOME/bocchi-bento/"
   mkdir -p "$DATA_HOME/applications" "$DATA_HOME/icons/hicolor/scalable/apps"
   install -m 0644 "$ROOT/app/com.bocchi.Tweaks.desktop" "$DATA_HOME/applications/com.bocchi.Tweaks.desktop"

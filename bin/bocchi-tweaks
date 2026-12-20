@@ -765,42 +765,6 @@ class DesktopPreview(Gtk.DrawingArea):
             cr.fill()
 
 
-class DottedTimeConnector(Gtk.DrawingArea):
-    """Dotted sun-to-moon connector between the Day and Night time inputs."""
-
-    __gtype_name__ = "BocchiDottedTimeConnector"
-
-    def __init__(self):
-        super().__init__()
-        self.set_content_height(22)
-        self.set_content_width(48)
-        self.set_hexpand(True)
-        self.set_valign(Gtk.Align.CENTER)
-        self.set_draw_func(self._draw)
-
-    def _draw(self, _area, cr, width, height):
-        if width < 16:
-            return
-        cy = height / 2.0
-        step = 10.0
-        pad = 5.0
-        span = max(1.0, width - 2 * pad)
-        count = max(3, int(span // step) + 1)
-        actual_step = span / max(1, count - 1)
-        r_sun, g_sun, b_sun = (0.957, 0.827, 0.369)
-        r_moon, g_moon, b_moon = (0.510, 0.737, 0.906)
-        for i in range(count):
-            t = i / max(1, count - 1)
-            x = pad + i * actual_step
-            r = r_sun + (r_moon - r_sun) * t
-            g = g_sun + (g_moon - g_sun) * t
-            b = b_sun + (b_moon - b_sun) * t
-            radius = 2.4 if i in (0, count - 1) else 1.8
-            cr.arc(x, cy, radius, 0, math.tau)
-            cr.set_source_rgba(r, g, b, 0.85)
-            cr.fill()
-
-
 class ColorDot(Gtk.DrawingArea):
     """Circular color dot used for wallpaper OKLCH seed pickers."""
 
@@ -838,6 +802,86 @@ def set_margins(widget, top=0, bottom=0, start=0, end=0):
     widget.set_margin_start(start)
     widget.set_margin_end(end)
     return widget
+
+
+# Content-width thresholds (px) used to reflow pages without recreating widgets.
+BREAK_COMPACT = 880   # below: side-by-side rows stack and wide grids lose a column
+BREAK_SINGLE = 530    # below: multi-column grids collapse to a single column
+
+
+class AdaptiveLayout:
+    """Reflow a page by its allocated width, keeping the same widgets and state.
+
+    Rows switch between horizontal and vertical and grids re-attach their own
+    children with another column count, so no widget is recreated and no control
+    loses its state. The focused widget is restored after a grid reflow.
+    """
+
+    def __init__(self, window):
+        self.window = window
+        self._rules = []
+        self._width = -1
+        window._adaptive_layouts.append(self)
+
+    def grid(self, grid, wide, *, compact=None, threshold=BREAK_COMPACT):
+        items = []
+        child = grid.get_first_child()
+        while child is not None:
+            items.append(child)
+            child = child.get_next_sibling()
+        state = {"cols": wide}
+
+        def apply(width):
+            cols = wide if width >= threshold else (compact or wide)
+            if width < BREAK_SINGLE:
+                cols = 1
+            if cols == state["cols"]:
+                return
+            state["cols"] = cols
+            focus = self.window.get_focus()
+            restore_focus = focus is not None and focus.is_ancestor(grid)
+            for child in items:
+                grid.remove(child)
+            for idx, child in enumerate(items):
+                grid.attach(child, idx % cols, idx // cols, 1, 1)
+            if restore_focus:
+                focus.grab_focus()
+
+        self._rules.append(apply)
+        self._width = -1
+        return grid
+
+    def row(self, box, *, threshold=BREAK_COMPACT):
+        """Stack `box` vertically while the content is narrower than `threshold`."""
+        state = {"stacked": None, "hexpand": {}}
+        homogeneous = box.get_homogeneous()
+
+        def apply(width):
+            stacked = width < threshold
+            if stacked == state["stacked"]:
+                return
+            state["stacked"] = stacked
+            box.set_orientation(Gtk.Orientation.VERTICAL if stacked else Gtk.Orientation.HORIZONTAL)
+            box.set_homogeneous(homogeneous and not stacked)
+            child = box.get_first_child()
+            while child is not None:
+                if stacked:
+                    state["hexpand"].setdefault(child, child.get_hexpand())
+                    child.set_hexpand(True)
+                elif child in state["hexpand"]:
+                    child.set_hexpand(state["hexpand"][child])
+                child = child.get_next_sibling()
+
+        self._rules.append(apply)
+        self._width = -1
+        return box
+
+    def refresh(self, width):
+        if width == self._width:
+            return
+        self._width = width
+        for rule in self._rules:
+            rule(width)
 
 
 class BocchiTweaksWindow(Adw.ApplicationWindow):
@@ -883,6 +927,8 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
         self._apply_timer = 0
         self._applying = False
         self._dirty = False
+        self._adaptive_layouts = []
+        self._layout_update = 0
 
         self._bento_css = (BENTO_DIR / "gtk.css").read_text(encoding="utf-8")
         self._palette_css = Gtk.CssProvider.new()
@@ -908,6 +954,7 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
         brand_text.append(make_label("Material Bento", "bocchi-brand-sub"))
         brand_box.append(brand_badge)
         brand_box.append(brand_text)
+        self._brand_text = brand_text
         header.pack_start(brand_box)
 
         # The sidebar replaces the horizontal tabs; search is reachable from any page.
@@ -951,6 +998,8 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
         self.stack.set_hhomogeneous(False)
         self.nav = NavContainer(self, self.stack)
         root.append(self.nav.widget)
+        self.connect("realize", self._watch_window_width)
+        self.nav.selector.connect("notify::visible", self._queue_layout)
 
         self.preview = DesktopPreview(lambda: (self.style, self.buttons))
         self.swatch_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8, homogeneous=True)
@@ -988,6 +1037,7 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
         register_existing_controls(self)
         self._sync_ui_from_state()
         self._select_tab("home", animate=False)
+        self._reflow_layout()
 
         # Watch live wallpaper & color-scheme changes
         self._bg_settings = Gio.Settings.new("org.gnome.desktop.background")
@@ -1367,6 +1417,29 @@ button.bocchi-seed-dot.active {{
     # ------------------------------------------------------------------
     # Reusable Bocchi Material Bento Primitives
     # ------------------------------------------------------------------
+    def _watch_window_width(self, *_args):
+        self.get_surface().connect("notify::width", self._queue_layout)
+        self._queue_layout()
+
+    def _queue_layout(self, *_args):
+        if not self._layout_update:
+            self._layout_update = GLib.idle_add(self._reflow_layout)
+
+    def _reflow_layout(self):
+        self._layout_update = 0
+        width = self.get_width() or self.get_default_size()[0]
+        narrow = self.nav.selector.get_visible()
+        self._brand_text.set_visible(not narrow)
+        page = self.stack.get_visible_child()
+        viewport_width = page.get_width() if page is not None else 0
+        if not viewport_width:
+            sidebar_width = 0 if narrow else (self.nav.sidebar.get_width() or 210)
+            viewport_width = width - sidebar_width
+        content_width = min(940, viewport_width) - 36
+        for layout in self._adaptive_layouts:
+            layout.refresh(content_width)
+        return GLib.SOURCE_REMOVE
+
     def _wrap_scroll(self, child):
         clamp = Adw.Clamp(maximum_size=940, tightening_threshold=740)
         set_margins(child, top=14, bottom=20, start=18, end=18)
@@ -1375,8 +1448,9 @@ button.bocchi-seed-dot.active {{
             child=clamp,
             vexpand=True,
             hexpand=True,
-            hscrollbar_policy=Gtk.PolicyType.NEVER,
+            hscrollbar_policy=Gtk.PolicyType.EXTERNAL,
         )
+        sc.get_hadjustment().connect("notify::page-size", self._queue_layout)
         return sc
 
     def _make_card(self, *, hero=False, spacing=10, pad=14):
@@ -1599,6 +1673,7 @@ button.bocchi-seed-dot.active {{
     # ------------------------------------------------------------------
     def _build_home_page(self):
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        adapt = AdaptiveLayout(self)
 
         # Optional first-run welcome banner
         if not (style_config_path().exists() or self.setup_marker.exists()):
@@ -1611,10 +1686,13 @@ button.bocchi-seed-dot.active {{
             brow.append(btxt)
             go_btn = self._make_pill_button("Configurar", primary=True, on_click=lambda *_: self._select_tab("apps"))
             dismiss_btn = self._make_pill_button("Agora não", on_click=lambda *_: (banner.set_visible(False), self._finish_setup()))
-            brow.append(dismiss_btn)
-            brow.append(go_btn)
+            actions = Gtk.Box(spacing=8)
+            actions.append(dismiss_btn)
+            actions.append(go_btn)
+            brow.append(actions)
             bi.append(brow)
             root.append(banner)
+            adapt.row(brow, threshold=BREAK_SINGLE)
 
         # Row 1: Asymmetric Hero Bento (7 / 5)
         row1 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12, hexpand=True)
@@ -1682,6 +1760,7 @@ button.bocchi-seed-dot.active {{
 
         row1.append(hero_card)
         root.append(row1)
+        adapt.row(row1)
 
         # Row 2: 4 Bento Presets (4-column grid)
         presets_grid = Gtk.Grid(column_spacing=10, row_spacing=10, column_homogeneous=True, hexpand=True)
@@ -1694,6 +1773,7 @@ button.bocchi-seed-dot.active {{
             self._preset_tiles[pid] = set_on
             presets_grid.attach(btn, idx, 0, 1, 1)
         root.append(presets_grid)
+        adapt.grid(presets_grid, 4, compact=2)
 
         # Row 3: Quick Bento Toggles 2x2
         quick_grid = Gtk.Grid(column_spacing=10, row_spacing=10, column_homogeneous=True, hexpand=True)
@@ -1725,6 +1805,7 @@ button.bocchi-seed-dot.active {{
         quick_grid.attach(t_dn, 0, 1, 1, 1)
         quick_grid.attach(t_barw, 1, 1, 1, 1)
         root.append(quick_grid)
+        adapt.grid(quick_grid, 2)
 
         return root
 
@@ -1733,6 +1814,7 @@ button.bocchi-seed-dot.active {{
     # ------------------------------------------------------------------
     def _build_colors_page(self):
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        adapt = AdaptiveLayout(self)
 
         # Row 1: OKLCH Seeds + Polarity + Intensity Bento Card
         int_card, ii = self._make_card(spacing=12, pad=14)
@@ -1742,14 +1824,17 @@ button.bocchi-seed-dot.active {{
         self.intensity_sub = make_label("Compare o croma OKLCH da cor principal usando o wallpaper atual.", "bocchi-sub", wrap=True)
         itxt.append(self.intensity_sub)
         ihdr.append(itxt)
-        ihdr.append(self._make_seed_picker())
+        palette_controls = Gtk.Box(spacing=10)
+        palette_controls.append(self._make_seed_picker())
         pol_seg, _ = self._make_seg_group(
             POLARITY_ITEMS, self.style["polarity"],
             lambda v: self._set_style_value("polarity", v),
             registry_key="polarity",
         )
-        ihdr.append(pol_seg)
+        palette_controls.append(pol_seg)
+        ihdr.append(palette_controls)
         ii.append(ihdr)
+        adapt.row(ihdr)
 
         int_grid = Gtk.Grid(column_spacing=10, row_spacing=10, column_homogeneous=True, hexpand=True)
         self._palette_choices["intensity"] = {}
@@ -1776,9 +1861,11 @@ button.bocchi-seed-dot.active {{
             int_grid.attach(btn, idx, 0, 1, 1)
         ii.append(int_grid)
         root.append(int_card)
+        adapt.grid(int_grid, 3, compact=2, threshold=610)
 
         # Row 2: 2-Column Split — Shell Color Style (left) + Day & Night Cycle (right)
         split = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12, hexpand=True)
+        adapt.row(split)
 
         # Left: Shell Color Styles
         styles_card, si = self._make_card(spacing=8, pad=14)
@@ -1824,23 +1911,29 @@ button.bocchi-seed-dot.active {{
         self.sched_mode_seg = mode_seg
         di.append(mode_seg)
 
-        # Sun [HH:MM] · · · [HH:MM] Moon
-        time_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6, hexpand=True)
+        time_box = Gtk.FlowBox(
+            selection_mode=Gtk.SelectionMode.NONE, min_children_per_line=1,
+            max_children_per_line=2, column_spacing=12, row_spacing=6,
+        )
         time_box.add_css_class("bocchi-time-box")
-        sun_ic = Gtk.Image.new_from_icon_name("weather-clear-symbolic")
-        sun_ic.set_pixel_size(18)
-        sun_ic.add_css_class("bocchi-sun-icon")
         self.spin_day_h = self._make_time_spin(23, sched["day_hour"], self._on_schedule_changed)
         self.spin_day_m = self._make_time_spin(59, sched["day_minute"], self._on_schedule_changed)
-        connector = DottedTimeConnector()
         self.spin_night_h = self._make_time_spin(23, sched["night_hour"], self._on_schedule_changed)
         self.spin_night_m = self._make_time_spin(59, sched["night_minute"], self._on_schedule_changed)
-        moon_ic = Gtk.Image.new_from_icon_name("weather-clear-night-symbolic")
-        moon_ic.set_pixel_size(18)
-        moon_ic.add_css_class("bocchi-moon-icon")
-        for w in (sun_ic, self.spin_day_h, Gtk.Label(label=":"), self.spin_day_m,
-                  connector, self.spin_night_h, Gtk.Label(label=":"), self.spin_night_m, moon_ic):
-            time_box.append(w)
+        for name, hour, minute, icon, css in (
+            ("Dia", self.spin_day_h, self.spin_day_m, "weather-clear-symbolic", "bocchi-sun-icon"),
+            ("Noite", self.spin_night_h, self.spin_night_m, "weather-clear-night-symbolic", "bocchi-moon-icon"),
+        ):
+            period = Gtk.Box(spacing=6, halign=Gtk.Align.CENTER)
+            symbol = Gtk.Image.new_from_icon_name(icon)
+            symbol.set_pixel_size(18)
+            symbol.add_css_class(css)
+            hour.update_property([Gtk.AccessibleProperty.LABEL], [f"{name} · Hora"])
+            minute.update_property([Gtk.AccessibleProperty.LABEL], [f"{name} · Minuto"])
+            for control in (symbol, hour, Gtk.Label(label=":"), minute):
+                period.append(control)
+            child = Gtk.FlowBoxChild(child=period, focusable=False)
+            time_box.append(child)
         self.schedule_time_card = time_box
         di.append(time_box)
 
@@ -1884,6 +1977,7 @@ button.bocchi-seed-dot.active {{
     # ------------------------------------------------------------------
     def _build_appearance_page(self):
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        adapt = AdaptiveLayout(self)
 
         # Row 1: Panel & Surface (left) + Sidebar GTK4 & Border (right)
         row1 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12, hexpand=True)
@@ -1913,6 +2007,7 @@ button.bocchi-seed-dot.active {{
             self._tile_groups["panel"][pid] = set_on
             pgrid.attach(btn, idx % 2, idx // 2, 1, 1)
         pi.append(pgrid)
+        adapt.grid(pgrid, 2)
         row1.append(panel_card)
 
         # Right: GTK4 Sidebar Style
@@ -1935,6 +2030,7 @@ button.bocchi-seed-dot.active {{
 
         row1.append(sb_card)
         root.append(row1)
+        adapt.row(row1)
 
         # Row 2: Window Buttons (left) + Blur my Shell (right)
         row2 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12, hexpand=True)
@@ -1972,6 +2068,7 @@ button.bocchi-seed-dot.active {{
         bgrid.attach(tb_apps, 1, 0, 1, 1)
         bgrid.attach(tb_folder, 2, 0, 1, 1)
         bi.append(bgrid)
+        adapt.grid(bgrid, 3, compact=2)
 
         op_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
         op_row.append(make_label("Opacidade das janelas", "bocchi-sub"))
@@ -1993,6 +2090,7 @@ button.bocchi-seed-dot.active {{
         bi.append(op_row)
         row2.append(blur_card)
         root.append(row2)
+        adapt.row(row2)
 
         # Row 3: System Themes + Cursor Preview + Flatpak + GDM
         themes_card, ti = self._make_card(spacing=10, pad=14)
@@ -2011,6 +2109,7 @@ button.bocchi-seed-dot.active {{
         self.cursor_sample.append(self.cursor_lbl)
         thdr.append(self.cursor_sample)
         ti.append(thdr)
+        adapt.row(thdr)
 
         self.theme_interface = Gio.Settings.new("org.gnome.desktop.interface")
         self.theme_shell = extension_settings(
@@ -2043,6 +2142,7 @@ button.bocchi-seed-dot.active {{
                 self.theme_rows[key] = (dd, names, title)
             tgrid.attach(cell, idx % 2, idx // 2, 1, 1)
         ti.append(tgrid)
+        adapt.grid(tgrid, 2)
 
         if "cursor-theme" in self.theme_rows:
             self.theme_rows["cursor-theme"][0].connect("notify::selected", self._update_cursor_preview)
@@ -2074,6 +2174,7 @@ button.bocchi-seed-dot.active {{
         )
         tfoot.append(apply_themes_btn)
         ti.append(tfoot)
+        adapt.row(tfoot)
 
         root.append(themes_card)
         return root
@@ -2083,6 +2184,7 @@ button.bocchi-seed-dot.active {{
     # ------------------------------------------------------------------
     def _build_modules_page(self):
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        adapt = AdaptiveLayout(self)
 
         # Row 1: Hero Card
         hero_card, hi = self._make_card(hero=True, spacing=8, pad=16)
@@ -2108,6 +2210,7 @@ button.bocchi-seed-dot.active {{
         hrow.append(htxt)
         hi.append(hrow)
         root.append(hero_card)
+        adapt.row(hrow)
 
         # Row 2: 8 Live Module Toggle Tiles (2-column Bento grid)
         mod_card, mi = self._make_card(spacing=10, pad=14)
@@ -2148,10 +2251,12 @@ button.bocchi-seed-dot.active {{
                     )
                 grid.attach(tile, idx % 2, idx // 2, 1, 1)
             mi.append(grid)
+            adapt.grid(grid, 2)
         root.append(mod_card)
 
         # Row 3: Module Settings Split (Left: BT Battery + Ryo | Right: Nandomo Clipboard & Klipy)
         split = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12, homogeneous=True)
+        adapt.row(split)
 
         # Left Column: Bluetooth Battery + Ryo Notes
         left_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
@@ -2387,6 +2492,7 @@ button.bocchi-seed-dot.active {{
 
         schema = ds.props.settings_schema
         cols = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14, homogeneous=True)
+        AdaptiveLayout(self).row(cols)
         col_l = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=9)
         col_r = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=9)
 
@@ -2685,6 +2791,7 @@ button.bocchi-seed-dot.active {{
         return res.stdout
 
     def _build_wwe_card(self):
+        layout = AdaptiveLayout(self)
         card, inner = self._make_card(spacing=10, pad=14)
         hdr = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         hdr.append(self._make_icon_badge("video-display-symbolic"))
@@ -2789,6 +2896,7 @@ button.bocchi-seed-dot.active {{
             )
             top_row.append(gpu_seg)
             body.append(top_row)
+            layout.row(top_row)
 
             # Row B: Pause + Scaling segmented groups
             seg_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12, homogeneous=True)
@@ -2812,6 +2920,7 @@ button.bocchi-seed-dot.active {{
             sbox.append(sseg)
             seg_row.append(sbox)
             body.append(seg_row)
+            layout.row(seg_row)
 
             # Row C: Toggles (Som, Silenciar com outro app, Interação com o mouse)
             tgrid = Gtk.Grid(column_spacing=8, row_spacing=8, column_homogeneous=True)
@@ -2837,6 +2946,8 @@ button.bocchi-seed-dot.active {{
             tgrid.attach(t_auto, 1, 0, 1, 1)
             tgrid.attach(t_mouse, 2, 0, 1, 1)
             body.append(tgrid)
+            layout.grid(tgrid, 3, compact=2)
+            self._queue_layout()
 
             # Row D: Current Scene Editable Properties (if active scene has fields)
             if isinstance(scene, dict) and scene.get("type") == "scene":
@@ -2847,7 +2958,9 @@ button.bocchi-seed-dot.active {{
                     key=lambda item: item[1].get("order", 0),
                 )
                 controls = []
-                exp = Gtk.Expander(label=f"Ajustes da cena atual — {scene.get('title') or scene.get('id', '')}")
+                title = scene.get("title") or scene.get("id", "")
+                caption = make_label(f"Ajustes da cena atual · {title}", wrap=True)
+                exp = Gtk.Expander(label_widget=caption)
                 exp_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
                 set_margins(exp_box, top=8)
 
@@ -2976,6 +3089,7 @@ button.bocchi-seed-dot.active {{
     # ------------------------------------------------------------------
     def _build_carousel_page(self):
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        adapt = AdaptiveLayout(self)
 
         carousel_schema = (
             self.carousel_settings.props.settings_schema
@@ -3006,6 +3120,7 @@ button.bocchi-seed-dot.active {{
         hrow.append(self.carousel_shuffle_btn)
         hi.append(hrow)
         root.append(hero_card)
+        adapt.row(hrow)
 
         # Row 2: GPU Transition Visual Picker (goodbye truncated "Di... v"!)
         if carousel_schema is not None and carousel_schema.has_key("transition-type"):
@@ -3037,6 +3152,7 @@ button.bocchi-seed-dot.active {{
                 ))
                 tr_hdr.append(spin_dur)
             tri.append(tr_hdr)
+            adapt.row(tr_hdr)
 
             tgrid = Gtk.Grid(column_spacing=8, row_spacing=8, column_homogeneous=True, hexpand=True)
             self._transition_tiles = {}
@@ -3060,10 +3176,12 @@ button.bocchi-seed-dot.active {{
 
             self.carousel_settings.connect("changed::transition-type", sync_transition)
             tri.append(tgrid)
+            adapt.grid(tgrid, 4, compact=2)
             root.append(tr_card)
 
         # Row 3: 2-Column Bento Split — Carousel Toggles (left) + Bocchi Island Weather (right)
         split = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12, hexpand=True)
+        adapt.row(split)
 
         # Left: Carousel Toggles + Interval
         left_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, hexpand=True)
@@ -3104,6 +3222,7 @@ button.bocchi-seed-dot.active {{
             cgrid.attach(t_gdm, 0, 1, 1, 1)
             cgrid.attach(t_barw, 1, 1, 1, 1)
             left_box.append(cgrid)
+            adapt.grid(cgrid, 2)
 
             # Rotation interval card
             int_card, iin = self._make_card(spacing=6, pad=12)
@@ -3237,6 +3356,7 @@ button.bocchi-seed-dot.active {{
                     default_label="Super+Alt+W",
                 ))
             si.append(top_split)
+            adapt.row(top_split)
 
             has_wwe = WWE_BIN.is_file() and os.access(WWE_BIN, os.X_OK)
             bot_grid = Gtk.Grid(column_spacing=8, row_spacing=8, column_homogeneous=True)
@@ -3272,6 +3392,7 @@ button.bocchi-seed-dot.active {{
                     )
                 bot_grid.attach(t_eng, col, 0, 1, 1)
             si.append(bot_grid)
+            adapt.grid(bot_grid, 2)
             root.append(src_card)
 
             # Row 5: Wallpaper Engine playback & scene properties (shown automatically when wwe is installed)
@@ -3285,6 +3406,7 @@ button.bocchi-seed-dot.active {{
     # ------------------------------------------------------------------
     def _build_apps_page(self):
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        adapt = AdaptiveLayout(self)
 
         apps = detect_apps()
         integ = normalize_integrations(self.style.get("integrations"))
@@ -3306,6 +3428,7 @@ button.bocchi-seed-dot.active {{
         ihrow.append(sync_btn)
         ihi.append(ihrow)
         root.append(ih_card)
+        adapt.row(ihrow)
 
         # App Integration Bento Tiles Grid (3 cols)
         app_defs = [
@@ -3333,9 +3456,11 @@ button.bocchi-seed-dot.active {{
             self._integ_tiles[key] = set_on
             agrid.attach(tile, idx % 3, idx // 3, 1, 1)
         root.append(agrid)
+        adapt.grid(agrid, 3, compact=2)
 
         # Bottom Split: Setup Health (left) + Initial Extension Setup (right)
         split = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12, hexpand=True)
+        adapt.row(split)
 
         # Left: Setup Health Bento Card
         h_card, hi = self._make_card(spacing=10, pad=14)
@@ -3403,6 +3528,7 @@ button.bocchi-seed-dot.active {{
             self.setup_choices[uuid] = chk
             ext_grid.attach(chk, idx % 2, idx // 2, 1, 1)
         si.append(ext_grid)
+        adapt.grid(ext_grid, 2)
 
         self.setup_palette = Gtk.CheckButton(
             label="Ativar tema e paleta OKLCH do wallpaper",

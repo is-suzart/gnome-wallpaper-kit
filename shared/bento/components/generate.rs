@@ -31,6 +31,136 @@ fn gtk() -> String {
     background: alpha(@bento_card, .88);
     border-color: alpha(@bento_fg, .09);
 }}
+.bocchi-list-group {{
+    padding: 6px;
+    border-radius: 16px;
+}}
+.bocchi-list-heading,
+.bocchi-preferences > box > box.header label.heading {{
+    color: alpha(@bento_fg, .80);
+    font-size: {LABEL_SIZE}px;
+    font-weight: {LABEL_WEIGHT};
+}}
+.bocchi-list-heading {{
+    padding: 6px 8px 4px;
+}}
+.bocchi-preferences > box > box.header {{
+    padding: 6px 8px 4px;
+}}
+.bocchi-preferences > box > box.header label.dimmed {{
+    color: alpha(@bento_fg, .76);
+    opacity: 1;
+    font-size: {LABEL_SIZE}px;
+}}
+.bocchi-preferences list.boxed-list,
+.bocchi-preferences row.expander list {{
+    background: transparent;
+    border: none;
+    box-shadow: none;
+}}
+.bocchi-preferences list.boxed-list > row,
+.bocchi-preferences row.expander list > row,
+.bocchi-results-list > row {{
+    background: transparent;
+    color: @bento_fg;
+    border: none;
+    border-radius: 11px;
+    box-shadow: none;
+}}
+.bocchi-preferences list.boxed-list > row + row,
+.bocchi-results-list > row + row {{
+    margin-top: 2px;
+}}
+.bocchi-preferences row > box.header {{
+    padding-left: 8px;
+    padding-right: 8px;
+}}
+.bocchi-preferences row > box.header label.title {{
+    font-size: 13px;
+    font-weight: {LABEL_WEIGHT};
+}}
+.bocchi-preferences row > box.header label.subtitle {{
+    color: alpha(@bento_fg, .76);
+    opacity: 1;
+    font-size: {LABEL_SIZE}px;
+}}
+.bocchi-preferences row.activatable:hover,
+.bocchi-results-list > row:hover {{
+    background: alpha(@bento_accent, .14);
+}}
+.bocchi-preferences list.boxed-list > row.bocchi-preference-highlight {{
+    background: alpha(@bento_accent, .16);
+}}
+.bocchi-preferences switch:checked {{
+    background-color: @bento_action;
+    background-image: none;
+    border-color: @bento_action;
+    color: @bento_card;
+}}
+.bocchi-preferences switch:checked slider {{
+    background-color: @bento_card;
+    background-image: none;
+    border-color: transparent;
+}}
+.bocchi-bento-light .bocchi-preferences switch:checked {{
+    color: @bento_fg;
+}}
+.bocchi-bento-light .bocchi-preferences switch:checked slider {{
+    background-color: @bento_fg;
+}}
+.bocchi-results-list > row:selected {{
+    background: alpha(@bento_accent, .22);
+}}
+.bocchi-results-list {{
+    padding: 6px;
+}}
+.bocchi-results-list > row {{
+    padding: 7px 8px;
+}}
+button.bocchi-list-row {{
+    min-height: 34px;
+    padding: 7px 8px;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 11px;
+    box-shadow: none;
+    color: @bento_fg;
+    transition: background-color 140ms ease, border-color 140ms ease;
+}}
+button.bocchi-list-row:hover {{
+    background: alpha(@bento_accent, .14);
+}}
+button.bocchi-list-row:active {{
+    background: alpha(@bento_accent, .22);
+}}
+button.bocchi-list-row:focus-visible {{
+    outline: 2px solid @bento_action;
+    outline-offset: -2px;
+}}
+button.bocchi-list-row:disabled {{
+    opacity: .55;
+}}
+.bocchi-list-title {{
+    font-size: 13px;
+    font-weight: {LABEL_WEIGHT};
+}}
+.bocchi-list-subtitle {{
+    color: alpha(@bento_fg, .76);
+    font-size: 12px;
+    font-weight: 400;
+}}
+.bocchi-list-icon {{
+    min-width: 32px;
+    min-height: 32px;
+    border-radius: 9px;
+    background: alpha(@bento_accent, .16);
+}}
+.bocchi-list-icon, .bocchi-list-arrow {{
+    color: @bento_action;
+}}
+.bocchi-bento-light .bocchi-list-icon, .bocchi-bento-light .bocchi-list-arrow {{
+    color: mix(@bento_action, @bento_fg, .45);
+}}
 button.bocchi-pill-tonal, button.bocchi-circle-btn {{
     color: @bento_fg;
     background: alpha(@bento_control, .85);
@@ -127,7 +257,7 @@ fn main() -> io::Result<()> {
         check,
     )?;
     output(
-        Path::new("extension/bocchi-island@is-suzart/bento.css"),
+        Path::new("extension/bocchi-box@is-suzart/bento.css"),
         shell(),
         check,
     )
