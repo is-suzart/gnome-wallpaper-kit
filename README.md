@@ -20,6 +20,7 @@ Setup completo e modular de **tema dinâmico OKLCH (`Bocchi-Material` + `Bocchi-
   - **Bocchi Switcher**: `Alt+Tab` Glass Bento OKLCH com preview real ao vivo (`Clutter.Clone`), dock flutuante com pílula deslizante, atalhos `1`–`9`, `W`/`F4` para fechar e `M` para minimizar.
   - **Bocchi OSD**: pop-ups de volume, brilho, teclado, **Caps Lock** e **Num Lock** em cápsula Glass Bento OKLCH.
   - **Nandomo Clipboard**: histórico de textos/imagens, fixados, emojis, kaomojis e GIFs do Klipy (`Super+V`).
+  - **Atalhos rápidos**: barra compacta com botões simples das Configurações rápidas e legenda de estado.
   - **Ryo · Notas**: painel lateral com vidro fosco e atalho toggle global (`Super+Shift+N`).
 - **Temas base portáveis**: `Graphite` (GTK 3/4 + GNOME Shell com padronização `#panelCenter` e legibilidade para `Blur my Shell`) + pastas `WhiteSur-Graphite-Teal`.
 - **Extensões essenciais instaladas automaticamente** (se faltarem) via API oficial do `extensions.gnome.org` para a versão exata do seu GNOME Shell:
@@ -99,12 +100,15 @@ wallpaper-style set panel=ghost colors=mono surface=oled gtk_sidebar=clean borde
 | `surface` | `glass` · `oled` · `solid` |
 | `gtk_sidebar` | `bento` · `clean` · `colorful` |
 | `window_buttons` | `graphite` · `macos` · `accent` · `minimal` |
-| `border_width` | `0` · `1` · `2` · `3` |
+| `window_frame` | `outline` (contorno) · `shadow` (sombra suave) · `none` (sem moldura) |
+| `border_width` | `1` · `2` · `3` px no contorno. `0` sozinho seleciona **Sem moldura** |
 | `seed_index` | `0` (padrão) · `1` · `2` · `3` (cores alternativas do wallpaper) |
 
 ## Documentação de Design
 
 Consulte o [Bocchi Material — Design System & Guia de UI](docs/DESIGN_SYSTEM.md) para tokens dinâmicos OKLCH, escala de raios e espaçamentos, regras do grid Bento, catálogo de componentes, padrões de animação e boas práticas para GNOME Shell 51.
+
+A [proposta de navegação do Bocchi Tweaks](docs/BOCCHI_TWEAKS_UX.md) documenta a barra lateral, a busca, os ajustes de Fontes e Janelas e os atalhos para as Configurações do GNOME.
 
 > **Nota (Wayland):** o tema dinâmico e as cores entram no ar na hora, mas para o GNOME Shell carregar extensões recém-instaladas em Wayland, encerre a sessão e faça login novamente ao final.
 
