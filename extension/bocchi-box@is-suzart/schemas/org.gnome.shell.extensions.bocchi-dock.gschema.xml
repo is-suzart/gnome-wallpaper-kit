@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.bocchi-dock"
+          path="/org/gnome/shell/extensions/bocchi-dock/">
+    <key name="visibility-mode" type="s">
+      <default>'intellihide'</default>
+      <summary>Modo de exibição: always, intellihide ou overview</summary>
+    </key>
+    <key name="position" type="s">
+      <default>'bottom'</default>
+      <summary>Posição do dock na tela: bottom, left ou right</summary>
+    </key>
+    <key name="monitors" type="s">
+      <default>'primary'</default>
+      <summary>Monitores onde exibir o dock: primary ou all</summary>
+    </key>
+    <key name="icon-size" type="i">
+      <range min="28" max="60"/>
+      <default>42</default>
+      <summary>Tamanho base dos ícones no dock em pixels</summary>
+    </key>
+    <key name="hover-style" type="s">
+      <default>'bento'</default>
+      <summary>Estilo da animação ao passar o mouse: bento, wave ou subtle</summary>
+    </key>
+    <key name="window-previews" type="b">
+      <default>true</default>
+      <summary>Mostrar prévia ao vivo das janelas abertas ao passar o mouse</summary>
+    </key>
+    <key name="media-mode" type="s">
+      <default>'embedded'</default>
+      <summary>Pílula viva de mídia MPRIS: off, embedded ou capsule</summary>
+    </key>
+    <key name="launcher-position" type="s">
+      <default>'end'</default>
+      <summary>Posição do botão de aplicativos: start, end ou hidden</summary>
+    </key>
+    <key name="launcher-icon" type="s">
+      <default>'grid'</default>
+      <summary>Ícone do botão de aplicativos: grid, star, flower, distro ou custom</summary>
+    </key>
+    <key name="launcher-custom-icon" type="s">
+      <default>''</default>
+      <summary>Caminho absoluto para ícone SVG/PNG personalizado do botão de aplicativos</summary>
+    </key>
+    <key name="show-badges" type="b">
+      <default>true</default>
+      <summary>Mostrar indicador de notificações não lidas nos ícones</summary>
+    </key>
+  </schema>
+</schemalist>

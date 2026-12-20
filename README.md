@@ -27,7 +27,8 @@ Setup completo e modular de **tema dinâmico OKLCH (`Bocchi-Material` + `Bocchi-
   - `blur-my-shell` (Blur my Shell — configurado automaticamente)
   - `tilingshell` (Tiling Shell — borda dinâmica seguindo o wallpaper)
   - `appindicatorsupport` (Ícones na bandeja)
-  - *Opcionais no wizard:* `nowplaying`, `just-perfection`, `quick-settings-avatar`.
+  - *Opcionais no wizard:* `nowplaying` e `just-perfection`.
+- **Meu perfil** no Bocchi Tweaks permite editar o nome de exibição e recortar a foto da conta do GNOME. A foto nas Configurações rápidas abre essa página e substitui o módulo externo `quick-settings-avatar`.
 - **CLI `wallpaper-style`**: troque qualquer variação depois de instalado em segundos.
 
 ## Instalação rápida (CachyOS / Arch)

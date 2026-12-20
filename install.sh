@@ -365,7 +365,8 @@ install_local_assets() {
 
   install -m 0755 "$ROOT/bin/wallpaper-style" "$BIN_HOME/wallpaper-style"
   install -m 0755 "$ROOT/bin/bocchi-tweaks" "$BIN_HOME/bocchi-tweaks"
-  mkdir -p "$DATA_HOME/bocchi-bento"
+  mkdir -p "$DATA_HOME/bocchi-bento" "$DATA_HOME/bocchi-tweaks"
+  install -m 0644 "$ROOT/app/bocchi_profile.py" "$DATA_HOME/bocchi-tweaks/"
   install -m 0644 "$ROOT/shared/bento/components/"{gtk.css,gtk_tab_indicator.py,bocchi_bento_motion.py} \
     "$DATA_HOME/bocchi-bento/"
   mkdir -p "$DATA_HOME/applications" "$DATA_HOME/icons/hicolor/scalable/apps"
@@ -453,7 +454,6 @@ install_gnome_extensions() {
     local optional=(
       "nowplaying@epogonii.github.io"
       "just-perfection-desktop@just-perfection"
-      "quick-settings-avatar@d-go"
     )
     for uuid in "${optional[@]}"; do
       install_ego_extension "$uuid" || true
@@ -529,8 +529,7 @@ EOF
     "tilingshell@ferrarodomenico.com" \
     "appindicatorsupport@rgcjonas.gmail.com" \
     "nowplaying@epogonii.github.io" \
-    "just-perfection-desktop@just-perfection" \
-    "quick-settings-avatar@d-go"; do
+    "just-perfection-desktop@just-perfection"; do
     if [[ -d "$EXT_DIR/$uuid" || -d "/usr/share/gnome-shell/extensions/$uuid" ]]; then
       gnome-extensions enable "$uuid" >/dev/null 2>&1 || true
     fi

@@ -34,5 +34,13 @@
       <default>true</default>
       <summary>Ativar Ryo Sidebar (painel lateral e atalho global)</summary>
     </key>
+    <key name="enable-dock" type="b">
+      <default>true</default>
+      <summary>Ativar Bocchi Dock (dock Glass Bento unificado com mídia viva e prévia de janelas)</summary>
+    </key>
+    <key name="enable-profile-avatar" type="b">
+      <default>true</default>
+      <summary>Mostrar a foto da conta nas Configurações rápidas</summary>
+    </key>
   </schema>
 </schemalist>

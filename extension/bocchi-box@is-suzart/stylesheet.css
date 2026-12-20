@@ -6,3 +6,20 @@
 @import url("modules/switcher/stylesheet.css");
 @import url("modules/osd/stylesheet.css");
 @import url("modules/clipboard/stylesheet.css");
+@import url("modules/dock/stylesheet.css");
+.icon-button.bocchi-profile-avatar {
+  padding: 0;
+  border-radius: 999px;
+}
+
+.bocchi-profile-avatar > .user-icon {
+  icon-size: 40px;
+}
+
+.bocchi-profile-avatar > .user-icon StIcon {
+  width: 24px;
+  height: 24px;
+  icon-size: 24px;
+  padding: 0;
+  background-color: transparent;
+}

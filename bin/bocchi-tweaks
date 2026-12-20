@@ -25,6 +25,11 @@ BENTO_DIR = BENTO_SOURCE if BENTO_SOURCE.is_dir() else BENTO_INSTALLED
 sys.path.insert(0, str(BENTO_DIR))
 from gtk_tab_indicator import TabIndicator  # noqa: E402
 
+APP_SOURCE = Path(__file__).resolve().parents[1] / "app"
+APP_INSTALLED = Path(GLib.get_user_data_dir()) / "bocchi-tweaks"
+sys.path.insert(0, str(APP_SOURCE if (APP_SOURCE / "bocchi_profile.py").is_file() else APP_INSTALLED))
+from bocchi_profile import ProfilePage  # noqa: E402
+
 EXT_DIR = Path(GLib.get_user_data_dir()) / "gnome-shell/extensions/bocchi-box@is-suzart/modules/carousel"
 if EXT_DIR.is_dir() and str(EXT_DIR) not in sys.path:
     sys.path.insert(0, str(EXT_DIR))
@@ -158,6 +163,7 @@ TOP_TABS = [
     ("modules", "Módulos", "application-x-addon-symbolic"),
     ("carousel", "Carrossel", "preferences-desktop-wallpaper-symbolic"),
     ("apps", "Apps", "applications-utilities-symbolic"),
+    ("profile", "Perfil", "avatar-default-symbolic"),
 ]
 
 BOX_MODULES = (
@@ -168,8 +174,53 @@ BOX_MODULES = (
     ("enable-osd", "Bocchi OSD", "Volume, brilho, teclado e Caps/Num Lock em vidro fosco OKLCH", "display-brightness-symbolic"),
     ("enable-clipboard", "Nandomo Clipboard", "Histórico, fixados, emojis, kaomojis e GIFs (Super+V)", "edit-paste-symbolic"),
     ("enable-notes", "Ryo · Notas", "Painel lateral com checklists e atalho global (Super+Shift+N)", "document-edit-symbolic"),
+    ("enable-dock", "Bocchi Dock", "Dock Glass Bento unificado com mídia viva, prévia de janelas e intellihide", "view-app-grid-symbolic"),
     ("enable-carousel", "Wallpaper Carousel", "Carrossel Super+Alt+W, transições GPU, Workshop e favoritos", "preferences-desktop-wallpaper-symbolic"),
+    ("enable-profile-avatar", "Foto nas Configurações rápidas", "Abre Meu perfil no Bocchi Tweaks", "avatar-default-symbolic"),
 )
+
+DOCK_VISIBILITY_MODES = [
+    ("intellihide", "Intellihide"),
+    ("always", "Sempre"),
+    ("overview", "Só Overview"),
+]
+
+DOCK_POSITIONS = [
+    ("bottom", "Embaixo"),
+    ("left", "Esquerda"),
+    ("right", "Direita"),
+]
+
+DOCK_MONITORS = [
+    ("primary", "Principal"),
+    ("all", "Todos"),
+]
+
+DOCK_MEDIA_MODES = [
+    ("off", "Desligada"),
+    ("embedded", "Embutida"),
+    ("capsule", "Cápsula"),
+]
+
+DOCK_HOVER_STYLES = [
+    ("bento", "Bento"),
+    ("wave", "Onda"),
+    ("subtle", "Discreto"),
+]
+
+DOCK_LAUNCHER_POSITIONS = [
+    ("start", "Esquerda"),
+    ("end", "Direita"),
+    ("hidden", "Oculto"),
+]
+
+DOCK_LAUNCHER_ICONS = [
+    ("grid", "Grade"),
+    ("star", "Estrela"),
+    ("flower", "Flor"),
+    ("distro", "Distro"),
+    ("custom", "Arquivo"),
+]
 
 BT_PANEL_MODES = [
     ("icon", "Só ícone"),
@@ -777,8 +828,8 @@ class ColorDot(Gtk.DrawingArea):
         cr.fill()
 
 
-def make_label(text, css_class=None, *, xalign=0.0, wrap=False, ellipsize=False):
-    lbl = Gtk.Label(label=text, xalign=xalign, wrap=wrap)
+def make_label(text, css_class=None, *, xalign=0.0, wrap=False, ellipsize=False, hexpand=False):
+    lbl = Gtk.Label(label=text, xalign=xalign, wrap=wrap, hexpand=hexpand)
     if ellipsize:
         lbl.set_ellipsize(Pango.EllipsizeMode.END)
     if css_class:
@@ -830,6 +881,10 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
             "bocchi-box@is-suzart",
             "org.gnome.shell.extensions.bocchi-notes",
         )
+        self.dock_settings = extension_settings(
+            "bocchi-box@is-suzart",
+            "org.gnome.shell.extensions.bocchi-dock",
+        )
         self._updating_ui = False
         self._apply_timer = 0
         self._applying = False
@@ -861,7 +916,7 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
         brand_box.append(brand_text)
         header.pack_start(brand_box)
 
-        # Top tabs bar (NO ScrolledWindow — all 5 crisp tabs fit comfortably!)
+        # Top tabs bar with a sliding active indicator.
         self._tab_keys = [k for k, _, _ in TOP_TABS]
         self._tab_btns = {}
         self._tab_idx = -1
@@ -935,6 +990,7 @@ class BocchiTweaksWindow(Adw.ApplicationWindow):
         self.stack.add_named(self._wrap_scroll(self._build_modules_page()), "modules")
         self.stack.add_named(self._wrap_scroll(self._build_carousel_page()), "carousel")
         self.stack.add_named(self._wrap_scroll(self._build_apps_page()), "apps")
+        self.stack.add_named(self._wrap_scroll(ProfilePage(self)), "profile")
 
         self._sync_ui_from_state()
         self._select_tab("home", animate=False)
@@ -2086,7 +2142,9 @@ button.bocchi-seed-dot.active {{
         htop = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         htop.append(make_label("Bocchi Box", "bocchi-hero-title"))
         active_count = (
-            sum(1 for key, *_ in BOX_MODULES if self.box_settings.get_boolean(key))
+            sum(1 for key, *_ in BOX_MODULES
+                if self.box_settings.props.settings_schema.has_key(key)
+                and self.box_settings.get_boolean(key))
             if self.box_settings is not None else 0
         )
         self._box_count_pill = make_label(f"{active_count}/{len(BOX_MODULES)} ativos", "bocchi-status-pill active", xalign=0.5)
@@ -2355,7 +2413,162 @@ button.bocchi-seed-dot.active {{
         split.append(cb_card)
 
         root.append(split)
+
+        # Row 4: Bocchi Dock full Bento configuration card
+        root.append(self._build_dock_settings_card())
         return root
+
+    def _build_dock_settings_card(self):
+        card, inner = self._make_card(spacing=12, pad=14)
+        hdr = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        htxt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1, hexpand=True)
+        htxt.append(make_label("Bocchi Dock (Glass Bento)", "bocchi-title"))
+        htxt.append(make_label(
+            "Apps unificados sem divisória, pílula viva de mídia, prévia de janelas e ícone customizável.",
+            "bocchi-sub", wrap=True,
+        ))
+        hdr.append(htxt)
+        inner.append(hdr)
+
+        ds = self.dock_settings
+        if ds is None:
+            inner.append(make_label("Schema de Bocchi Dock indisponível.", "bocchi-sub"))
+            return card
+
+        schema = ds.props.settings_schema
+        cols = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14, homogeneous=True)
+        col_l = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=9)
+        col_r = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=9)
+
+        def add_seg(parent, key, kicker, options, toast_msg):
+            if not schema.has_key(key):
+                return
+            parent.append(make_label(kicker, "bocchi-kicker"))
+            cur = ds.get_string(key)
+
+            def on_pick(val, k=key, msg=toast_msg):
+                ds.set_string(k, val)
+                set_fn(val)
+                self._toast(msg)
+
+            seg, set_fn = self._make_seg_group(options, cur, on_pick, fill=True)
+            ds.connect(f"changed::{key}", lambda s, k=key, fn=set_fn: fn(s.get_string(k)))
+            parent.append(seg)
+
+        add_seg(col_l, "visibility-mode", "Exibição", DOCK_VISIBILITY_MODES, "Modo de exibição do Dock atualizado")
+        add_seg(col_l, "position", "Posição", DOCK_POSITIONS, "Posição do Dock atualizada")
+        add_seg(col_l, "monitors", "Monitores", DOCK_MONITORS, "Monitores do Dock atualizados")
+        add_seg(col_l, "media-mode", "Pílula viva de mídia (MPRIS)", DOCK_MEDIA_MODES, "Mídia no Dock atualizada")
+
+        # Icon size slider
+        if schema.has_key("icon-size"):
+            sz_hdr = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            sz_hdr.append(make_label("Tamanho dos ícones", "bocchi-kicker", hexpand=True))
+            cur_sz = ds.get_int("icon-size")
+            sz_val = make_label(f"{cur_sz} px", "bocchi-status-pill active", xalign=0.5)
+            sz_hdr.append(sz_val)
+            col_l.append(sz_hdr)
+
+            scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 28, 60, 2)
+            scale.set_draw_value(False)
+            scale.set_value(cur_sz)
+
+            def on_size_changed(sc):
+                val = int(round(sc.get_value()))
+                sz_val.set_label(f"{val} px")
+                if ds.get_int("icon-size") != val:
+                    ds.set_int("icon-size", val)
+
+            scale.connect("value-changed", on_size_changed)
+            ds.connect(
+                "changed::icon-size",
+                lambda s, _k: (
+                    scale.set_value(s.get_int("icon-size")),
+                    sz_val.set_label(f"{s.get_int('icon-size')} px"),
+                ),
+            )
+            col_l.append(scale)
+
+        add_seg(col_r, "hover-style", "Estilo do hover", DOCK_HOVER_STYLES, "Hover do Dock atualizado")
+        add_seg(col_r, "launcher-position", "Botão de aplicativos (⊞)", DOCK_LAUNCHER_POSITIONS, "Botão de apps atualizado")
+        add_seg(col_r, "launcher-icon", "Ícone do menu", DOCK_LAUNCHER_ICONS, "Ícone do menu atualizado")
+
+        # Custom launcher SVG/PNG chooser row
+        if schema.has_key("launcher-custom-icon"):
+            crow = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            cur_path = ds.get_string("launcher-custom-icon") or ""
+            custom_lbl = make_label(
+                Path(cur_path).name if cur_path else "Nenhum ícone personalizado",
+                "bocchi-sub", hexpand=True,
+            )
+            custom_lbl.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+
+            def update_custom_lbl():
+                p = ds.get_string("launcher-custom-icon") or ""
+                custom_lbl.set_label(Path(p).name if p else "Nenhum ícone personalizado")
+
+            def pick_custom_icon(*_a):
+                dlg = Gtk.FileDialog(title="Escolher ícone SVG ou PNG para o menu do Dock")
+                flt = Gtk.FileFilter()
+                flt.set_name("Ícones (SVG, PNG)")
+                flt.add_mime_type("image/svg+xml")
+                flt.add_mime_type("image/png")
+                store = Gio.ListStore.new(Gtk.FileFilter)
+                store.append(flt)
+                dlg.set_filters(store)
+
+                def on_done(dialog, res):
+                    try:
+                        f = dialog.open_finish(res)
+                    except GLib.Error:
+                        return
+                    path = f.get_path() if f else ""
+                    if path:
+                        ds.set_string("launcher-custom-icon", path)
+                        ds.set_string("launcher-icon", "custom")
+                        update_custom_lbl()
+                        self._toast(f"Ícone personalizado: {Path(path).name}")
+
+                dlg.open(self, None, on_done)
+
+            crow.append(custom_lbl)
+            crow.append(self._make_pill_button(
+                "Escolher SVG/PNG",
+                icon_name="document-open-symbolic",
+                on_click=pick_custom_icon,
+            ))
+            ds.connect("changed::launcher-custom-icon", lambda *_a: update_custom_lbl())
+            col_r.append(crow)
+
+        # Toggles: live window previews + unread notification badges
+        if schema.has_key("window-previews"):
+            pt, set_pt, _ = self._make_toggle_tile(
+                "preferences-system-windows-symbolic",
+                "Prévia ao vivo das janelas",
+                "Mostra miniaturas das janelas abertas ao passar o mouse",
+                active=ds.get_boolean("window-previews"),
+                on_toggle=lambda v: ds.set_boolean("window-previews", v),
+                inner_style=True,
+            )
+            ds.connect("changed::window-previews", lambda s, _k: set_pt(s.get_boolean("window-previews")))
+            col_r.append(pt)
+
+        if schema.has_key("show-badges"):
+            bt, set_bt, _ = self._make_toggle_tile(
+                "preferences-system-notifications-symbolic",
+                "Badges de notificação",
+                "Pontinho discreto OKLCH quando o app tem avisos não lidos",
+                active=ds.get_boolean("show-badges"),
+                on_toggle=lambda v: ds.set_boolean("show-badges", v),
+                inner_style=True,
+            )
+            ds.connect("changed::show-badges", lambda s, _k: set_bt(s.get_boolean("show-badges")))
+            col_r.append(bt)
+
+        cols.append(col_l)
+        cols.append(col_r)
+        inner.append(cols)
+        return card
 
     def _format_accel_label(self, settings, key):
         vals = settings.get_strv(key)
@@ -3776,36 +3989,41 @@ button.bocchi-seed-dot.active {{
 class BocchiTweaksApp(Adw.Application):
     __gtype_name__ = "BocchiTweaksApp"
 
-    def __init__(self, smoke_test=False, initial_tab=None):
-        super().__init__(application_id="com.bocchi.Tweaks", flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
+    def __init__(self, smoke_test=False):
+        flags = Gio.ApplicationFlags.HANDLES_COMMAND_LINE
+        if smoke_test:
+            flags |= Gio.ApplicationFlags.NON_UNIQUE
+        super().__init__(application_id="com.bocchi.Tweaks", flags=flags)
         self._smoke_test = smoke_test
-        self._initial_tab = initial_tab
+        self.add_main_option(
+            "tab", 0, GLib.OptionFlags.NONE, GLib.OptionArg.STRING, "Abrir uma página", "PÁGINA",
+        )
+        self.add_main_option(
+            "smoke-test", 0, GLib.OptionFlags.HIDDEN, GLib.OptionArg.NONE, "", None,
+        )
 
     def do_activate(self):
+        self._present_window()
+
+    def do_command_line(self, command_line):
+        option = command_line.get_options_dict().lookup_value("tab", None)
+        self._present_window(option.unpack() if option else None)
+        return 0
+
+    def _present_window(self, tab=None):
         win = self.props.active_window
         if not win:
             win = BocchiTweaksWindow(self)
-        if self._initial_tab in win._tab_keys:
-            win._select_tab(self._initial_tab, animate=False)
+        if tab in win._tab_keys:
+            win._select_tab(tab, animate=False)
         win.present()
         if self._smoke_test:
             GLib.timeout_add(350, lambda: (print("Bocchi Tweaks GUI OK!"), self.quit(), False)[2])
 
 
 def main():
-    smoke = "--smoke-test" in sys.argv[1:]
-    tab = None
-    argv = [sys.argv[0]]
-    it = iter(sys.argv[1:])
-    for arg in it:
-        if arg == "--smoke-test":
-            continue
-        if arg == "--tab":
-            tab = next(it, None)
-            continue
-        argv.append(arg)
-    app = BocchiTweaksApp(smoke_test=smoke, initial_tab=tab)
-    return app.run(argv)
+    app = BocchiTweaksApp(smoke_test="--smoke-test" in sys.argv[1:])
+    return app.run(sys.argv)
 
 
 if __name__ == "__main__":

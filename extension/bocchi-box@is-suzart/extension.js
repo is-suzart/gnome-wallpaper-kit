@@ -6,9 +6,11 @@ import {QuickAudioMixer} from './modules/audio/quickAudio.js';
 import {BluetoothBatteryController} from './modules/bt-battery/btBatteryView.js';
 import {CarouselModule} from './modules/carousel/index.js';
 import {ClipboardModule} from './modules/clipboard/index.js';
+import {DockModule} from './modules/dock/index.js';
 import {BocchiIsland} from './modules/island/island.js';
 import {NotesModule} from './modules/notes/index.js';
 import {BocchiOsdManager} from './modules/osd/osd.js';
+import {ProfileAvatar} from './modules/profile/avatar.js';
 import {SwitcherModule} from './modules/switcher/index.js';
 
 const MODULE_SPECS = [
@@ -101,6 +103,16 @@ const MODULE_SPECS = [
         id: 'notes',
         key: 'enable-notes',
         create: ctx => new NotesModule(ctx),
+    },
+    {
+        id: 'dock',
+        key: 'enable-dock',
+        create: ctx => new DockModule(ctx),
+    },
+    {
+        id: 'profile-avatar',
+        key: 'enable-profile-avatar',
+        create: ctx => new ProfileAvatar(() => ctx.openTweaks('profile')),
     },
 ];
 

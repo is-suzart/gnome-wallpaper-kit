@@ -1,0 +1,225 @@
+/* Bocchi Dock — Unified Glass Bento Dock for GNOME Shell 51 */
+
+.bd-chrome {
+    padding: 0;
+    margin: 0;
+}
+
+.bd-row-horizontal {
+    spacing: 8px;
+}
+
+.bd-row-vertical {
+    spacing: 8px;
+}
+
+.bd-glass-host {
+    padding: 0;
+    margin: 0;
+}
+
+.bd-capsule-h {
+    border-radius: 20px;
+    padding: 5px 8px;
+    spacing: 4px;
+}
+
+.bd-capsule-v {
+    border-radius: 20px;
+    padding: 8px 5px;
+    spacing: 4px;
+}
+
+.bd-apps-h {
+    spacing: 2px;
+}
+
+.bd-apps-v {
+    spacing: 2px;
+}
+
+.bd-item-btn {
+    border-radius: 13px;
+    padding: 0;
+    margin: 0;
+    transition-duration: 140ms;
+}
+
+.bd-item-stack {
+    padding: 0;
+}
+
+.bd-indicator {
+    border-radius: 999px;
+}
+
+.bd-badge {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+}
+
+/* Customizable App Launcher Button */
+.bd-launcher-btn {
+    border-radius: 13px;
+    padding: 0;
+    margin: 0;
+    transition-duration: 150ms;
+}
+
+/* Live Contextual Media Slot (Embedded & Companion Capsule) */
+.bd-media-embedded-h {
+    border-radius: 13px;
+    padding: 4px 6px 4px 5px;
+    spacing: 7px;
+    margin-left: 4px;
+}
+
+.bd-media-embedded-v {
+    border-radius: 13px;
+    padding: 5px 4px;
+    spacing: 5px;
+    margin-top: 4px;
+}
+
+.bd-media-capsule-h {
+    border-radius: 20px;
+    padding: 6px 10px 6px 7px;
+    spacing: 8px;
+}
+
+.bd-media-capsule-v {
+    border-radius: 20px;
+    padding: 8px 6px;
+    spacing: 6px;
+}
+
+.bd-media-art {
+    border-radius: 10px;
+    background-size: cover;
+    background-position: center;
+}
+
+.bd-media-info-btn {
+    padding: 0;
+    margin: 0;
+    background-color: transparent;
+    border: none;
+    text-align: left;
+}
+
+.bd-media-text {
+    spacing: 1px;
+    max-width: 118px;
+}
+
+.bd-media-title {
+    font-size: 11.5px;
+    font-weight: 700;
+    max-width: 118px;
+}
+
+.bd-media-artist {
+    font-size: 10px;
+    font-weight: 500;
+    max-width: 118px;
+    opacity: 0.78;
+}
+
+.bd-media-play {
+    border-radius: 10px;
+    padding: 0;
+    transition-duration: 140ms;
+}
+
+/* Floating Bento Tooltip & Live Window Preview Popover */
+.bd-preview-root {
+    padding: 0;
+}
+
+.bd-tooltip-surface {
+    border-radius: 12px;
+    padding: 6px 11px;
+    spacing: 1px;
+}
+
+.bd-tooltip-title {
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.bd-tooltip-sub {
+    font-size: 10.5px;
+    font-weight: 500;
+    opacity: 0.80;
+    max-width: 240px;
+}
+
+.bd-preview-surface {
+    border-radius: 16px;
+    padding: 10px;
+    spacing: 8px;
+}
+
+.bd-preview-header {
+    padding: 0 2px;
+    spacing: 6px;
+}
+
+.bd-preview-app {
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.bd-preview-count {
+    font-size: 10px;
+    font-weight: 800;
+    padding: 1px 7px;
+    border-radius: 999px;
+}
+
+.bd-preview-grid-h {
+    spacing: 8px;
+}
+
+.bd-preview-grid-v {
+    spacing: 8px;
+}
+
+.bd-preview-card {
+    border-radius: 12px;
+    padding: 6px;
+    spacing: 6px;
+    transition-duration: 140ms;
+}
+
+.bd-preview-frame {
+    border-radius: 9px;
+}
+
+.bd-preview-fallback {
+    spacing: 4px;
+}
+
+.bd-preview-fallback-lbl {
+    font-size: 10px;
+    font-weight: 600;
+}
+
+.bd-preview-meta {
+    spacing: 6px;
+    padding: 0 2px;
+}
+
+.bd-preview-win-title {
+    font-size: 11px;
+    font-weight: 600;
+    max-width: 148px;
+}
+
+.bd-preview-close {
+    width: 20px;
+    height: 20px;
+    border-radius: 999px;
+    transition-duration: 140ms;
+}
