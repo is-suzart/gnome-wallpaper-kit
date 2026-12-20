@@ -46,5 +46,9 @@
       <default>true</default>
       <summary>Ativar Barra Compacta de Quick Toggles (agrupa botões simples nas Configurações rápidas com legenda viva)</summary>
     </key>
+    <key name="enable-notifications" type="b">
+      <default>true</default>
+      <summary>Ativar Toasts de Notificação Bocchi (banners Glass Bento com avatar, badge do app e barra OKLCH)</summary>
+    </key>
   </schema>
 </schemalist>

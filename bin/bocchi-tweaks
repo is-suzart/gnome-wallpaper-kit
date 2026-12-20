@@ -164,6 +164,7 @@ BOX_MODULES = (
     ("enable-notes", "Ryo · Notas", "Painel lateral com checklists e atalho global (Super+Shift+N)", "document-edit-symbolic"),
     ("enable-dock", "Bocchi Dock", "Dock Glass Bento unificado com mídia viva, prévia de janelas e intellihide", "view-app-grid-symbolic"),
     ("enable-quick-toggles", "Quick Toggles Compactos", "Agrupa botões simples nas Configurações rápidas em barra Bento com status no hover", "view-more-horizontal-symbolic"),
+    ("enable-notifications", "Notificações Glass Bento", "Toasts flutuantes em vidro fosco OKLCH com avatar, badge do app e barra de tempo", "preferences-system-notifications-symbolic"),
     ("enable-carousel", "Wallpaper Carousel", "Carrossel Super+Alt+W, transições GPU, Workshop e favoritos", "preferences-desktop-wallpaper-symbolic"),
     ("enable-profile-avatar", "Foto nas Configurações rápidas", "Abre Meu perfil no Bocchi Tweaks", "avatar-default-symbolic"),
 )

@@ -9,6 +9,7 @@ import {ClipboardModule} from './modules/clipboard/index.js';
 import {DockModule} from './modules/dock/index.js';
 import {BocchiIsland} from './modules/island/island.js';
 import {NotesModule} from './modules/notes/index.js';
+import {NotificationsModule} from './modules/notifications/index.js';
 import {BocchiOsdManager} from './modules/osd/osd.js';
 import {ProfileAvatar} from './modules/profile/avatar.js';
 import {QuickTogglesModule} from './modules/quick-toggles/index.js';
@@ -120,6 +121,11 @@ const MODULE_SPECS = [
         id: 'quick-toggles',
         key: 'enable-quick-toggles',
         create: () => new QuickTogglesModule(),
+    },
+    {
+        id: 'notifications',
+        key: 'enable-notifications',
+        create: () => new NotificationsModule(),
     },
 ];
 
