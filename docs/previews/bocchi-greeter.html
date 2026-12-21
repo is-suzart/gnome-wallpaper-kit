@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bocchi Greeter — Preview Interativo</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    :root {
+      --background: #14141a;
+      --card: #1d1c24;
+      --border: rgba(255, 255, 255, 0.11);
+      --foreground: #f4f4f8;
+      --muted-foreground: #a8a8b8;
+      --primary: #b0ade4;
+      --primary-foreground: #14141d;
+      --accent: rgba(176, 173, 228, 0.16);
+      --link: #90bce8;
+    }
+    * { box-sizing: border-box; }
+    .glass-surface {
+      backdrop-filter: blur(26px) saturate(1.25);
+      -webkit-backdrop-filter: blur(26px) saturate(1.25);
+    }
+    .glass-heavy {
+      backdrop-filter: blur(36px) saturate(1.3);
+      -webkit-backdrop-filter: blur(36px) saturate(1.3);
+    }
+    .no-blur {
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+    }
+    .bento-anim {
+      transition: all 280ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-4px); }
+    }
+    .float-hint {
+      animation: floatSlow 2.8s ease-in-out infinite;
+    }
+    @keyframes spinSlow {
+      to { transform: rotate(360deg); }
+    }
+    .spin-loader {
+      animation: spinSlow 0.9s linear infinite;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div class="max-w-6xl mx-auto px-4 sm:px-6 py-5 space-y-5">
+
+    <!-- Header -->
+    <div class="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-[var(--border)]">
+      <div class="space-y-1">
+        <div class="flex items-center gap-2">
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[var(--accent)] text-[var(--foreground)] border border-[var(--border)]">
+            Conceito · Bocchi Greeter
+          </span>
+          <span class="text-xs text-[var(--muted-foreground)]">Wallpaper Engine 60fps nativo + OKLCH Glass Bento</span>
+        </div>
+        <h1 class="text-xl font-bold tracking-tight text-[var(--foreground)]">
+          Como seria o nosso próprio GDM?
+        </h1>
+      </div>
+
+      <!-- Quick Action: Curtain vs Login -->
+      <div class="flex items-center gap-2 flex-wrap">
+        <button id="btnCurtain" class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-[var(--border)] transition cursor-pointer">
+          Tela de Bloqueio
+        </button>
+        <button id="btnUnlock" class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-[var(--border)] transition cursor-pointer">
+          Prompt de Senha
+        </button>
+      </div>
+    </div>
+
+    <!-- Controls Strip -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+      <!-- Layout Selector -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-3 space-y-2">
+        <div class="text-xs font-semibold text-[var(--muted-foreground)]">1. Layout do Greeter</div>
+        <div class="grid grid-cols-3 gap-1.5" id="layoutBtns">
+          <button data-layout="zen" class="layout-btn px-2 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer">
+            A · Zen
+          </button>
+          <button data-layout="bento" class="layout-btn px-2 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer">
+            B · Bento
+          </button>
+          <button data-layout="side" class="layout-btn px-2 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer">
+            C · Lateral
+          </button>
+        </div>
+      </div>
+
+      <!-- Wallpaper Engine Scene + OKLCH -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-3 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold text-[var(--muted-foreground)]">2. Cena Wallpaper Engine + OKLCH</span>
+          <button id="btnToggleAnim" class="text-xs font-semibold text-[var(--link)] hover:underline cursor-pointer">
+            Pausar GPU
+          </button>
+        </div>
+        <div class="grid grid-cols-3 gap-1.5" id="sceneBtns">
+          <button data-scene="starry" class="scene-btn px-2 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer flex items-center justify-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-full inline-block" style="background:#b0ade4"></span>Starry
+          </button>
+          <button data-scene="sakura" class="scene-btn px-2 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer flex items-center justify-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-full inline-block" style="background:#f2a7c6"></span>Sakura
+          </button>
+          <button data-scene="rain" class="scene-btn px-2 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer flex items-center justify-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-full inline-block" style="background:#7cd4d8"></span>Chuva
+          </button>
+        </div>
+      </div>
+
+      <!-- Surface Mode -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-3 space-y-2">
+        <div class="text-xs font-semibold text-[var(--muted-foreground)]">3. Superfície (Bocchi Tweaks)</div>
+        <div class="grid grid-cols-3 gap-1.5" id="surfaceBtns">
+          <button data-surface="glass" class="surface-btn px-2 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer">
+            Glass
+          </button>
+          <button data-surface="oled" class="surface-btn px-2 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer">
+            OLED
+          </button>
+          <button data-surface="solid" class="surface-btn px-2 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer">
+            Sólido
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Simulated 16:9 Live Monitor -->
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-3xl p-2.5 shadow-lg">
+      <div id="monitor"
+           class="relative w-full overflow-hidden rounded-2xl select-none"
+           style="aspect-ratio: 16 / 9; min-height: 430px; background: #14131a;">
+
+        <!-- Live Wallpaper Engine Canvas -->
+        <canvas id="wpCanvas" class="absolute inset-0 w-full h-full block"></canvas>
+
+        <!-- Subtle vignette + dynamic focus blur layer when unlocking -->
+        <div id="curtainScrim" class="absolute inset-0 bento-anim pointer-events-none"
+             style="background: radial-gradient(circle at 50% 45%, rgba(10,10,18,0.06) 0%, rgba(10,10,18,0.46) 100%);"></div>
+
+        <!-- Top Floating Status Pill (always subtle, Bocchi Island DNA) -->
+        <div class="absolute top-3.5 inset-x-4 z-20 flex items-center justify-between pointer-events-auto">
+          <div id="topLeftPill" class="glass-surface bento-anim flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold">
+            <span id="gpuDot" class="w-2 h-2 rounded-full"></span>
+            <span id="sceneTag">Starry Stage · 60 fps</span>
+          </div>
+
+          <div id="topRightPill" class="glass-surface bento-anim flex items-center gap-3 px-3.5 py-1.5 rounded-full text-xs font-semibold">
+            <span class="flex items-center gap-1.5">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="19.5" r="1"/></svg>
+              Wi-Fi
+            </span>
+            <span class="opacity-40">·</span>
+            <span>PT-BR</span>
+            <span class="opacity-40">·</span>
+            <span class="flex items-center gap-1">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="16" height="10" rx="2"/><path d="M22 11v2"/></svg>
+              100%
+            </span>
+          </div>
+        </div>
+
+        <!-- CURTAIN VIEW (Lock Screen Showcase — leaves Wallpaper Engine wide open!) -->
+        <div id="curtainLayer"
+             class="absolute inset-0 z-10 flex flex-col items-center justify-between py-14 px-6 cursor-pointer bento-anim">
+          <div class="flex flex-col items-center text-center mt-2">
+            <div id="curtainTime" class="font-extrabold tracking-tight leading-none"
+                 style="font-size: clamp(54px, 7.5vw, 84px); color: #fafafc; text-shadow: 0 8px 34px rgba(0,0,0,0.45);">
+              21:10
+            </div>
+            <div id="curtainMeta" class="mt-2.5 flex items-center gap-2.5 px-3.5 py-1 rounded-full glass-surface text-xs font-semibold">
+              <span>Domingo, 20 de dezembro</span>
+              <span class="opacity-45">·</span>
+              <span>☁ 26°C Nublado</span>
+            </div>
+          </div>
+
+          <div class="float-hint flex flex-col items-center gap-1.5">
+            <div id="curtainHint" class="glass-surface px-4 py-1.5 rounded-full text-xs font-semibold flex items-center gap-2">
+              <span>Clique ou aperte Enter para desbloquear</span>
+              <span class="opacity-65">↵</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- LOGIN LAYER (Dynamically renders Concept A, B, or C!) -->
+        <div id="loginLayer" class="absolute inset-0 z-10 bento-anim opacity-0 pointer-events-none">
+
+          <!-- CONCEPT A: ZEN GLASS -->
+          <div id="layoutZen" class="hidden w-full h-full flex flex-col items-center justify-between pt-14 pb-5 px-6">
+            <!-- Small clock above -->
+            <div class="text-center">
+              <div class="zen-clock text-4xl font-extrabold tracking-tight" style="color:#fafafc; text-shadow: 0 4px 20px rgba(0,0,0,0.4);">21:10</div>
+              <div class="text-xs font-semibold mt-0.5" style="color:rgba(250,250,252,0.8);">Dom, 20 dez · 26°C Nublado</div>
+            </div>
+
+            <!-- Centered Glass Bento Capsule -->
+            <div class="surface-card glass-heavy bento-anim w-full max-w-sm rounded-3xl p-5 space-y-4">
+              <div class="flex items-center gap-3.5">
+                <div class="avatar-ring p-0.5 rounded-2xl shrink-0">
+                  <img class="avatar-img w-14 h-14 rounded-2xl object-cover block" alt="Bocchi" />
+                </div>
+                <div class="min-w-0 flex-1">
+                  <div class="text-base font-bold truncate" style="color:#fafafc">Igor</div>
+                  <div class="text-xs font-medium truncate" style="color:rgba(218,218,222,0.78)">bocchi · GNOME 51 Wayland</div>
+                </div>
+                <button class="btn-back-curtain icon-btn w-8 h-8 rounded-full flex items-center justify-center text-xs cursor-pointer" title="Voltar para a cena">
+                  ✕
+                </button>
+              </div>
+
+              <form class="login-form flex items-center gap-2">
+                <input type="password" placeholder="Digite sua senha..."
+                       class="pw-input flex-1 min-w-0 px-3.5 py-2.5 rounded-2xl text-xs font-medium outline-none transition" />
+                <button type="submit" class="submit-btn w-10 h-10 rounded-2xl flex items-center justify-center font-bold text-sm shrink-0 cursor-pointer transition">
+                  →
+                </button>
+              </form>
+
+              <div class="flex items-center justify-between text-xs pt-0.5">
+                <span class="hint-text opacity-75">Dica: aperte Enter com qualquer senha</span>
+                <span class="caps-pill hidden px-2 py-0.5 rounded-lg font-semibold">Caps Lock</span>
+              </div>
+            </div>
+
+            <!-- Bottom Floating Pills -->
+            <div class="flex items-center gap-2.5">
+              <button class="session-toggle surface-pill glass-surface px-3.5 py-1.5 rounded-full text-xs font-semibold flex items-center gap-2 cursor-pointer transition">
+                <span>Sessão:</span>
+                <span class="session-label accent-text">GNOME Wayland</span>
+              </button>
+              <button class="power-toggle surface-pill glass-surface px-3.5 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></svg>
+                <span>Energia</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- CONCEPT B: BENTO ISLAND HUB -->
+          <div id="layoutBento" class="hidden w-full h-full flex flex-col items-center justify-end pb-6 px-6">
+            <div class="w-full max-w-2xl grid grid-cols-12 gap-3 items-stretch">
+
+              <!-- Left: Login Card (7 cols) -->
+              <div class="col-span-7 surface-card glass-heavy bento-anim rounded-3xl p-4 flex flex-col justify-between gap-3.5">
+                <div class="flex items-center gap-3">
+                  <div class="avatar-ring p-0.5 rounded-2xl shrink-0">
+                    <img class="avatar-img w-12 h-12 rounded-2xl object-cover block" alt="Bocchi" />
+                  </div>
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2">
+                      <span class="text-sm font-bold truncate" style="color:#fafafc">Igor</span>
+                      <span class="accent-chip px-2 py-0.5 rounded-lg text-xs font-bold">bocchi</span>
+                    </div>
+                    <div class="text-xs mt-0.5 truncate" style="color:rgba(218,218,222,0.75)">Bem-vindo de volta ao Starry ✨</div>
+                  </div>
+                  <button class="btn-back-curtain icon-btn w-7 h-7 rounded-full flex items-center justify-center text-xs cursor-pointer" title="Ver só o wallpaper">
+                    ✕
+                  </button>
+                </div>
+
+                <form class="login-form flex items-center gap-2">
+                  <input type="password" placeholder="Senha da sessão..."
+                         class="pw-input flex-1 min-w-0 px-3.5 py-2.5 rounded-2xl text-xs font-medium outline-none transition" />
+                  <button type="submit" class="submit-btn px-4 h-10 rounded-2xl flex items-center justify-center font-bold text-xs gap-1.5 shrink-0 cursor-pointer transition">
+                    Entrar →
+                  </button>
+                </form>
+
+                <div class="flex items-center justify-between gap-2 pt-0.5">
+                  <button class="session-toggle sub-pill px-2.5 py-1 rounded-xl text-xs font-semibold cursor-pointer transition">
+                    Sessão · <span class="session-label accent-text">GNOME Wayland</span>
+                  </button>
+                  <button class="power-toggle sub-pill px-2.5 py-1 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></svg>
+                    Energia
+                  </button>
+                </div>
+              </div>
+
+              <!-- Right Stack (5 cols): Hero Clock + Live Wallpaper Engine Widget -->
+              <div class="col-span-5 flex flex-col gap-3">
+                <!-- Hero Clock & Weather Card -->
+                <div class="hero-card glass-heavy bento-anim rounded-3xl p-4 flex items-center justify-between">
+                  <div>
+                    <div class="bento-clock text-3xl font-extrabold leading-none" style="color:#fafafc">21:10</div>
+                    <div class="text-xs font-semibold mt-1" style="color:rgba(250,250,252,0.8)">Dom, 20 dez</div>
+                  </div>
+                  <div class="text-right">
+                    <div class="text-lg font-extrabold accent-text">26°C</div>
+                    <div class="text-xs" style="color:rgba(218,218,222,0.8)">Nublado</div>
+                  </div>
+                </div>
+
+                <!-- Live Wallpaper Engine Scene Card -->
+                <div class="surface-card glass-heavy bento-anim rounded-3xl p-3.5 flex items-center justify-between gap-2.5">
+                  <div class="min-w-0">
+                    <div class="text-xs font-bold truncate" style="color:#fafafc">Wallpaper Engine</div>
+                    <div class="bento-scene-sub text-xs truncate mt-0.5" style="color:rgba(218,218,222,0.75)">Starry Stage · 60 fps</div>
+                  </div>
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    <button id="bentoPlayBtn" class="icon-btn w-8 h-8 rounded-xl flex items-center justify-center text-xs font-bold cursor-pointer" title="Pausar/Retomar cena">
+                      ❚❚
+                    </button>
+                    <button id="bentoNextScene" class="icon-btn w-8 h-8 rounded-xl flex items-center justify-center text-xs font-bold cursor-pointer" title="Trocar cena">
+                      ↻
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- CONCEPT C: SIDE DOCK GLASS (leaves right 72% open for anime characters!) -->
+          <div id="layoutSide" class="hidden w-full h-full flex items-stretch justify-start p-4 pt-14">
+            <div class="surface-card glass-heavy bento-anim w-72 rounded-3xl p-5 flex flex-col justify-between">
+              <!-- Top: Clock + Weather -->
+              <div class="space-y-3">
+                <div class="flex items-start justify-between">
+                  <div>
+                    <div class="side-clock text-4xl font-extrabold leading-none" style="color:#fafafc">21:10</div>
+                    <div class="text-xs font-semibold mt-1.5" style="color:rgba(218,218,222,0.82)">Dom, 20 dez · 26°C</div>
+                  </div>
+                  <button class="btn-back-curtain icon-btn w-7 h-7 rounded-full flex items-center justify-center text-xs cursor-pointer" title="Mostrar cena limpa">
+                    ✕
+                  </button>
+                </div>
+                <div class="h-px w-full" style="background:rgba(255,255,255,0.09)"></div>
+              </div>
+
+              <!-- Middle: User + Password -->
+              <div class="space-y-3.5 my-auto">
+                <div class="flex items-center gap-3">
+                  <div class="avatar-ring p-0.5 rounded-2xl shrink-0">
+                    <img class="avatar-img w-12 h-12 rounded-2xl object-cover block" alt="Bocchi" />
+                  </div>
+                  <div class="min-w-0">
+                    <div class="text-sm font-bold truncate" style="color:#fafafc">Igor</div>
+                    <div class="text-xs truncate" style="color:rgba(218,218,222,0.72)">@bocchi</div>
+                  </div>
+                </div>
+
+                <form class="login-form space-y-2">
+                  <input type="password" placeholder="Digite sua senha..."
+                         class="pw-input w-full px-3.5 py-2.5 rounded-2xl text-xs font-medium outline-none transition" />
+                  <button type="submit" class="submit-btn w-full py-2.5 rounded-2xl font-bold text-xs cursor-pointer transition">
+                    Desbloquear sessão →
+                  </button>
+                </form>
+              </div>
+
+              <!-- Bottom: Session & Power Bento Row -->
+              <div class="space-y-2 pt-3 border-t" style="border-color:rgba(255,255,255,0.09)">
+                <button class="session-toggle sub-pill w-full px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center justify-between cursor-pointer transition">
+                  <span>Sessão</span>
+                  <span class="session-label accent-text">GNOME Wayland</span>
+                </button>
+                <div class="grid grid-cols-3 gap-1.5">
+                  <button data-power="Suspender" class="quick-power sub-pill py-1.5 rounded-xl text-xs font-semibold cursor-pointer transition">Susp.</button>
+                  <button data-power="Reiniciar" class="quick-power sub-pill py-1.5 rounded-xl text-xs font-semibold cursor-pointer transition">Reinic.</button>
+                  <button data-power="Desligar" class="quick-power sub-pill py-1.5 rounded-xl text-xs font-semibold cursor-pointer transition">Deslig.</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Power Menu Popover (floating Glass Bento) -->
+        <div id="powerPopover" class="hidden absolute bottom-16 left-1/2 -translate-x-1/2 z-30 surface-card glass-heavy rounded-2xl p-2 flex items-center gap-1.5 shadow-2xl">
+          <button data-power="Suspender" class="quick-power sub-pill px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer">Suspender</button>
+          <button data-power="Reiniciar" class="quick-power sub-pill px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer">Reiniciar</button>
+          <button data-power="Desligar" class="quick-power sub-pill px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer">Desligar</button>
+        </div>
+
+        <!-- Unlocking / Toast Feedback Overlay -->
+        <div id="statusOverlay" class="hidden absolute inset-0 z-40 flex items-center justify-center glass-heavy bento-anim"
+             style="background: rgba(16, 16, 24, 0.55);">
+          <div class="surface-card glass-heavy rounded-3xl px-6 py-5 flex items-center gap-3.5 shadow-2xl">
+            <div id="statusSpinner" class="spin-loader w-5 h-5 rounded-full border-2 border-transparent"></div>
+            <div>
+              <div id="statusTitle" class="text-sm font-bold" style="color:#fafafc">Entrando como Igor...</div>
+              <div id="statusSub" class="text-xs" style="color:rgba(218,218,222,0.8)">Mantendo a cena do Wallpaper Engine em transição suave</div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Concept Comparison + Real Architecture Note -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-1.5">
+        <div class="text-xs font-bold text-[var(--foreground)]">A · Zen Glass</div>
+        <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+          Máximo destaque para o Wallpaper Engine. Na tela de bloqueio só existe o relógio e a cena viva; o vidro fosco só sobe quando você pede o campo de senha.
+        </p>
+      </div>
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-1.5">
+        <div class="text-xs font-bold text-[var(--foreground)]">B · Bento Island</div>
+        <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+          Continuidade direta com o Bocchi Island: card de login + hero de relógio/clima + controle vivo da cena do Wallpaper Engine (pausar/trocar direto no login).
+        </p>
+      </div>
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-1.5">
+        <div class="text-xs font-bold text-[var(--foreground)]">C · Lateral Glass</div>
+        <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+          Coluna vertical estilo Bocchi Dock / Ryo Sidebar. Deixa mais de 70% da tela à direita livre para personagens e cenas panorâmicas sem nada na frente.
+        </p>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    const AVATAR_B64 = "data:image/jpeg;base64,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";
+
+    const SCENES = {
+      starry: {
+        name: "Starry Stage",
+        accent: "#b0ade4",
+        secondary: "#90bce8",
+        surface: [33, 32, 40],
+        oled: [18, 18, 24],
+        bgTop: "#131320",
+        bgMid: "#1e1f36",
+        bgBot: "#2b2442",
+        onAccent: "#14141d",
+      },
+      sakura: {
+        name: "Sakura Dusk",
+        accent: "#f2a7c6",
+        secondary: "#f6c99e",
+        surface: [42, 31, 39],
+        oled: [22, 16, 21],
+        bgTop: "#1c1322",
+        bgMid: "#362038",
+        bgBot: "#5b2f45",
+        onAccent: "#1f1219",
+      },
+      rain: {
+        name: "Midnight Rain",
+        accent: "#7cd4d8",
+        secondary: "#9592e8",
+        surface: [26, 36, 44],
+        oled: [15, 20, 26],
+        bgTop: "#0e1722",
+        bgMid: "#162638",
+        bgBot: "#1f3247",
+        onAccent: "#0e171e",
+      }
+    };
+
+    const SESSIONS = ["GNOME 51 Wayland", "GNOME Classic", "Niri Wayland"];
+
+    const state = {
+      layout: "zen",
+      scene: "starry",
+      surface: "glass",
+      mode: "login", // "curtain" | "login"
+      animPlaying: true,
+      sessionIdx: 0,
+      powerOpen: false,
+    };
+
+    // Hydrate avatars
+    document.querySelectorAll(".avatar-img").forEach(img => { img.src = AVATAR_B64; });
+
+    function hexRgba(hex, a) {
+      const n = parseInt(hex.slice(1), 16);
+      return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+    }
+
+    function updateClock() {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, "0");
+      const mm = String(now.getMinutes()).padStart(2, "0");
+      const t = `${hh}:${mm}`;
+      document.getElementById("curtainTime").textContent = t;
+      document.querySelectorAll(".zen-clock, .bento-clock, .side-clock").forEach(el => { el.textContent = t; });
+    }
+    updateClock();
+    setInterval(updateClock, 15000);
+
+    function applyThemeAndState() {
+      const sc = SCENES[state.scene];
+      const [sr, sg, sb] = state.surface === "oled" ? sc.oled : sc.surface;
+      const alpha = state.surface === "solid" ? 0.97 : (state.surface === "oled" ? 0.82 : 0.64);
+      const cardBg = `rgba(${sr}, ${sg}, ${sb}, ${alpha})`;
+      const pillBg = `rgba(${sr}, ${sg}, ${sb}, ${state.surface === "solid" ? 0.94 : 0.62})`;
+      const cardBorder = hexRgba(sc.accent, state.surface === "oled" ? 0.24 : 0.30);
+      const blurOff = state.surface === "solid";
+
+      // Update top pills & curtain pills
+      ["topLeftPill", "topRightPill", "curtainMeta", "curtainHint"].forEach(id => {
+        const el = document.getElementById(id);
+        el.style.backgroundColor = pillBg;
+        el.style.border = `1px solid ${hexRgba(sc.accent, 0.24)}`;
+        el.style.color = "#fafafc";
+        el.classList.toggle("no-blur", blurOff);
+      });
+      document.getElementById("gpuDot").style.backgroundColor = state.animPlaying ? sc.accent : "#888";
+      document.getElementById("sceneTag").textContent = `${sc.name} · ${state.animPlaying ? "60 fps · GPU" : "Pausado"}`;
+      document.getElementById("btnToggleAnim").textContent = state.animPlaying ? "Pausar GPU" : "Retomar GPU";
+      const bp = document.getElementById("bentoPlayBtn");
+      if (bp) bp.textContent = state.animPlaying ? "❚❚" : "▶";
+      document.querySelectorAll(".bento-scene-sub").forEach(el => {
+        el.textContent = `${sc.name} · ${state.animPlaying ? "60 fps · GPU" : "Pausado"}`;
+      });
+
+      // Surface cards
+      document.querySelectorAll(".surface-card").forEach(el => {
+        el.style.backgroundColor = cardBg;
+        el.style.border = `1px solid ${cardBorder}`;
+        el.style.boxShadow = `0 18px 46px rgba(0,0,0,0.42)`;
+        el.classList.toggle("no-blur", blurOff);
+      });
+      document.querySelectorAll(".hero-card").forEach(el => {
+        el.style.backgroundColor = state.surface === "solid"
+          ? `rgba(${sr + 10}, ${sg + 10}, ${sb + 16}, 0.97)`
+          : hexRgba(sc.accent, 0.20);
+        el.style.border = `1px solid ${hexRgba(sc.accent, 0.42)}`;
+        el.style.boxShadow = `0 14px 36px rgba(0,0,0,0.34)`;
+        el.classList.toggle("no-blur", blurOff);
+      });
+      document.querySelectorAll(".surface-pill").forEach(el => {
+        el.style.backgroundColor = pillBg;
+        el.style.border = `1px solid ${hexRgba(sc.accent, 0.25)}`;
+        el.style.color = "#fafafc";
+        el.classList.toggle("no-blur", blurOff);
+      });
+      document.querySelectorAll(".sub-pill").forEach(el => {
+        el.style.backgroundColor = "rgba(255,255,255,0.07)";
+        el.style.border = `1px solid rgba(255,255,255,0.09)`;
+        el.style.color = "#fafafc";
+      });
+      document.querySelectorAll(".icon-btn").forEach(el => {
+        el.style.backgroundColor = "rgba(255,255,255,0.09)";
+        el.style.color = "#fafafc";
+      });
+      document.querySelectorAll(".avatar-ring").forEach(el => {
+        el.style.background = `linear-gradient(135deg, ${sc.accent}, ${sc.secondary})`;
+      });
+      document.querySelectorAll(".accent-text").forEach(el => { el.style.color = sc.accent; });
+      document.querySelectorAll(".accent-chip").forEach(el => {
+        el.style.backgroundColor = hexRgba(sc.accent, 0.22);
+        el.style.color = sc.accent;
+      });
+      document.querySelectorAll(".pw-input").forEach(el => {
+        el.style.backgroundColor = "rgba(0,0,0,0.28)";
+        el.style.border = `1px solid ${hexRgba(sc.accent, 0.34)}`;
+        el.style.color = "#fafafc";
+      });
+      document.querySelectorAll(".submit-btn").forEach(el => {
+        el.style.backgroundColor = sc.accent;
+        el.style.color = sc.onAccent;
+      });
+      document.querySelectorAll(".session-label").forEach(el => {
+        el.textContent = SESSIONS[state.sessionIdx];
+      });
+      document.getElementById("statusSpinner").style.borderTopColor = sc.accent;
+      document.getElementById("statusSpinner").style.borderRightColor = sc.secondary;
+
+      // Mode: Curtain vs Login
+      const curtain = document.getElementById("curtainLayer");
+      const login = document.getElementById("loginLayer");
+      const scrim = document.getElementById("curtainScrim");
+      if (state.mode === "curtain") {
+        curtain.style.opacity = "1";
+        curtain.style.transform = "scale(1)";
+        curtain.style.pointerEvents = "auto";
+        login.style.opacity = "0";
+        login.style.transform = "translateY(14px) scale(0.98)";
+        login.style.pointerEvents = "none";
+        scrim.style.backdropFilter = "none";
+        scrim.style.background = "radial-gradient(circle at 50% 45%, rgba(10,10,18,0.04) 0%, rgba(10,10,18,0.40) 100%)";
+      } else {
+        curtain.style.opacity = "0";
+        curtain.style.transform = "scale(1.03)";
+        curtain.style.pointerEvents = "none";
+        login.style.opacity = "1";
+        login.style.transform = "translateY(0) scale(1)";
+        login.style.pointerEvents = "auto";
+        scrim.style.backdropFilter = state.layout === "zen" ? "blur(4px)" : "none";
+        scrim.style.background = state.layout === "side"
+          ? "linear-gradient(90deg, rgba(10,10,18,0.42) 0%, rgba(10,10,18,0.05) 45%, rgba(10,10,18,0.12) 100%)"
+          : "radial-gradient(circle at 50% 50%, rgba(10,10,18,0.16) 0%, rgba(10,10,18,0.52) 100%)";
+      }
+
+      // Show selected layout
+      document.getElementById("layoutZen").classList.toggle("hidden", state.layout !== "zen");
+      document.getElementById("layoutBento").classList.toggle("hidden", state.layout !== "bento");
+      document.getElementById("layoutSide").classList.toggle("hidden", state.layout !== "side");
+
+      // Power popover
+      document.getElementById("powerPopover").classList.toggle("hidden", !state.powerOpen || state.mode !== "login");
+
+      // Highlight external control buttons with semantic tokens
+      const styleToggle = (btn, active) => {
+        if (active) {
+          btn.style.backgroundColor = "var(--primary)";
+          btn.style.color = "var(--primary-foreground)";
+          btn.style.borderColor = "var(--primary)";
+        } else {
+          btn.style.backgroundColor = "transparent";
+          btn.style.color = "var(--foreground)";
+          btn.style.borderColor = "var(--border)";
+        }
+      };
+      styleToggle(document.getElementById("btnCurtain"), state.mode === "curtain");
+      styleToggle(document.getElementById("btnUnlock"), state.mode === "login");
+      document.querySelectorAll(".layout-btn").forEach(b => styleToggle(b, b.dataset.layout === state.layout));
+      document.querySelectorAll(".scene-btn").forEach(b => styleToggle(b, b.dataset.scene === state.scene));
+      document.querySelectorAll(".surface-btn").forEach(b => styleToggle(b, b.dataset.surface === state.surface));
+    }
+
+    // Bind controls
+    document.getElementById("btnCurtain").addEventListener("click", () => {
+      state.mode = "curtain"; state.powerOpen = false; applyThemeAndState();
+    });
+    document.getElementById("btnUnlock").addEventListener("click", () => {
+      state.mode = "login"; applyThemeAndState(); focusActiveInput();
+    });
+    document.getElementById("curtainLayer").addEventListener("click", () => {
+      state.mode = "login"; applyThemeAndState(); focusActiveInput();
+    });
+    document.querySelectorAll(".btn-back-curtain").forEach(b => {
+      b.addEventListener("click", () => { state.mode = "curtain"; state.powerOpen = false; applyThemeAndState(); });
+    });
+    document.querySelectorAll(".layout-btn").forEach(b => {
+      b.addEventListener("click", () => {
+        state.layout = b.dataset.layout;
+        state.mode = "login";
+        state.powerOpen = false;
+        applyThemeAndState();
+      });
+    });
+    document.querySelectorAll(".scene-btn").forEach(b => {
+      b.addEventListener("click", () => { state.scene = b.dataset.scene; seedParticles(); applyThemeAndState(); });
+    });
+    document.querySelectorAll(".surface-btn").forEach(b => {
+      b.addEventListener("click", () => { state.surface = b.dataset.surface; applyThemeAndState(); });
+    });
+    document.getElementById("btnToggleAnim").addEventListener("click", () => {
+      state.animPlaying = !state.animPlaying; applyThemeAndState();
+    });
+    document.getElementById("bentoPlayBtn").addEventListener("click", () => {
+      state.animPlaying = !state.animPlaying; applyThemeAndState();
+    });
+    document.getElementById("bentoNextScene").addEventListener("click", () => {
+      const order = ["starry", "sakura", "rain"];
+      state.scene = order[(order.indexOf(state.scene) + 1) % order.length];
+      seedParticles();
+      applyThemeAndState();
+    });
+    document.querySelectorAll(".session-toggle").forEach(b => {
+      b.addEventListener("click", () => {
+        state.sessionIdx = (state.sessionIdx + 1) % SESSIONS.length;
+        applyThemeAndState();
+      });
+    });
+    document.querySelectorAll(".power-toggle").forEach(b => {
+      b.addEventListener("click", (e) => {
+        e.stopPropagation();
+        state.powerOpen = !state.powerOpen;
+        applyThemeAndState();
+      });
+    });
+    document.querySelectorAll(".quick-power").forEach(b => {
+      b.addEventListener("click", () => {
+        state.powerOpen = false;
+        applyThemeAndState();
+        showOverlay(`${b.dataset.power}...`, "Ação simulada no preview do Bocchi Greeter", 1400);
+      });
+    });
+
+    function focusActiveInput() {
+      setTimeout(() => {
+        const activeId = state.layout === "zen" ? "layoutZen" : (state.layout === "bento" ? "layoutBento" : "layoutSide");
+        const inp = document.querySelector(`#${activeId} .pw-input`);
+        if (inp) inp.focus();
+      }, 120);
+    }
+
+    let overlayTimer = 0;
+    function showOverlay(title, sub, ms = 1700) {
+      const ov = document.getElementById("statusOverlay");
+      document.getElementById("statusTitle").textContent = title;
+      document.getElementById("statusSub").textContent = sub;
+      ov.classList.remove("hidden");
+      clearTimeout(overlayTimer);
+      overlayTimer = setTimeout(() => {
+        ov.classList.add("hidden");
+        document.querySelectorAll(".pw-input").forEach(i => { i.value = ""; });
+      }, ms);
+    }
+
+    document.querySelectorAll(".login-form").forEach(form => {
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        state.powerOpen = false;
+        applyThemeAndState();
+        showOverlay("Entrando como Igor...", `Sessão ${SESSIONS[state.sessionIdx]} · transição suave sem flash preto`);
+      });
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if (state.mode === "curtain" && (e.key === "Enter" || e.key === " ")) {
+        e.preventDefault();
+        state.mode = "login";
+        applyThemeAndState();
+        focusActiveInput();
+      } else if (state.mode === "login" && e.key === "Escape") {
+        state.mode = "curtain";
+        state.powerOpen = false;
+        applyThemeAndState();
+      }
+    });
+
+    // --- 60fps Wallpaper Engine Canvas Simulator ---
+    const canvas = document.getElementById("wpCanvas");
+    const ctx = canvas.getContext("2d");
+    let cw = 960, ch = 540;
+    let particles = [];
+    let tick = 0;
+
+    function resizeCanvas() {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      cw = Math.max(320, Math.round(rect.width));
+      ch = Math.max(200, Math.round(rect.height));
+      canvas.width = cw * dpr;
+      canvas.height = ch * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function seedParticles() {
+      particles = [];
+      const count = state.scene === "rain" ? 95 : 58;
+      for (let i = 0; i < count; i++) {
+        particles.push({
+          x: Math.random() * cw,
+          y: Math.random() * ch,
+          r: 1.5 + Math.random() * 4.5,
+          vx: (Math.random() - 0.5) * 0.4,
+          vy: 0.35 + Math.random() * 1.1,
+          phase: Math.random() * Math.PI * 2,
+          rot: Math.random() * Math.PI * 2,
+          vrot: (Math.random() - 0.5) * 0.03,
+          alpha: 0.25 + Math.random() * 0.65,
+        });
+      }
+    }
+
+    function drawFrame() {
+      if (state.animPlaying) tick += 0.016;
+      const sc = SCENES[state.scene];
+
+      // Sky gradient
+      const grad = ctx.createLinearGradient(0, 0, cw * 0.4, ch);
+      grad.addColorStop(0, sc.bgTop);
+      grad.addColorStop(0.55, sc.bgMid);
+      grad.addColorStop(1, sc.bgBot);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, cw, ch);
+
+      // Soft drifting aurora / ambient blobs (Wallpaper Engine shader vibe)
+      const blobs = [
+        { x: cw * (0.68 + Math.sin(tick * 0.45) * 0.06), y: ch * (0.34 + Math.cos(tick * 0.38) * 0.05), rad: cw * 0.32, col: sc.accent, a: 0.26 },
+        { x: cw * (0.32 + Math.cos(tick * 0.32) * 0.07), y: ch * (0.66 + Math.sin(tick * 0.41) * 0.05), rad: cw * 0.28, col: sc.secondary, a: 0.22 },
+        { x: cw * (0.76 + Math.sin(tick * 0.25 + 2) * 0.04), y: ch * (0.72 + Math.cos(tick * 0.3) * 0.04), rad: cw * 0.22, col: sc.secondary, a: 0.18 },
+      ];
+      for (const b of blobs) {
+        const rg = ctx.createRadialGradient(b.x, b.y, 10, b.x, b.y, b.rad);
+        rg.addColorStop(0, hexRgba(b.col, b.a));
+        rg.addColorStop(1, hexRgba(b.col, 0));
+        ctx.fillStyle = rg;
+        ctx.fillRect(0, 0, cw, ch);
+      }
+
+      // Stylized moon / stage spotlight glow on right side (looks awesome with Side layout too!)
+      const moonX = cw * 0.72;
+      const moonY = ch * 0.34;
+      const moonGlow = ctx.createRadialGradient(moonX, moonY, 8, moonX, moonY, cw * 0.18);
+      moonGlow.addColorStop(0, hexRgba("#ffffff", 0.36));
+      moonGlow.addColorStop(0.35, hexRgba(sc.accent, 0.22));
+      moonGlow.addColorStop(1, hexRgba(sc.accent, 0));
+      ctx.fillStyle = moonGlow;
+      ctx.beginPath();
+      ctx.arc(moonX, moonY, cw * 0.18, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Subtle skyline / mountain ridge at bottom
+      ctx.fillStyle = "rgba(10, 10, 18, 0.36)";
+      ctx.beginPath();
+      ctx.moveTo(0, ch);
+      for (let x = 0; x <= cw; x += cw / 10) {
+        const y = ch * 0.80 + Math.sin(x * 0.008 + 1.1) * 22 + Math.cos(x * 0.017) * 14;
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(cw, ch);
+      ctx.closePath();
+      ctx.fill();
+
+      // Particles per scene
+      for (const p of particles) {
+        if (state.animPlaying) {
+          if (state.scene === "rain") {
+            p.x -= 1.8;
+            p.y += 7.5 + p.r * 1.4;
+          } else if (state.scene === "sakura") {
+            p.x += Math.sin(tick * 1.4 + p.phase) * 0.75 + 0.45;
+            p.y += 0.65 + p.r * 0.12;
+            p.rot += p.vrot;
+          } else {
+            p.x += Math.sin(tick * 0.6 + p.phase) * 0.22;
+            p.y -= 0.25 + p.r * 0.05;
+          }
+          if (p.y > ch + 20) { p.y = -15; p.x = Math.random() * cw; }
+          if (p.y < -20) { p.y = ch + 15; p.x = Math.random() * cw; }
+          if (p.x > cw + 20) p.x = -15;
+          if (p.x < -20) p.x = cw + 15;
+        }
+
+        if (state.scene === "rain") {
+          ctx.strokeStyle = hexRgba(sc.accent, p.alpha * 0.55);
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(p.x + 5, p.y - 18);
+          ctx.stroke();
+        } else if (state.scene === "sakura") {
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.fillStyle = hexRgba(sc.accent, p.alpha * 0.85);
+          ctx.beginPath();
+          ctx.ellipse(0, 0, p.r * 1.7, p.r * 0.85, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        } else {
+          const twinkle = 0.45 + 0.55 * Math.sin(tick * 2.2 + p.phase);
+          ctx.fillStyle = hexRgba("#ffffff", p.alpha * twinkle);
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r * 0.65, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      requestAnimationFrame(drawFrame);
+    }
+
+    resizeCanvas();
+    seedParticles();
+    applyThemeAndState();
+    window.addEventListener("resize", resizeCanvas);
+    requestAnimationFrame(drawFrame);
+  </script>
+</body>
+</html>
