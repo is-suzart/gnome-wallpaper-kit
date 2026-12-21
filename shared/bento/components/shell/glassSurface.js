@@ -143,7 +143,7 @@ export class GlassSurface {
     }
 
     _isGlassEnabled() {
-        if (this._stSettings.high_contrast)
+        if (this._suppressed || this._stSettings.high_contrast)
             return false;
         return this._surfaceMode !== 'solid';
     }
@@ -153,6 +153,12 @@ export class GlassSurface {
             return;
         const mapped = this._surface.mapped;
         this.setActive(mapped);
+    }
+
+    // Keep the surface tint while its parent is moving/scaling a desktop clone.
+    setSuppressed(suppressed) {
+        this._suppressed = Boolean(suppressed);
+        this.setActive(this._active);
     }
 
     setActive(active) {
