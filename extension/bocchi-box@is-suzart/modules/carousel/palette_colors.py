@@ -859,7 +859,9 @@ def shell_variant_css(style, colors, workspace_thumb=None):
     surface = cfg["surface"]
 
     accent = "#" + colors["83b9b8"]
-    center = "#" + shell_center_color(colors, color_mode)
+    center_hex = shell_center_color(colors, color_mode)
+    center = "#" + center_hex
+    center_fg = "rgba(0, 0, 0, 0.87)" if luminance(rgb(center_hex)) > 0.35 else "#f8fafc"
     ar, ag, ab = rgb_ints(colors["83b9b8"])
     br, bg, bb = rgb_ints(colors["292e38"])
     sr, sg, sb = rgb_ints(colors["313744"])
@@ -883,6 +885,42 @@ def shell_variant_css(style, colors, workspace_thumb=None):
 }}
 """)
 
+    # Unify the center clock + Bocchi Island weather widget inside one .clock-display-box pill.
+    blocks.append(f"""
+#panel .panel-button.clock-display .clock,
+#panel .panel-button.clock-display:hover .clock,
+#panel .panel-button.clock-display:active .clock,
+#panel .panel-button.clock-display:active:hover .clock,
+#panel .panel-button.clock-display:focus .clock,
+#panel .panel-button.clock-display:focus:hover .clock,
+#panel .panel-button.clock-display:checked .clock,
+#panel .panel-button.clock-display:checked:hover .clock,
+#panel:overview .panel-button.clock-display .clock,
+#panel:overview .panel-button.clock-display:hover .clock,
+#panel:overview .panel-button.clock-display:active .clock,
+#panel:overview .panel-button.clock-display:active:hover .clock,
+#panel:overview .panel-button.clock-display:focus .clock,
+#panel:overview .panel-button.clock-display:focus:hover .clock,
+#panel:overview .panel-button.clock-display:checked .clock,
+#panel:overview .panel-button.clock-display:checked:hover .clock,
+#panel.unlock-screen .panel-button.clock-display .clock,
+#panel.lock-screen .panel-button.clock-display .clock {{
+  background-color: transparent !important;
+  box-shadow: none !important;
+  padding-left: 0;
+  padding-right: 0;
+  margin: 0;
+  color: inherit;
+}}
+
+#panel .panel-button.clock-display .clock-display-box {{
+  border-radius: 9999px;
+  padding: 0 12px;
+  color: {center};
+  transition-duration: 150ms;
+}}
+""")
+
     if color_mode == "soft" and panel == "pills":
         blocks.append(f"""
 #panel .panel-button,
@@ -891,16 +929,13 @@ def shell_variant_css(style, colors, workspace_thumb=None):
 #panel .panel-button#panelActivities:hover,
 #panel #panelCenter .panel-button,
 #panel #panelCenter .panel-button:hover,
-#panel .panel-button.clock-display .clock,
-#panel .panel-button.clock-display:hover .clock,
 #panel Gjs_ui_panel_QuickSettings.panel-button,
 #panel Gjs_ui_panel_QuickSettings.panel-button:hover {{
   background-color: {bar_rgba};
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
 }}
 
-#panel #panelCenter .panel-button,
-#panel .panel-button.clock-display .clock {{
+#panel #panelCenter .panel-button {{
   color: {center};
 }}
 
@@ -917,22 +952,11 @@ def shell_variant_css(style, colors, workspace_thumb=None):
 #panel .panel-button.clock-display .clock-display-box {{
   background-color: {bar_rgba};
   box-shadow: inset 0 0 0 2px {pill_border};
-  border-radius: 9999px;
-  padding: 0 12px;
   margin: 4px;
-  transition-duration: 150ms;
 }}
 
 #panel .panel-button.clock-display:hover .clock-display-box {{
   background-color: {accent_soft};
-}}
-
-#panel .panel-button.clock-display .clock,
-#panel .panel-button.clock-display:hover .clock {{
-  background-color: transparent !important;
-  box-shadow: none !important;
-  padding-left: 0;
-  padding-right: 0;
 }}
 """)
 
@@ -966,7 +990,7 @@ def shell_variant_css(style, colors, workspace_thumb=None):
 #panel .panel-button,
 #panel .panel-button#panelActivities,
 #panel #panelCenter .panel-button,
-#panel .panel-button.clock-display .clock,
+#panel .panel-button.clock-display .clock-display-box,
 #panel Gjs_ui_panel_QuickSettings.panel-button {{
   background-color: transparent;
   box-shadow: none;
@@ -976,7 +1000,7 @@ def shell_variant_css(style, colors, workspace_thumb=None):
 #panel .panel-button:hover,
 #panel .panel-button#panelActivities:hover,
 #panel #panelCenter .panel-button:hover,
-#panel .panel-button.clock-display:hover .clock,
+#panel .panel-button.clock-display:hover .clock-display-box,
 #panel Gjs_ui_panel_QuickSettings.panel-button:hover {{
   background-color: {accent_soft};
   box-shadow: none;
@@ -1018,7 +1042,7 @@ def shell_variant_css(style, colors, workspace_thumb=None):
 #panel .panel-button,
 #panel .panel-button#panelActivities,
 #panel #panelCenter .panel-button,
-#panel .panel-button.clock-display .clock,
+#panel .panel-button.clock-display .clock-display-box,
 #panel Gjs_ui_panel_QuickSettings.panel-button {{
   background-color: transparent;
   box-shadow: none;
@@ -1028,7 +1052,7 @@ def shell_variant_css(style, colors, workspace_thumb=None):
 #panel .panel-button:hover,
 #panel .panel-button#panelActivities:hover,
 #panel #panelCenter .panel-button:hover,
-#panel .panel-button.clock-display:hover .clock,
+#panel .panel-button.clock-display:hover .clock-display-box,
 #panel Gjs_ui_panel_QuickSettings.panel-button:hover {{
   background-color: {accent_soft};
   box-shadow: none;
@@ -1060,7 +1084,7 @@ def shell_variant_css(style, colors, workspace_thumb=None):
 #panel .panel-button,
 #panel .panel-button#panelActivities,
 #panel #panelCenter .panel-button,
-#panel .panel-button.clock-display .clock,
+#panel .panel-button.clock-display .clock-display-box,
 #panel Gjs_ui_panel_QuickSettings.panel-button {{
   background-color: transparent;
   box-shadow: none;
@@ -1071,7 +1095,7 @@ def shell_variant_css(style, colors, workspace_thumb=None):
 #panel .panel-button:hover,
 #panel .panel-button#panelActivities:hover,
 #panel #panelCenter .panel-button:hover,
-#panel .panel-button.clock-display:hover .clock,
+#panel .panel-button.clock-display:hover .clock-display-box,
 #panel Gjs_ui_panel_QuickSettings.panel-button:hover {{
   background-color: rgba(255, 255, 255, 0.14);
   box-shadow: none;
@@ -1083,6 +1107,60 @@ def shell_variant_css(style, colors, workspace_thumb=None):
 #panel #panelCenter .panel-button.clock-display:hover {{
   background-color: transparent;
   box-shadow: none;
+}}
+""")
+
+    # Active/checked and overview/lock-screen states override per-panel idle/hover rules cleanly.
+    blocks.append(f"""
+#panel .panel-button.clock-display:active .clock-display-box,
+#panel .panel-button.clock-display:active:hover .clock-display-box,
+#panel .panel-button.clock-display:focus .clock-display-box,
+#panel .panel-button.clock-display:focus:hover .clock-display-box,
+#panel .panel-button.clock-display:checked .clock-display-box,
+#panel .panel-button.clock-display:checked:hover .clock-display-box {{
+  background-color: {center};
+  color: {center_fg};
+  box-shadow: inset 0 0 0 2px {center};
+}}
+
+#panel .panel-button.clock-display:active .bi-bar-weather,
+#panel .panel-button.clock-display:active:hover .bi-bar-weather,
+#panel .panel-button.clock-display:focus .bi-bar-weather,
+#panel .panel-button.clock-display:focus:hover .bi-bar-weather,
+#panel .panel-button.clock-display:checked .bi-bar-weather,
+#panel .panel-button.clock-display:checked:hover .bi-bar-weather {{
+  color: {center_fg};
+}}
+
+#panel:overview .panel-button.clock-display .clock-display-box,
+#panel.unlock-screen .panel-button.clock-display .clock-display-box,
+#panel.lock-screen .panel-button.clock-display .clock-display-box {{
+  background-color: transparent;
+  box-shadow: none;
+  color: rgba(255, 255, 255, 0.78);
+}}
+
+#panel:overview .panel-button.clock-display:hover .clock-display-box,
+#panel.unlock-screen .panel-button.clock-display:hover .clock-display-box,
+#panel.lock-screen .panel-button.clock-display:hover .clock-display-box {{
+  background-color: rgba(255, 255, 255, 0.12);
+  box-shadow: none;
+  color: white;
+}}
+
+#panel:overview .panel-button.clock-display:active .clock-display-box,
+#panel:overview .panel-button.clock-display:active:hover .clock-display-box,
+#panel:overview .panel-button.clock-display:focus .clock-display-box,
+#panel:overview .panel-button.clock-display:focus:hover .clock-display-box,
+#panel:overview .panel-button.clock-display:checked .clock-display-box,
+#panel:overview .panel-button.clock-display:checked:hover .clock-display-box,
+#panel.unlock-screen .panel-button.clock-display:active .clock-display-box,
+#panel.unlock-screen .panel-button.clock-display:checked .clock-display-box,
+#panel.lock-screen .panel-button.clock-display:active .clock-display-box,
+#panel.lock-screen .panel-button.clock-display:checked .clock-display-box {{
+  background-color: rgba(255, 255, 255, 0.20);
+  box-shadow: none;
+  color: white;
 }}
 """)
 
