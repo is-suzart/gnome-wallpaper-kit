@@ -9,6 +9,7 @@ from bocchi_grouped_list import BentoPreferencesGroup, GroupedList, ListGroup, l
 from input_page import KeyboardPane, PointerPane
 from nav_routes import CONTROL_CENTER, SYSTEM_PANELS, open_external_panel
 from notifications_page import NotificationsPane
+from shortcuts_page import ShortcutsPane
 from sound_page import SoundPane
 from system_controls import DisplayPane, PowerPane
 from wifi_page import WifiPane
@@ -29,7 +30,7 @@ NATIVE_PANELS = {
         ("sleep-inactive-ac-timeout", "Suspender na tomada", ("suspensão",)),
         ("sleep-inactive-battery-timeout", "Suspender na bateria", ("suspensão",)),
     )),
-    "keyboard": ("Repetição de teclas e cursor", ()),
+    "keyboard": ("Fontes de entrada, atalhos e repetição", ()),
     "mouse": ("Velocidade, cliques e rolagem", ()),
     "notifications": ("Não perturbe e ajustes por app", (
         ("show-banners", "Não perturbe", ("banners", "silenciar", "alertas")),
@@ -79,6 +80,7 @@ class SystemPage(Gtk.Box):
         native = GroupedList()
         home.append(native)
         self._build_overview(native)
+        self._build_shortcuts_page()
 
     def _build_overview(self, native):
         window = self.window
@@ -87,7 +89,7 @@ class SystemPage(Gtk.Box):
             "display": DisplayPane(),
             "sound": SoundPane(notify),
             "power": PowerPane(notify),
-            "keyboard": KeyboardPane(),
+            "keyboard": KeyboardPane(notify),
             "mouse": PointerPane(),
             "notifications": NotificationsPane(),
             "wifi": WifiPane(notify),
@@ -107,7 +109,7 @@ class SystemPage(Gtk.Box):
                     self._add_pane(key, title, icon, subtitle, terms, controls, panes[key])
             native.add_column(*groups)
 
-    def _header(self, title, subtitle, *, back=False, icon_name=None):
+    def _header(self, title, subtitle, *, back=False, icon_name=None, back_label="Sistema", back_to="overview"):
         card, content = self.window._make_card(hero=True, spacing=8, pad=18)
         if icon_name:
             hero = Gtk.Box(spacing=12)
@@ -118,11 +120,11 @@ class SystemPage(Gtk.Box):
             content = text
         heading = Gtk.Box(spacing=10)
         if back:
-            button = Gtk.Button(icon_name="go-previous-symbolic", tooltip_text="Voltar para Sistema",
+            button = Gtk.Button(icon_name="go-previous-symbolic", tooltip_text=f"Voltar para {back_label}",
                                 valign=Gtk.Align.CENTER)
             button.add_css_class("bocchi-circle-btn")
-            button.update_property([Gtk.AccessibleProperty.LABEL], ["Voltar para Sistema"])
-            button.connect("clicked", lambda *_: self.open_panel("overview"))
+            button.update_property([Gtk.AccessibleProperty.LABEL], [f"Voltar para {back_label}"])
+            button.connect("clicked", lambda *_: self.open_panel(back_to))
             heading.append(button)
         label = Gtk.Label(label=title, xalign=0, wrap=True, hexpand=True)
         label.add_css_class("bocchi-hero-title")
@@ -174,9 +176,11 @@ class SystemPage(Gtk.Box):
         index.register(f"system:{key}", title, "Sistema", page="system",
                        widget=heading, terms=terms, activate=activate)
         if key == "keyboard":
+            self._add_shortcuts_entry(pane, title)
             repeat = ("repeat", "delay", "repeat-interval")
+            extra = {"sources": ("leiaute", "layout", "idioma", "fonte de entrada")}
             controls = [
-                (name, row.get_title(), ("repetição", "tecla") if name in repeat else ())
+                (name, row.get_title(), extra.get(name, ("repetição", "tecla") if name in repeat else ()))
                 for name, row in pane.controls.items()
             ]
         elif key == "mouse":
@@ -189,6 +193,39 @@ class SystemPage(Gtk.Box):
             if row is not None:
                 index.register(f"system:{key}:{field}", label, f"Sistema · {title}", page="system",
                                widget=row, terms=field_terms, activate=activate)
+
+    def _add_shortcuts_entry(self, pane, title):
+        """Row on the Teclado page that opens the shortcut editor."""
+        row = self._destination(
+            "Atalhos do teclado", "Combinações globais, atalhos personalizados e conflitos",
+            "preferences-desktop-keyboard-symbolic", "go-next-symbolic",
+            lambda: self.open_panel("keyboard-shortcuts"))
+        pane.shortcut_group.add(row)
+        self.window.search_index.register(
+            "system:keyboard:shortcuts", "Atalhos do teclado", f"Sistema · {title}", page="system",
+            widget=row, terms=("atalho", "tecla", "combinação"),
+            activate=lambda: self.open_panel("keyboard-shortcuts"))
+
+    def _build_shortcuts_page(self):
+        """Subpage with every editable shortcut, reachable from Teclado and from the search."""
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
+        page.append(self._header("Atalhos do teclado",
+                                 "Combinações globais, atalhos personalizados e conflitos",
+                                 back=True, back_label="Teclado", back_to="keyboard"))
+        pane = ShortcutsPane(self.window._toast)
+        page.append(pane)
+        self.stack.add_named(page, "keyboard-shortcuts")
+        index = self.window.search_index
+        for name, row in pane.controls.items():
+            index.register(f"system:keyboard-shortcuts:{name}", row.get_title(),
+                           "Sistema · Atalhos do teclado", page="system", widget=row,
+                           terms=("atalho", "tecla"),
+                           activate=lambda row=row: self._reveal_shortcut(row))
+
+    def _reveal_shortcut(self, row):
+        self.open_panel("keyboard-shortcuts")
+        if isinstance(row, Adw.ExpanderRow):
+            row.set_expanded(True)
 
     def open_panel(self, key):
         self.stack.set_visible_child_name(key)

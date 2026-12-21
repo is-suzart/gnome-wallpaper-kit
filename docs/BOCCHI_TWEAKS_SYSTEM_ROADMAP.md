@@ -15,8 +15,8 @@ As entregas abaixo seguem a ordem proposta. Cada uma pode sair separadamente.
 
 | Ordem | Recurso | Já funciona no Tweaks | Próxima entrega e critério de conclusão |
 | --- | --- | --- | --- |
-| 1 | Leiautes do teclado | Repetição, cursor e NumLock | Listar, adicionar, remover e reordenar fontes de entrada. Validar dois leiautes, troca pelo indicador do Shell e persistência após novo login. |
-| 2 | Atalhos do teclado | Atalhos das extensões Bocchi | Capturar combinações globais, editar atalhos existentes e criar atalhos personalizados. Detectar conflitos com GNOME e Bocchi e testar restauração individual. Retirar o atalho externo de Teclado quando leiautes e atalhos estiverem cobertos. |
+| 1 | Leiautes do teclado | Adição, remoção e reordenação de leiautes XKB validadas em GNOME Wayland isolado | Validar a troca pelo indicador do Shell e a persistência após novo login. A inclusão de métodos IBus ainda usa o painel do GNOME. |
+| 2 | Atalhos do teclado | Editor de atalhos globais e personalizados, com verificação de conflitos e restauração individual. A captura foi validada em GNOME Wayland isolado | Testar o uso cotidiano e manter o atalho externo de Teclado durante a avaliação. Retirá-lo quando os fluxos suportados de leiautes e atalhos estiverem cobertos. |
 | 3 | Wi-Fi pessoal | Rádio, busca, redes próximas e conexão a perfis salvos | Conectar a uma rede nova aberta, protegida por WPA pessoal ou oculta. Usar os perfis e o armazenamento de segredos do sistema. Validar senha incorreta, cancelamento e reconexão após reiniciar. |
 | 4 | Wi-Fi avançado | Ações sobre perfis disponíveis | Editar e esquecer perfis, cobrir autenticação empresarial com validação de certificado e testar credenciais ausentes e cancelamento. Retirar o atalho externo de Wi-Fi quando esses fluxos funcionarem. |
 | 5 | Bluetooth | Ativar adaptador e conectar ou desconectar dispositivos pareados | Descobrir, parear e esquecer dispositivos. Validar PIN ou confirmação, cancelamento e reconexão de fone, controle e teclado. Retirar o atalho externo após esses testes. |
@@ -76,5 +76,5 @@ O serviço responsável apresenta a autorização normal do sistema.
    Documentar dependências opcionais e exceções de hardware.
 
 O marco de uso diário é concluir as seções 1 e 2. A seção 3 define a cobertura
-administrativa para o GNOME de referência. A próxima entrega proposta é
-**Leiautes do teclado**, seguida por **Atalhos do teclado**.
+administrativa para o GNOME de referência. **Teclado** está em avaliação.
+A próxima entrega proposta é **Wi-Fi pessoal**.

@@ -374,6 +374,7 @@ install_local_assets() {
   install -m 0644 "$ROOT/app/nav_routes.py" "$ROOT/app/nav_sidebar.py" "$ROOT/app/search_ui.py" "$ROOT/app/system_page.py" "$DATA_HOME/bocchi-tweaks/"
   install -m 0644 "$ROOT/app/sound_page.py" "$ROOT/app/system_controls.py" "$DATA_HOME/bocchi-tweaks/"
   install -m 0644 "$ROOT/app/"{input_page,notifications_page,wifi_page,bluetooth_page}.py "$DATA_HOME/bocchi-tweaks/"
+  install -m 0644 "$ROOT/app/"{input_sources,input_chooser,keyboard_shortcuts,shortcuts_page}.py "$DATA_HOME/bocchi-tweaks/"
   install -m 0644 "$ROOT/shared/bento/components/"{gtk.css,gtk_tab_indicator.py,bocchi_bento_motion.py,bocchi_settings.py,bocchi_grouped_list.py} \
     "$DATA_HOME/bocchi-bento/"
   mkdir -p "$DATA_HOME/applications" "$DATA_HOME/icons/hicolor/scalable/apps"

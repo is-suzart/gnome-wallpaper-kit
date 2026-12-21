@@ -100,15 +100,18 @@ Em **Sistema**, Tela mostra os monitores detectados e permite ajustar a Luz
 noturna. Som controla o dispositivo, o volume e o mudo da entrada e da saída.
 Energia oferece os perfis disponíveis, opções de economia e suspensão automática.
 
-**Teclado** cobre repetição, cursor piscante e NumLock. **Mouse e touchpad**
+**Teclado** cobre repetição, cursor piscante e NumLock. Também permite adicionar,
+remover e reordenar leiautes XKB e editar atalhos globais e personalizados.
+**Mouse e touchpad**
 reúne velocidade, botão primário, cliques e rolagem. **Notificações** oferece
 Não perturbe, opções da tela bloqueada e preferências dos aplicativos que já
 enviaram notificações. **Wi-Fi** controla o rádio, lista redes próximas e
 conecta ou desconecta perfis salvos. **Bluetooth** controla os adaptadores e
 conecta ou desconecta dispositivos pareados.
 
-Leiautes e atalhos de teclado, configuração avançada de monitores, adição de
-redes Wi-Fi e pareamento de novos dispositivos continuam acessíveis nas
+O atalho externo de Teclado continua disponível durante os testes. A configuração
+avançada de monitores, a adição de redes Wi-Fi e o pareamento de novos
+dispositivos continuam acessíveis nas
 Configurações do GNOME. Som usa `pactl`, Wi-Fi usa o NetworkManager e Bluetooth
 usa o BlueZ. Os componentes de preferências usados pelos painéis GTK em Python
 ficam em `shared/bento/components/bocchi_settings.py`.

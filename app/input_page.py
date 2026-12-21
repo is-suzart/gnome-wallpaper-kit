@@ -1,11 +1,15 @@
 """Native keyboard and mouse/touchpad controls backed by GSettings.
 
 Covers the common gnome-control-center actions for "Teclado" and
-"Mouse/Touchpad". Input sources and shortcut mappings are intentionally left to
-the GNOME Settings advanced link owned by system_page.
+"Mouse/Touchpad". Input sources are listed, added, removed and reordered here;
+shortcut mappings live in shortcuts_page, which the Teclado page opens.
 """
 
-from bocchi_settings import SettingsPane, has_key, settings_for
+from gi.repository import Adw, GLib, Gtk
+
+from bocchi_settings import SettingsPane, add_action_button, has_key, settings_for
+from input_chooser import SourceChooser
+from input_sources import InputSources
 
 KEYBOARD_SCHEMA = "org.gnome.desktop.peripherals.keyboard"
 MOUSE_SCHEMA = "org.gnome.desktop.peripherals.mouse"
@@ -79,6 +83,14 @@ class _InputPane(SettingsPane):
         return row
 
     @staticmethod
+    def _icon_button(icon_name, tooltip, activate):
+        button = Gtk.Button(icon_name=icon_name, tooltip_text=tooltip, valign=Gtk.Align.CENTER)
+        button.add_css_class("bocchi-icon-btn")
+        button.update_property([Gtk.AccessibleProperty.LABEL], [tooltip])
+        button.connect("clicked", lambda *_args: activate())
+        return button
+
+    @staticmethod
     def _describe(group, rows, text=UNAVAILABLE):
         if not any(row is not None for row in rows):
             group.set_description(text)
@@ -91,16 +103,89 @@ class _InputPane(SettingsPane):
 
 
 class KeyboardPane(_InputPane):
-    def __init__(self):
+    def __init__(self, notify=None):
         super().__init__()
+        self._notify = notify or (lambda message: None)
         self.keyboard = settings_for(KEYBOARD_SCHEMA)
         self.interface = settings_for(INTERFACE_SCHEMA)
+        self._chooser = None
+        self._build_sources()
+        self.shortcut_group = self.group("Atalhos")
         self._build_repeat()
         self._build_cursor()
         self._build_numlock()
 
     def _enabled(self, settings, key):
         return settings.get_boolean(key) if has_key(settings, key) else True
+
+    # ---------------------------------------------------------- input sources
+    def _build_sources(self):
+        self.sources = InputSources()
+        group = self.group("Fontes de entrada")
+        self.controls["sources"] = group
+        self._source_rows = []
+        if not self.sources.available:
+            group.set_description("Fontes de entrada indisponíveis nesta sessão.")
+            return
+        self._refresh_sources()
+        for signal in ("changed::sources", "writable-changed::sources"):
+            self.sources.settings.connect(signal, lambda *_args: self._refresh_sources())
+
+    def _refresh_sources(self):
+        """Rebuild the list so it follows changes made inside and outside the Tweaks."""
+        group = self.controls["sources"]
+        for row in self._source_rows:
+            group.remove(row)
+        self._source_rows = []
+        writable = self.sources.writable
+        entries = self.sources.entries()
+        last = len(entries) - 1
+        for index, entry in enumerate(entries):
+            row = Adw.ActionRow(title=GLib.markup_escape_text(entry.name),
+                                subtitle=GLib.markup_escape_text(entry.detail))
+            up = self._icon_button("go-up-symbolic", "Mover para cima",
+                                   lambda i=index: self._move_source(i, -1))
+            up.set_sensitive(writable and index > 0)
+            down = self._icon_button("go-down-symbolic", "Mover para baixo",
+                                     lambda i=index: self._move_source(i, 1))
+            down.set_sensitive(writable and index < last)
+            remove = self._icon_button("user-trash-symbolic", "Remover fonte de entrada",
+                                       lambda i=index: self._remove_source(i))
+            remove.set_sensitive(writable and last > 0)
+            row.add_suffix(up)
+            row.add_suffix(down)
+            row.add_suffix(remove)
+            group.add(row)
+            self._source_rows.append(row)
+        add_row = Adw.ActionRow(title="Adicionar fonte de entrada",
+                                subtitle="Layouts do teclado disponíveis no sistema")
+        add_row.set_sensitive(writable)
+        add_action_button(add_row, "Adicionar", self._choose_source)
+        group.add(add_row)
+        self._source_rows.append(add_row)
+        group.set_description("" if writable else "As fontes de entrada estão bloqueadas nesta sessão.")
+
+    def _move_source(self, index, delta):
+        if not self.sources.move(index, delta):
+            self._notify("Não foi possível reordenar as fontes de entrada.")
+
+    def _remove_source(self, index):
+        if not self.sources.remove(index):
+            self._notify("Não foi possível remover a fonte de entrada.")
+
+    def _choose_source(self):
+        if not self.sources.writable:
+            self._notify("As fontes de entrada estão bloqueadas nesta sessão.")
+            return
+        # A closed dialog cannot be presented again, so each open gets a new one.
+        chooser = SourceChooser(self.sources, self._notify)
+        chooser.connect("closed", lambda *_args: self._forget_chooser(chooser))
+        self._chooser = chooser
+        chooser.open(self)
+
+    def _forget_chooser(self, chooser):
+        if self._chooser is chooser:
+            self._chooser = None
 
     def _build_repeat(self):
         group = self.group("Repetição de teclas")
