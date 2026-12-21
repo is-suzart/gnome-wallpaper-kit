@@ -36,6 +36,8 @@ export class DockModule {
         this._bars = [];
         this._signals = [];
         this._sourceSignals = new Map();
+        this._runningOrder = new Map();
+        this._runningSeq = 0;
         this._syncIdleId = 0;
         this._origDashHeight = null;
         this._origDashVisible = true;
@@ -301,11 +303,47 @@ export class DockModule {
         for (const app of this._favorites.getFavorites())
             pushApp(app);
 
+        // Keep running (unpinned) apps in stable launch order instead of GNOME's MRU focus order.
+        const runningUnpinned = [];
+        const activeUnpinnedIds = new Set();
         for (const app of this._appSystem.get_running()) {
+            const id = app?.get_id?.();
+            if (!id || seen.has(id))
+                continue;
             const wins = app.get_windows().filter(w => !w.skip_taskbar);
-            if (wins.length > 0)
-                pushApp(app);
+            if (wins.length === 0)
+                continue;
+            activeUnpinnedIds.add(id);
+            runningUnpinned.push({app, id, wins});
         }
+
+        // Release slots of apps that were fully closed (or moved into favorites)
+        for (const id of [...this._runningOrder.keys()]) {
+            if (!activeUnpinnedIds.has(id))
+                this._runningOrder.delete(id);
+        }
+
+        // Assign stable slots to newly opened unpinned apps, seeded by earliest window creation sequence
+        const fresh = runningUnpinned
+            .filter(entry => !this._runningOrder.has(entry.id))
+            .map(entry => ({
+                id: entry.id,
+                seq: Math.min(...entry.wins.map(w => {
+                    const s = w.get_stable_sequence?.();
+                    return typeof s === 'number' ? s : Number.MAX_SAFE_INTEGER;
+                })),
+            }))
+            .sort((a, b) => a.seq - b.seq);
+
+        for (const item of fresh)
+            this._runningOrder.set(item.id, ++this._runningSeq);
+
+        runningUnpinned.sort(
+            (a, b) => (this._runningOrder.get(a.id) ?? 0) - (this._runningOrder.get(b.id) ?? 0)
+        );
+
+        for (const entry of runningUnpinned)
+            pushApp(entry.app);
 
         return list;
     }
@@ -360,6 +398,8 @@ export class DockModule {
         this._signals = [];
         for (const src of [...this._sourceSignals.keys()])
             this._unwatchTraySource(src);
+        this._runningOrder.clear();
+        this._runningSeq = 0;
 
         this._destroyBars();
         this._preview?.destroy();
