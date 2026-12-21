@@ -1,0 +1,216 @@
+/* Bocchi Auth — Glass Bento styling for Polkit, Keyring, Wi-Fi & LUKS password dialogs */
+
+.modal-dialog.ba-auth-dialog {
+    min-width: 404px;
+    max-width: 452px;
+    border-radius: 24px;
+    padding: 0;
+}
+
+.modal-dialog.ba-auth-dialog .modal-dialog-content-box {
+    padding: 20px 22px 14px 22px;
+    spacing: 14px;
+}
+
+.modal-dialog.ba-auth-dialog .modal-dialog-button-box {
+    padding: 2px 22px 20px 22px;
+    spacing: 10px;
+}
+
+/* Header row (Avatar + User + Context Badge + Title) */
+.ba-header-row {
+    spacing: 13px;
+}
+
+.ba-avatar-ring {
+    width: 50px;
+    height: 50px;
+    border-radius: 999px;
+    padding: 2px;
+}
+
+.ba-user-avatar {
+    width: 44px;
+    height: 44px;
+    icon-size: 44px;
+    border-radius: 999px;
+    margin: 0;
+}
+
+.ba-header-text {
+    spacing: 3px;
+}
+
+.ba-header-top {
+    spacing: 8px;
+}
+
+.ba-user-name,
+.ba-polkit-dialog .polkit-dialog-user-label,
+.ba-polkit-dialog .polkit-dialog-user-root-label {
+    font-size: 13.5pt;
+    font-weight: 800;
+    margin: 0;
+    padding: 0;
+    text-align: left;
+}
+
+.ba-badge-pill {
+    border-radius: 999px;
+    padding: 2px 9px;
+    font-size: 8.5pt;
+    font-weight: 700;
+}
+
+.ba-subtitle {
+    font-size: 9.5pt;
+    font-weight: 500;
+}
+
+/* Inner Bento Action Context Card */
+.ba-action-card {
+    border-radius: 16px;
+    padding: 12px 14px;
+    spacing: 8px;
+}
+
+.ba-action-top {
+    spacing: 11px;
+}
+
+.ba-icon-badge {
+    width: 34px;
+    height: 34px;
+    border-radius: 11px;
+}
+
+.ba-icon-badge StIcon {
+    icon-size: 17px;
+}
+
+.ba-action-text {
+    spacing: 3px;
+}
+
+.ba-action-title {
+    font-size: 10pt;
+    font-weight: 700;
+}
+
+.ba-action-desc {
+    font-size: 9.5pt;
+    line-height: 1.38em;
+}
+
+/* Collapsible technical details */
+.ba-details-btn {
+    border-radius: 9px;
+    padding: 3px 6px;
+    margin-left: -6px;
+}
+
+.ba-details-btn-row {
+    spacing: 5px;
+}
+
+.ba-details-label {
+    font-size: 8.8pt;
+    font-weight: 600;
+}
+
+.ba-details-box {
+    border-radius: 11px;
+    padding: 8px 10px;
+    spacing: 3px;
+}
+
+.ba-details-mono {
+    font-family: monospace;
+    font-size: 8.5pt;
+}
+
+/* Generic prompt header (Keyring / Wi-Fi / LUKS) */
+.ba-generic-header {
+    spacing: 11px;
+    margin-bottom: 2px;
+}
+
+.ba-auth-dialog .message-dialog-title {
+    font-size: 12.5pt;
+    font-weight: 800;
+    text-align: left;
+}
+
+.ba-auth-dialog .message-dialog-description {
+    font-size: 9.5pt;
+    text-align: left;
+    line-height: 1.38em;
+}
+
+/* Password entry & warning area */
+.ba-auth-dialog .prompt-dialog-password-layout {
+    spacing: 8px;
+}
+
+.ba-auth-dialog .prompt-dialog-password-entry,
+.ba-pw-entry {
+    min-width: 0;
+    border-radius: 15px;
+    padding: 10px 14px;
+    font-size: 10.5pt;
+    caret-size: 2px;
+}
+
+.ba-auth-dialog .prompt-dialog-password-entry .peek-password-icon,
+.ba-pw-entry .peek-password-icon {
+    icon-size: 16px;
+    padding: 2px 4px;
+}
+
+.ba-caps-pill,
+.ba-auth-dialog .caps-lock-warning-label {
+    border-radius: 999px;
+    padding: 3px 10px;
+    font-size: 8.8pt;
+    font-weight: 700;
+    margin-top: 2px;
+}
+
+.ba-error-label,
+.ba-auth-dialog .prompt-dialog-error-label {
+    font-size: 9.2pt;
+    font-weight: 600;
+    text-align: left;
+    padding: 2px 2px;
+}
+
+.ba-info-label,
+.ba-auth-dialog .prompt-dialog-info-label {
+    font-size: 9.2pt;
+    font-weight: 500;
+    text-align: left;
+    padding: 2px 2px;
+}
+
+.ba-auth-dialog .prompt-dialog-null-label {
+    height: 0;
+    min-height: 0;
+    padding: 0;
+    margin: 0;
+    font-size: 1px;
+}
+
+/* Tactile Pill Buttons */
+.modal-dialog.ba-auth-dialog .modal-dialog-button.ba-btn-tonal,
+.modal-dialog.ba-auth-dialog .modal-dialog-button.ba-btn-primary {
+    border-radius: 999px;
+    padding: 9px 20px;
+    min-height: 36px;
+    font-size: 10pt;
+    font-weight: 700;
+    margin: 0;
+}
+
+.modal-dialog.ba-auth-dialog .modal-dialog-button.ba-btn-primary:insensitive {
+    opacity: 0.48;
+}

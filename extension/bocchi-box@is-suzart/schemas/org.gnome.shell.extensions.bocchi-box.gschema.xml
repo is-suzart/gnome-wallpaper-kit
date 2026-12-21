@@ -50,5 +50,9 @@
       <default>true</default>
       <summary>Ativar Toasts de Notificação Bocchi (banners Glass Bento com avatar, badge do app e barra OKLCH)</summary>
     </key>
+    <key name="enable-auth" type="b">
+      <default>true</default>
+      <summary>Ativar Bocchi Auth (diálogos de senha Polkit, Chaveiro, Wi-Fi e LUKS em Glass Bento OKLCH)</summary>
+    </key>
   </schema>
 </schemalist>

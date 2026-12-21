@@ -13,6 +13,7 @@ const MODULES = [
     ['enable-osd', 'Bocchi OSD', 'Pop-ups de volume, brilho, teclado e Caps/Num Lock em vidro fosco'],
     ['enable-clipboard', 'Nandomo Clipboard', 'Histórico, fixados, emojis, kaomojis e GIFs (Super+V)'],
     ['enable-notes', 'Ryo · Notas', 'Painel lateral com vidro fosco e atalho global (Super+Shift+N)'],
+    ['enable-auth', 'Bocchi Auth', 'Diálogos de senha (Polkit, Chaveiro, Wi-Fi, LUKS) em Glass Bento OKLCH'],
 ];
 
 export default class BocchiBoxPrefs extends ExtensionPreferences {

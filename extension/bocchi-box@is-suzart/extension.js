@@ -3,6 +3,7 @@ import GLib from 'gi://GLib';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 import {QuickAudioMixer} from './modules/audio/quickAudio.js';
+import {AuthDialogModule} from './modules/auth/index.js';
 import {BluetoothBatteryController} from './modules/bt-battery/btBatteryView.js';
 import {CarouselModule} from './modules/carousel/index.js';
 import {ClipboardModule} from './modules/clipboard/index.js';
@@ -126,6 +127,11 @@ const MODULE_SPECS = [
         id: 'notifications',
         key: 'enable-notifications',
         create: () => new NotificationsModule(),
+    },
+    {
+        id: 'auth',
+        key: 'enable-auth',
+        create: () => new AuthDialogModule(),
     },
 ];
 

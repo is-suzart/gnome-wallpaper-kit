@@ -15,19 +15,23 @@ export class NotificationsModule {
 
         const tray = Main.messageTray;
         this._tray = tray;
-        this._origShowNotification = tray._showNotification;
+        this._origUpdateShowingNotification = tray._updateShowingNotification;
         this._origShowCompleted = tray._showNotificationCompleted;
+        this._origHideNotification = tray._hideNotification;
         this._origUpdateTimeout = tray._updateNotificationTimeout;
 
         const self = this;
 
-        tray._showNotification = function () {
-            self._origShowNotification.call(this);
-
+        // Replace the stock actor before GNOME starts animating or expanding it.
+        tray._updateShowingNotification = function () {
             const stockBanner = this._banner;
             const notif = this._notification;
             if (!self._enabled || !notif || !stockBanner)
-                return;
+                return self._origUpdateShowingNotification.call(this);
+            if (stockBanner instanceof BocchiNotificationBanner) {
+                stockBanner._glass?.setSuppressed(true);
+                return self._origUpdateShowingNotification.call(this);
+            }
 
             const wasExpanded = Boolean(stockBanner.expanded);
             try {
@@ -45,14 +49,23 @@ export class NotificationsModule {
             if (wasExpanded)
                 banner.expand(false);
 
+            banner._glass.setSuppressed(true);
             this._banner = banner;
             this._bannerBin.add_child(banner);
+            return self._origUpdateShowingNotification.call(this);
+        };
+        tray._hideNotification = function (...args) {
+            if (this._banner instanceof BocchiNotificationBanner)
+                this._banner._glass?.setSuppressed(true);
+            return self._origHideNotification.apply(this, args);
         };
 
         tray._showNotificationCompleted = function () {
             self._origShowCompleted.call(this);
-            if (this._banner instanceof BocchiNotificationBanner)
+            if (this._banner instanceof BocchiNotificationBanner) {
+                this._banner._glass?.setSuppressed(false);
                 this._banner.syncGlass();
+            }
         };
 
         tray._updateNotificationTimeout = function (timeout) {
@@ -77,8 +90,10 @@ export class NotificationsModule {
         this._enabled = false;
         const tray = this._tray;
         if (tray) {
-            if (this._origShowNotification)
-                tray._showNotification = this._origShowNotification;
+            if (this._origUpdateShowingNotification)
+                tray._updateShowingNotification = this._origUpdateShowingNotification;
+            if (this._origHideNotification)
+                tray._hideNotification = this._origHideNotification;
             if (this._origShowCompleted)
                 tray._showNotificationCompleted = this._origShowCompleted;
             if (this._origUpdateTimeout)
@@ -92,8 +107,9 @@ export class NotificationsModule {
                 }
             }
         }
-        this._origShowNotification = null;
+        this._origUpdateShowingNotification = null;
         this._origShowCompleted = null;
+        this._origHideNotification = null;
         this._origUpdateTimeout = null;
         this._tray = null;
 
