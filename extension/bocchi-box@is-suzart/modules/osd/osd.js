@@ -399,7 +399,9 @@ export class BocchiOsdManager {
         this._keymap = null;
         this._keymapId = 0;
         try {
-            const seat = Clutter.get_default_backend().get_default_seat();
+            const backend = global.stage.get_context?.()?.get_backend?.() ??
+                Clutter.get_default_backend?.();
+            const seat = backend?.get_default_seat?.();
             this._keymap = seat?.get_keymap() ?? null;
             if (!this._keymap)
                 return;

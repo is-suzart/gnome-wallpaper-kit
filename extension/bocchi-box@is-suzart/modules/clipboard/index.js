@@ -32,6 +32,7 @@ export class ClipboardModule {
         this.dir = this._ctx.moduleDir('clipboard');
         this.shellKeybindings = new Gio.Settings({schema_id: 'org.gnome.shell.keybindings'});
         this.claimedSuperV = false;
+        this._keybindingRegistered = false;
         this.clip = St.Clipboard.get_default();
         this.selection = global.display.get_selection();
         this.generation = 0;
@@ -81,7 +82,10 @@ export class ClipboardModule {
             GLib.Source.remove(this._keybindIdleId);
             this._keybindIdleId = 0;
         }
-        Main.wm.removeKeybinding('open-clipboard');
+        if (this._keybindingRegistered) {
+            Main.wm.removeKeybinding('open-clipboard');
+            this._keybindingRegistered = false;
+        }
         const shortcuts = this.settings.get_strv('open-clipboard');
         const wantsSuperV = shortcuts.some(s => SUPER_V_RE.test(s));
         let claimedNow = false;
@@ -117,6 +121,7 @@ export class ClipboardModule {
                     }
                 }
             );
+            this._keybindingRegistered = true;
         };
 
         if (claimedNow) {
@@ -222,7 +227,10 @@ export class ClipboardModule {
             this.settings.disconnect(this.shortcutSettingId);
             this.shortcutSettingId = 0;
         }
-        Main.wm.removeKeybinding('open-clipboard');
+        if (this._keybindingRegistered) {
+            Main.wm.removeKeybinding('open-clipboard');
+            this._keybindingRegistered = false;
+        }
         this._restoreSuperV();
         this.store?.stopGifHelper();
         this.klipy?.close();

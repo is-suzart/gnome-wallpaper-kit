@@ -95,7 +95,7 @@ export const Carousel = GObject.registerClass(class Carousel extends ModalDialog
         this._surface = this.contentLayout.get_parent();
         this._glass = new GlassSurface({
             surface: this._surface,
-            host: this._backgroundBin,
+            host: this._surface.get_parent() ?? this.dialogLayout,
             radius: 20,
             blurRadius: 38,
             alphaDark: 0.56,

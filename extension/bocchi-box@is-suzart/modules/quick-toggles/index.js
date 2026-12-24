@@ -17,6 +17,15 @@ function isPureQuickToggle(actor) {
         !actor.menu;
 }
 
+function findBackgroundAppsToggle(grid) {
+    return grid?.get_children().find(
+        c => c.constructor?.name === 'BackgroundAppsToggle' ||
+            (c instanceof QuickSettings.QuickToggle &&
+             !(c instanceof QuickSettings.QuickMenuToggle) &&
+             Boolean(c.menu))
+    ) ?? null;
+}
+
 export class QuickTogglesModule {
     constructor() {
         this._destroyed = false;
@@ -25,6 +34,7 @@ export class QuickTogglesModule {
         this._rebuildIdleId = 0;
         this._gridAddId = 0;
         this._menuOpenId = 0;
+        this._startupId = 0;
         this._hoveredToggle = null;
         this._adopted = []; // [{toggle, signals}]
         this._buttons = []; // [{toggle, btn, icon}]
@@ -61,9 +71,7 @@ export class QuickTogglesModule {
         this._buildWidget();
 
         // Insert our compact bar spanning 2 columns right above BackgroundAppsToggle (if present)
-        const bgToggle = grid.get_children().find(
-            c => c instanceof QuickSettings.QuickToggle && Boolean(c.menu)
-        );
+        const bgToggle = findBackgroundAppsToggle(grid);
         qs.menu.addItem(this._root, 2);
         if (bgToggle && bgToggle.get_parent() === grid)
             grid.set_child_below_sibling(this._root, bgToggle);
@@ -76,16 +84,43 @@ export class QuickTogglesModule {
             if (isPureQuickToggle(child)) {
                 this._adoptToggle(child);
                 this._scheduleRebuild();
+            } else if (findBackgroundAppsToggle(grid) === child && this._root?.get_parent() === grid) {
+                grid.set_child_below_sibling(this._root, child);
             }
         });
+
+        if (Main.layoutManager._startingUp) {
+            this._startupId = Main.layoutManager.connect('startup-complete', () => {
+                if (this._startupId) {
+                    Main.layoutManager.disconnect(this._startupId);
+                    this._startupId = 0;
+                }
+                if (this._destroyed)
+                    return;
+                const bg = findBackgroundAppsToggle(this._grid);
+                if (bg && bg.get_parent() === this._grid && this._root?.get_parent() === this._grid)
+                    this._grid.set_child_below_sibling(this._root, bg);
+                this._scanGrid();
+                this._rebuildBar();
+            });
+        }
 
         this._menuOpenId = qs.menu.connect('open-state-changed', (_m, isOpen) => {
             if (!isOpen) {
                 this._hoveredToggle = null;
+                for (const ref of this._buttons)
+                    this._styleButton(ref);
                 this._syncHeaderText();
             } else {
+                const before = this._adopted.length;
                 this._scanGrid();
-                this._scheduleRebuild();
+                const bg = findBackgroundAppsToggle(this._grid);
+                if (bg && bg.get_parent() === this._grid && this._root?.get_parent() === this._grid)
+                    this._grid.set_child_below_sibling(this._root, bg);
+                if (this._adopted.length !== before || this._buttons.length === 0)
+                    this._rebuildBar();
+                else
+                    this._syncHeaderText();
             }
         });
 
@@ -250,6 +285,13 @@ export class QuickTogglesModule {
                 this._styleButton(ref);
                 this._syncHeaderText();
             });
+            btn.connect('leave-event', () => {
+                if (this._hoveredToggle === toggle)
+                    this._hoveredToggle = null;
+                this._styleButton(ref);
+                this._syncHeaderText();
+                return Clutter.EVENT_PROPAGATE;
+            });
             btn.connect('key-focus-in', () => {
                 this._hoveredToggle = toggle;
                 this._syncHeaderText();
@@ -367,11 +409,13 @@ export class QuickTogglesModule {
             this._qsMenu.disconnect(this._menuOpenId);
             this._menuOpenId = 0;
         }
+        if (this._startupId) {
+            Main.layoutManager.disconnect(this._startupId);
+            this._startupId = 0;
+        }
 
         // Restore every stashed native QuickToggle cleanly back into Quick Settings grid
-        const bgToggle = this._grid?.get_children().find(
-            c => c instanceof QuickSettings.QuickToggle && Boolean(c.menu)
-        );
+        const bgToggle = findBackgroundAppsToggle(this._grid);
         for (const entry of [...this._adopted]) {
             const {toggle} = entry;
             this._forgetEntry(entry);

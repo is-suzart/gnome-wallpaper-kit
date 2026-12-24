@@ -573,6 +573,27 @@ class BocchiNotificationBanner extends St.Widget {
         this._progressFill.remove_all_transitions();
     }
 
+    setGlassSuppressed(suppressed) {
+        if (this._destroyed)
+            return;
+        this._glass?.setSuppressed(suppressed);
+        this._syncSurfaceStyle();
+        if (!suppressed) {
+            this._glass?.syncGeometry();
+            this.syncGlass();
+            if (this._settleTimerId) {
+                GLib.Source.remove(this._settleTimerId);
+                this._settleTimerId = 0;
+            }
+            this._settleTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 140, () => {
+                this._settleTimerId = 0;
+                if (!this._destroyed)
+                    this._glass?.syncGeometry();
+                return GLib.SOURCE_REMOVE;
+            });
+        }
+    }
+
     syncGlass() {
         if (!this._destroyed)
             this._glass?._scheduleSync?.();
@@ -605,8 +626,10 @@ class BocchiNotificationBanner extends St.Widget {
         const accent = pal.accent || '#88bbe4';
 
         // Preserve GlassSurface background while enriching the border rim for hover & critical states.
-        const glass = this._glass?._isGlassEnabled?.() ?? true;
+        // Check user surface preference (not transient slide-in suppression) so the toast never flashes solid opaque.
         const mode = this._glass?._surfaceMode ?? 'glass';
+        const highContrast = Boolean(St.Settings.get().high_contrast);
+        const glass = mode !== 'solid' && !highContrast;
         let bg;
         if (!glass)
             bg = pal.surface;

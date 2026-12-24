@@ -185,7 +185,7 @@ export const ClipboardDialog = GObject.registerClass(class ClipboardDialog exten
 
         this._glass = new GlassSurface({
             surface,
-            host: this._backgroundBin,
+            host: surface.get_parent() ?? this.dialogLayout,
             radius: 20,
             blurRadius: 38,
             alphaDark: 0.56,

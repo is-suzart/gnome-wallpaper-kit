@@ -161,9 +161,21 @@ export class DockModule {
             [this._favorites, this._favorites.connect('changed', () => this._scheduleAppsSync())],
             [this._windowTracker, this._windowTracker.connect('notify::focus-app', () => this._syncFocus())],
             [Main.layoutManager, Main.layoutManager.connect('monitors-changed', () => this._rebuildBars())],
+            [Main.layoutManager, Main.layoutManager.connect('startup-complete', () => {
+                for (const bar of this._bars) {
+                    bar.resetHoverState();
+                    bar.setGlassSuppressed(false);
+                    bar._scheduleLayout();
+                }
+                this._syncAllVisibility(false);
+            })],
             [Main.overview, Main.overview.connect('showing', () => this._syncAllVisibility())],
             [Main.overview, Main.overview.connect('hiding', () => this._syncAllVisibility())],
-            [Main.overview, Main.overview.connect('hidden', () => this._syncAllVisibility())]
+            [Main.overview, Main.overview.connect('hidden', () => {
+                for (const bar of this._bars)
+                    bar.resetHoverState();
+                this._syncAllVisibility();
+            })]
         );
 
         // Watch Main.messageTray for subtle unread notification badges
@@ -253,6 +265,10 @@ export class DockModule {
             bar.updateMedia(player);
         this._syncOverviewSpacer();
         this._syncAllVisibility(false);
+        if (Main.layoutManager._startingUp) {
+            for (const bar of this._bars)
+                bar.setGlassSuppressed(true);
+        }
     }
 
     _openMediaTab() {

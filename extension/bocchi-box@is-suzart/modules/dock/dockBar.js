@@ -152,8 +152,17 @@ export class DockBar {
                 this._cancelHideTimer();
                 this.syncVisibility();
             } else {
+                this._clearChildHover();
                 this._scheduleHideCheck();
             }
+        });
+        this._rowLeaveId = this._row.connect('leave-event', () => {
+            if (this._destroyed)
+                return Clutter.EVENT_PROPAGATE;
+            this._dockHovered = false;
+            this._clearChildHover();
+            this._scheduleHideCheck();
+            return Clutter.EVENT_PROPAGATE;
         });
         this._rowAllocId = this._row.connect('notify::allocation', () => this._scheduleLayout());
 
@@ -279,6 +288,8 @@ export class DockBar {
             return Clutter.EVENT_PROPAGATE;
         });
         btn.connect('clicked', () => {
+            this._launcherFocused = false;
+            this._styleLauncher();
             this._preview?.hideNow();
             if (Main.overview.visible) {
                 const showAppsBtn = Main.overview.dash?.showAppsButton;
@@ -289,6 +300,12 @@ export class DockBar {
             } else {
                 Main.overview.showApps();
             }
+        });
+        btn.connect('leave-event', () => {
+            this._launcherFocused = false;
+            this._styleLauncher();
+            this._preview?.scheduleHide();
+            return Clutter.EVENT_PROPAGATE;
         });
         btn.connect('notify::hover', () => {
             this._styleLauncher();
@@ -562,6 +579,16 @@ export class DockBar {
                 }
                 this._styleItem(entry, true);
             });
+            btn.connect('leave-event', () => {
+                entry.focused = false;
+                if (this._hoveredIndex === entry.idx) {
+                    this._hoveredIndex = -1;
+                    this._applyHoverPhysics();
+                }
+                this._preview?.scheduleHide();
+                this._styleItem(entry, false);
+                return Clutter.EVENT_PROPAGATE;
+            });
 
             btn.connect('key-focus-in', () => {
                 entry.focused = true;
@@ -594,6 +621,10 @@ export class DockBar {
             });
 
             btn.connect('clicked', () => {
+                entry.focused = false;
+                this._hoveredIndex = -1;
+                this._applyHoverPhysics();
+                this._styleItem(entry, false);
                 this._preview?.hideNow();
                 this._activateApp(entry);
             });
@@ -976,6 +1007,38 @@ export class DockBar {
         this._setRevealed(wantVisible, animate);
     }
 
+    _clearChildHover() {
+        this._hoveredIndex = -1;
+        this._launcherFocused = false;
+        for (const entry of this._itemEntries)
+            entry.focused = false;
+        this._applyHoverPhysics();
+        this._styleLauncher();
+        this._syncAllItemStyles(false);
+    }
+
+    resetHoverState() {
+        if (this._destroyed)
+            return;
+        this._dockHovered = false;
+        this._preview?.hideNow();
+        this._clearChildHover();
+    }
+
+    setGlassSuppressed(suppressed) {
+        if (this._destroyed)
+            return;
+        this._mainGlass?.setSuppressed(suppressed);
+        if (this._mediaHost?.visible)
+            this._mediaGlass?.setSuppressed(suppressed);
+        if (!suppressed) {
+            this._syncSurfaceStyle();
+            this._mainGlass?.syncGeometry();
+            if (this._mediaHost?.visible)
+                this._mediaGlass?.syncGeometry();
+        }
+    }
+
     _setRevealed(show, animate) {
         if (this._revealed === show && this._chrome.visible === show)
             return;
@@ -997,6 +1060,7 @@ export class DockBar {
                 this._mediaGlass?.setActive(true);
 
             if (animate && animationsEnabled()) {
+                this.setGlassSuppressed(true);
                 this._row.ease({
                     opacity: 255,
                     translation_x: 0,
@@ -1004,23 +1068,24 @@ export class DockBar {
                     duration: SLIDE_MS,
                     mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
                     onComplete: () => {
-                        this._mainGlass?.syncGeometry();
-                        if (this._mediaHost.visible)
-                            this._mediaGlass?.syncGeometry();
+                        if (this._destroyed)
+                            return;
+                        if (!Main.layoutManager._startingUp)
+                            this.setGlassSuppressed(false);
                     },
                 });
             } else {
                 this._row.opacity = 255;
                 this._row.translation_x = 0;
                 this._row.translation_y = 0;
-                this._mainGlass?.syncGeometry();
-                if (this._mediaHost.visible)
-                    this._mediaGlass?.syncGeometry();
+                if (!Main.layoutManager._startingUp)
+                    this.setGlassSuppressed(false);
             }
         } else {
-            this._preview?.hideNow();
+            this.resetHoverState();
             this._row.reactive = false;
             if (animate && animationsEnabled()) {
+                this.setGlassSuppressed(true);
                 this._row.ease({
                     opacity: 0,
                     translation_x: hiddenTx,
@@ -1060,6 +1125,10 @@ export class DockBar {
             if (this._rowHoverId) {
                 this._row.disconnect(this._rowHoverId);
                 this._rowHoverId = 0;
+            }
+            if (this._rowLeaveId) {
+                this._row.disconnect(this._rowLeaveId);
+                this._rowLeaveId = 0;
             }
             if (this._rowAllocId) {
                 this._row.disconnect(this._rowAllocId);
