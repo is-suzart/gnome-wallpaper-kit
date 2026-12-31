@@ -181,6 +181,14 @@ def contrast(first, second):
     return (high + 0.05) / (low + 0.05)
 
 
+FALLBACK_SEED_CANDIDATES = (
+    (232.0, 0.095),  # Azul suave
+    (332.0, 0.090),  # Rosa / malva Bocchi
+    (150.0, 0.090),  # Verde sálvia
+    (62.0, 0.095),   # Âmbar quente
+)
+
+
 def wallpaper_seed_candidates(path, count=4):
     """Extract up to `count` distinct OKLCH (hue_deg, avg_chroma) candidates from an image.
 
@@ -200,7 +208,7 @@ def wallpaper_seed_candidates(path, count=4):
             lightness, chroma, hue = rgb_to_oklch(
                 pixels[offset] / 255, pixels[offset + 1] / 255, pixels[offset + 2] / 255
             )
-            if chroma < 0.04 or lightness < 0.14 or lightness > 0.96:
+            if chroma < 0.032 or lightness < 0.12 or lightness > 0.96:
                 continue
             l_weight = max(0.25, 1.0 - 0.65 * abs(lightness - 0.62))
             weight = (chroma ** 1.65) * l_weight
@@ -227,8 +235,8 @@ def wallpaper_seed_candidates(path, count=4):
             scored.append((score, hue, c_sum / w_sum))
 
     scored.sort(reverse=True)
-    if not scored or scored[0][0] < width * height * 0.0003:
-        return []
+    if not scored or scored[0][0] < width * height * 0.00004:
+        return list(FALLBACK_SEED_CANDIDATES[:count])
 
     top_score = scored[0][0]
     chosen = [(scored[0][1], scored[0][2])]
