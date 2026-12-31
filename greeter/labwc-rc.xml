@@ -1,0 +1,13 @@
+<?xml version="1.0"?>
+<labwc_config>
+  <core>
+    <decoration>client</decoration>
+  </core>
+  <theme>
+    <name>Adwaita-dark</name>
+    <dropShadows>no</dropShadows>
+  </theme>
+  <keyboard>
+    <default />
+  </keyboard>
+</labwc_config>

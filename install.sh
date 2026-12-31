@@ -366,7 +366,10 @@ install_local_assets() {
 
   install -m 0755 "$ROOT/bin/wallpaper-style" "$BIN_HOME/wallpaper-style"
   install -m 0755 "$ROOT/bin/bocchi-tweaks" "$BIN_HOME/bocchi-tweaks"
-  mkdir -p "$DATA_HOME/bocchi-bento" "$DATA_HOME/bocchi-tweaks"
+  install -m 0755 "$ROOT/bin/bocchi-greeter" "$BIN_HOME/bocchi-greeter"
+  install -m 0755 "$ROOT/bin/bocchi-greeter-sync" "$BIN_HOME/bocchi-greeter-sync"
+  mkdir -p "$DATA_HOME/bocchi-bento" "$DATA_HOME/bocchi-tweaks" "$DATA_HOME/bocchi-greeter"
+  install -m 0644 "$ROOT/greeter/"*.py "$DATA_HOME/bocchi-greeter/"
   install -m 0644 "$ROOT/app/bocchi_profile.py" "$DATA_HOME/bocchi-tweaks/"
   install -m 0644 "$ROOT/app/search_catalog.py" "$ROOT/app/navigation_style.py" "$DATA_HOME/bocchi-tweaks/"
   install -m 0644 "$ROOT/app/fonts_settings.py" "$ROOT/app/fonts_preview.py" "$ROOT/app/fonts_page.py" "$DATA_HOME/bocchi-tweaks/"

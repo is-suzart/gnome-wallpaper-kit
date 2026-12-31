@@ -1,6 +1,22 @@
-# Bocchi Greeter — Conceito de Login (Zen Glass)
+# Bocchi Greeter — Bocchi Halo (Implementado)
 
-**Documento de conceito (proposta futura, ainda não implementado).** Define como seria um display manager / greeter próprio do ecossistema **Bocchi Material**, projetado para rodar o **Wallpaper Engine nativamente em GPU (60 fps)** na tela de login — eliminando a dependência do GDM de gerar frames estáticos — mantendo 100% de consistência visual com o **Bocchi Island**, **Bocchi Dock**, **Bocchi OSD** e **Bocchi Tweaks**.
+**Status:** Implementado e validado em produção com `greetd` + `labwc` + `gtk4-layer-shell` + `linux-wallpaperengine` (60 FPS em GPU nativa) + auto-unlock do GNOME Keyring (`pam_gnome_keyring.so`).
+
+### Direção Final Implementada: **Bocchi Halo**
+Evoluindo a exploração inicial (`Zen Glass`), a direção final adotada foi **Bocchi Halo** (inspirada no *Chrome Halo* do Mandara Shell):
+- **Curtain (Cena Limpa):** relógio monumental leve, data/clima do Bocchi Island e cena do Wallpaper Engine 100% livre. Digitar qualquer tecla já acorda a tela de login capturando a primeira letra.
+- **Tela de Login (Split Editorial + Halo Bento):** à esquerda, tipografia editorial diretamente sobre o wallpaper (sem caixa) + pílulas de sessão e cena limpa; à direita, card Glass Bento usinado com **anel holográfico OKLCH rotativo (60 FPS PyCairo)**, **ondas concêntricas a cada tecla**, **orbes de senha OKLCH com *spring-pop***, fade-out suave ao destravar (`140ms`) e barra de energia via `systemd-logind`.
+- **Sincronização segura sem abrir `/home` (`0700`):** `bocchi-greeter-sync` espelha `palette.css`, `style.json`, `weather.json`, avatar, fallback estático, `assets/` e a cena ativa do Workshop em `/var/lib/bocchi-greeter/` via **Btrfs reflink** (0 byte extra), disparado automaticamente pelo `wallpaper-carousel-palette.service`.
+
+### Comandos principais
+- Preview seguro no desktop (sem mexer no GDM): `bocchi-greeter --demo --fullscreen`
+- Sincronizar estado manualmente: `bocchi-greeter-sync`
+- Aplicar em produção (`greetd` + `labwc` + backup automático do GDM): `sudo scripts/apply-bocchi-greeter.sh` (ou `pkexec`)
+- Rollback instantâneo para o GDM (funciona até em TTY `Ctrl+Alt+F3`): `sudo ~/restore-gdm.sh` (ou `--now`)
+
+---
+
+## Histórico de Exploração (Conceito Inicial: Zen Glass)
 
 - **Protótipo interativo:** abra [previews/bocchi-greeter.html](previews/bocchi-greeter.html) no navegador para testar os 3 layouts (`Zen Glass`, `Bento Island`, `Lateral Glass`), cenas animadas, paleta OKLCH e modos `Glass / OLED / Sólido`.
 

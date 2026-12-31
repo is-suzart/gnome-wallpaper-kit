@@ -1,0 +1,25 @@
+#!/usr/bin/env python3
+"""CLI wrapper to sync Bocchi Greeter live wallpaper, palette, style, weather, and avatar."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve()
+CANDIDATES = [
+    HERE.parent.parent / "greeter",
+    Path.home() / ".local/share/bocchi-greeter",
+    Path("/usr/local/share/bocchi-greeter"),
+]
+for cand in CANDIDATES:
+    if (cand / "sync_state.py").is_file():
+        sys.path.insert(0, str(cand))
+        break
+else:
+    raise SystemExit("bocchi-greeter-sync: sync_state.py não encontrado.")
+
+from sync_state import main  # noqa: E402
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""Bocchi Greeter CLI — Bocchi Halo login screen for greetd + safe local --demo preview."""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+for candidate in (
+    ROOT / "greeter",
+    ROOT / "share" / "bocchi-greeter",
+    Path("/usr/local/share/bocchi-greeter"),
+    Path("/usr/share/bocchi-greeter"),
+    Path.home() / ".local/share/bocchi-greeter",
+):
+    try:
+        if candidate.is_dir() and str(candidate) not in sys.path:
+            sys.path.insert(0, str(candidate))
+    except OSError:
+        continue
+
+from app import BocchiGreeterApp  # noqa: E402
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="bocchi-greeter",
+        description="Bocchi Halo login greeter (GTK 4 + OKLCH + Wallpaper Engine).",
+    )
+    parser.add_argument(
+        "--demo",
+        action="store_true",
+        help="Rodar em modo demonstração seguro (sem autenticar no greetd nem desligar o PC).",
+    )
+    parser.add_argument(
+        "--fullscreen",
+        action="store_true",
+        help="Abrir a janela de demonstração em tela cheia.",
+    )
+    parser.add_argument(
+        "--curtain",
+        action="store_true",
+        help="Iniciar na tela de espera (cena limpa).",
+    )
+    parser.add_argument(
+        "--transparent-bg",
+        action="store_true",
+        help="Manter fundo transparente (usado sobre linux-wallpaperengine no compositor greetd).",
+    )
+    parser.add_argument(
+        "--user",
+        default=None,
+        help="Pré-selecionar usuário para a tela de login.",
+    )
+    args = parser.parse_args(argv)
+
+    has_greetd = bool(os.environ.get("GREETD_SOCK"))
+    demo_mode = args.demo or not has_greetd
+    transparent = args.transparent_bg
+
+    app = BocchiGreeterApp(
+        demo=demo_mode,
+        fullscreen=args.fullscreen,
+        transparent_bg=transparent,
+        start_curtain=args.curtain,
+        user=args.user,
+    )
+    return app.run(None)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

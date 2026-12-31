@@ -10,6 +10,7 @@ import re
 from pathlib import Path
 import shutil
 import signal
+import subprocess
 import sys
 import tempfile
 import time
@@ -701,6 +702,28 @@ def palette_wait_ms(marker, image):
     return 0
 
 
+def _sync_bocchi_greeter_async():
+    """Mirror updated palette/wallpaper/scene to /var/lib/bocchi-greeter if installed."""
+    target = Path("/var/lib/bocchi-greeter")
+    if not (target.is_dir() and os.access(target, os.W_OK)):
+        return
+    for candidate in (
+        Path("/usr/local/bin/bocchi-greeter-sync"),
+        Path.home() / ".local/bin/bocchi-greeter-sync",
+    ):
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            try:
+                subprocess.Popen(
+                    [str(candidate)],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    start_new_session=True,
+                )
+            except OSError:
+                pass
+            return
+
+
 def watch(data_home, state):
     background = Gio.Settings.new(BACKGROUND)
     interface = Gio.Settings.new(INTERFACE)
@@ -760,6 +783,7 @@ def watch(data_home, state):
                 return GLib.SOURCE_REMOVE
             if generate(image, data_home, state, current_wallpaper=read_wallpaper, interface=interface):
                 refresh_desktop(interface, data_home, state)
+                _sync_bocchi_greeter_async()
             latest = revision
         except (OSError, ValueError, GLib.Error) as error:
             print(f"Erro ao atualizar a paleta: {error}", file=sys.stderr, flush=True)
