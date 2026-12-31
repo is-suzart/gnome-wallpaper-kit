@@ -23,6 +23,10 @@
       <default>'bento'</default>
       <summary>Estilo da animação ao passar o mouse: bento, wave ou subtle</summary>
     </key>
+    <key name="minimize-animation" type="s">
+      <default>'magic-lamp'</default>
+      <summary>Animação ao minimizar janelas: magic-lamp, bento-glide ou native</summary>
+    </key>
     <key name="window-previews" type="b">
       <default>true</default>
       <summary>Mostrar prévia ao vivo das janelas abertas ao passar o mouse</summary>

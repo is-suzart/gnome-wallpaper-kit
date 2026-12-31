@@ -199,6 +199,12 @@ DOCK_HOVER_STYLES = [
     ("subtle", "Discreto"),
 ]
 
+DOCK_MINIMIZE_ANIMS = [
+    ("magic-lamp", "Magic Lamp"),
+    ("bento-glide", "Bento Glide"),
+    ("native", "Nativa"),
+]
+
 DOCK_LAUNCHER_POSITIONS = [
     ("start", "Esquerda"),
     ("end", "Direita"),
@@ -2581,6 +2587,8 @@ button.bocchi-seed-dot.active {{
         add_slider(col_r, "edge-margin", "Distância da borda", 0, 48, 1)
 
         add_seg(col_r, "hover-style", "Estilo do hover", DOCK_HOVER_STYLES, "Hover do Dock atualizado")
+        if schema.has_key("minimize-animation"):
+            add_seg(col_r, "minimize-animation", "Animação ao minimizar", DOCK_MINIMIZE_ANIMS, "Animação de minimizar atualizada")
         add_seg(col_r, "launcher-position", "Botão de aplicativos (⊞)", DOCK_LAUNCHER_POSITIONS, "Botão de apps atualizado")
         add_seg(col_r, "launcher-icon", "Ícone do menu", DOCK_LAUNCHER_ICONS, "Ícone do menu atualizado")
 

@@ -25,7 +25,7 @@ function getWindows(workspace) {
     const windows = global.display.get_tab_list(Meta.TabList.NORMAL_ALL, workspace);
     return windows
         .map(w => (w.is_attached_dialog() ? w.get_transient_for() : w))
-        .filter((w, i, a) => w && !w.skip_taskbar && a.indexOf(w) === i);
+        .filter((w, i, a) => w && !w.is_skip_taskbar?.() && !w.skip_taskbar && a.indexOf(w) === i);
 }
 
 function animationsEnabled() {

@@ -1,4 +1,5 @@
 import GLib from 'gi://GLib';
+import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 
 import * as AppFavorites from 'resource:///org/gnome/shell/ui/appFavorites.js';
@@ -8,7 +9,36 @@ import {PaletteWatcher} from '../../palette.js';
 import {WindowChanges} from '../carousel/live/monitors.js';
 import {MprisManager} from '../island/mpris.js';
 import {DockBar} from './dockBar.js';
+import {DockMinimizeController} from './minimizeEffect.js';
 import {WindowPreviewPopover} from './windowPreview.js';
+
+const DOCK_WINDOW_TYPES = new Set([
+    Meta.WindowType.NORMAL,
+    Meta.WindowType.DIALOG,
+    Meta.WindowType.MODAL_DIALOG,
+]);
+
+function isDockWindow(win, app = null) {
+    if (!win)
+        return false;
+    // Call method is_skip_taskbar() so JS overrides (e.g. Wallpaper Engine renderer) are respected.
+    if (win.is_skip_taskbar?.() || win.skip_taskbar)
+        return false;
+    if (win.is_override_redirect?.())
+        return false;
+    if (!DOCK_WINDOW_TYPES.has(win.get_window_type()))
+        return false;
+    // Ignore invisible 0x0 untitled helper windows from window-backed apps ("Desconhecido").
+    if (app?.is_window_backed?.() && !win.minimized) {
+        const title = (win.get_title() || '').trim();
+        const comp = win.get_compositor_private?.();
+        const w = comp?.width ?? 0;
+        const h = comp?.height ?? 0;
+        if (!title && (!comp || w <= 1 || h <= 1))
+            return false;
+    }
+    return true;
+}
 
 const STRUCTURAL_KEYS = new Set([
     'visibility-mode',
@@ -74,6 +104,34 @@ export class DockModule {
         this._hideStockDash();
         this._bindSignals();
         this._rebuildBars();
+
+        this._minimizeCtrl = new DockMinimizeController({
+            getSettings: () => this._settings,
+            getTargetForWindow: win => this._getMinimizeTarget(win),
+            onPulseApp: appId => {
+                for (const bar of this._bars)
+                    bar.pulseAppIcon(appId);
+            },
+        });
+    }
+
+    _getMinimizeTarget(win) {
+        if (!win || this._bars.length === 0)
+            return null;
+        const monIdx = win.get_monitor();
+        const bar = this._bars.find(b => b._monitorIndex === monIdx) ?? this._bars[0];
+        if (!bar)
+            return null;
+        const app = this._windowTracker?.get_window_app(win);
+        const appId = app?.get_id?.() ?? null;
+        const rect = appId ? bar.getIconRectForApp(appId) : null;
+        if (!rect)
+            return null;
+        return {
+            rect,
+            position: this._settings?.get_string('position') || 'bottom',
+            appId,
+        };
     }
 
     _hideStockDash() {
@@ -170,12 +228,14 @@ export class DockModule {
                 this._syncAllVisibility(false);
             })],
             [Main.overview, Main.overview.connect('showing', () => this._syncAllVisibility())],
+            [Main.overview, Main.overview.connect('shown', () => this._syncAllVisibility(false))],
             [Main.overview, Main.overview.connect('hiding', () => this._syncAllVisibility())],
             [Main.overview, Main.overview.connect('hidden', () => {
                 for (const bar of this._bars)
                     bar.resetHoverState();
                 this._syncAllVisibility();
-            })]
+            })],
+            [global.display, global.display.connect('in-fullscreen-changed', () => this._syncAllVisibility())]
         );
 
         // Watch Main.messageTray for subtle unread notification badges
@@ -309,7 +369,7 @@ export class DockModule {
             if (!id || seen.has(id))
                 return;
             seen.add(id);
-            const windows = app.get_windows().filter(w => !w.skip_taskbar);
+            const windows = app.get_windows().filter(w => isDockWindow(w, app));
             const nameKey = `title:${(app.get_name() || '').toLowerCase()}`;
             const unread = (unreadMap.get(id) ?? 0) + (unreadMap.get(nameKey) ?? 0);
             list.push({app, windows, unread});
@@ -326,7 +386,7 @@ export class DockModule {
             const id = app?.get_id?.();
             if (!id || seen.has(id))
                 continue;
-            const wins = app.get_windows().filter(w => !w.skip_taskbar);
+            const wins = app.get_windows().filter(w => isDockWindow(w, app));
             if (wins.length === 0)
                 continue;
             activeUnpinnedIds.add(id);
@@ -418,6 +478,8 @@ export class DockModule {
         this._runningSeq = 0;
 
         this._destroyBars();
+        this._minimizeCtrl?.destroy();
+        this._minimizeCtrl = null;
         this._preview?.destroy();
         this._preview = null;
         this._windowChanges?.destroy();

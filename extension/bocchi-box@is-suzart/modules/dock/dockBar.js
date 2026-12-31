@@ -2,6 +2,7 @@ import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
+import Mtk from 'gi://Mtk';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 
@@ -16,7 +17,7 @@ import {coversDesktop} from '../carousel/live/monitors.js';
 import {computeIconSize, groupGap, readDockMetrics, slotSize} from './layout.js';
 import {createMediaWidget, fillMediaWidget, styleMediaWidget} from './mediaWidget.js';
 
-const EDGE_TRIGGER_THICKNESS = 4;
+const EDGE_TRIGGER_THICKNESS = 6;
 const SLIDE_MS = 210;
 const HIDE_GRACE_MS = 380;
 
@@ -80,6 +81,7 @@ export class DockBar {
         this._destroyed = false;
         this._revealed = true;
         this._dockHovered = false;
+        this._revealHoldUntil = 0;
         this._menuOpen = false;
         this._hideTimerId = 0;
         this._layoutIdleId = 0;
@@ -149,6 +151,7 @@ export class DockBar {
                 return;
             this._dockHovered = this._row.hover;
             if (this._dockHovered) {
+                this._revealHoldUntil = 0;
                 this._cancelHideTimer();
                 this.syncVisibility();
             } else {
@@ -156,8 +159,12 @@ export class DockBar {
                 this._scheduleHideCheck();
             }
         });
-        this._rowLeaveId = this._row.connect('leave-event', () => {
+        this._rowLeaveId = this._row.connect('leave-event', (_actor, event) => {
             if (this._destroyed)
+                return Clutter.EVENT_PROPAGATE;
+            // Clutter bubbles leave-event from child buttons; ignore internal transitions.
+            const related = event?.get_related?.();
+            if ((related && this._row.contains(related)) || this._row.hover || this._isPointerInDock())
                 return Clutter.EVENT_PROPAGATE;
             this._dockHovered = false;
             this._clearChildHover();
@@ -235,25 +242,32 @@ export class DockBar {
 
         Main.layoutManager.addChrome(this._chrome, {
             affectsStruts: isAlways,
-            trackFullscreen: true,
+            trackFullscreen: false,
         });
 
-        // Thin invisible edge-trigger strip for intellihide reveal
+        // Thin invisible edge-trigger strip for intellihide reveal (above top windows)
         this._edgeTrigger = new St.Widget({
             reactive: true,
             track_hover: true,
-            visible: this._visibilityMode === 'intellihide',
+            visible: false,
         });
-        this._edgeTrigger.connect('enter-event', () => {
-            if (this._visibilityMode === 'intellihide' && !this._revealed) {
+        const onEdgeActivity = () => {
+            if (this._destroyed || this._visibilityMode !== 'intellihide')
+                return Clutter.EVENT_PROPAGATE;
+            if (!this._revealed && !this._monitor?.inFullscreen) {
+                this._revealHoldUntil = GLib.get_monotonic_time() + 650_000;
                 this._cancelHideTimer();
+                this._edgeTrigger.visible = false;
                 this._setRevealed(true, true);
+                this._scheduleHideCheck(700);
             }
             return Clutter.EVENT_PROPAGATE;
-        });
-        Main.layoutManager.addChrome(this._edgeTrigger, {
+        };
+        this._edgeTrigger.connect('enter-event', onEdgeActivity);
+        this._edgeTrigger.connect('motion-event', onEdgeActivity);
+        Main.layoutManager.addTopChrome(this._edgeTrigger, {
             affectsStruts: false,
-            trackFullscreen: true,
+            trackFullscreen: false,
         });
 
         this._syncLauncherSlot();
@@ -301,7 +315,10 @@ export class DockBar {
                 Main.overview.showApps();
             }
         });
-        btn.connect('leave-event', () => {
+        btn.connect('leave-event', (_actor, event) => {
+            const related = event?.get_related?.();
+            if (related && btn.contains(related))
+                return Clutter.EVENT_PROPAGATE;
             this._launcherFocused = false;
             this._styleLauncher();
             this._preview?.scheduleHide();
@@ -579,7 +596,10 @@ export class DockBar {
                 }
                 this._styleItem(entry, true);
             });
-            btn.connect('leave-event', () => {
+            btn.connect('leave-event', (_actor, event) => {
+                const related = event?.get_related?.();
+                if (related && btn.contains(related))
+                    return Clutter.EVENT_PROPAGATE;
                 entry.focused = false;
                 if (this._hoveredIndex === entry.idx) {
                     this._hoveredIndex = -1;
@@ -940,7 +960,90 @@ export class DockBar {
         if (prevH !== h)
             this._onGeometryChanged?.();
 
+        this.syncIconGeometries();
         this.syncVisibility();
+    }
+
+    getIconRectForApp(appId) {
+        if (this._destroyed || !appId || !this._restingRect || !(this._restingRect.width > 0))
+            return null;
+        const entry = this._itemEntries.find(e => e.id === appId);
+        const targetActor = entry?.btn || this._mainSurface;
+        if (!targetActor || !this._row)
+            return null;
+        try {
+            // Compute target rect relative to _restingRect so it stays exact even while dock is hidden.
+            const [ax, ay] = targetActor.get_transformed_position();
+            const [aw, ah] = targetActor.get_transformed_size();
+            const [rx, ry] = this._row.get_transformed_position();
+            const offX = Number.isFinite(ax - rx) ? (ax - rx) : 0;
+            const offY = Number.isFinite(ay - ry) ? (ay - ry) : 0;
+            const w = Math.max(24, Math.round(aw || this._iconSize || 42));
+            const h = Math.max(24, Math.round(ah || this._iconSize || 42));
+            return {
+                x: Math.round(this._restingRect.x + offX),
+                y: Math.round(this._restingRect.y + offY),
+                width: w,
+                height: h,
+            };
+        } catch {
+            return {
+                x: Math.round(this._restingRect.x + this._restingRect.width / 2 - 20),
+                y: Math.round(this._restingRect.y + this._restingRect.height / 2 - 20),
+                width: 40,
+                height: 40,
+            };
+        }
+    }
+
+    syncIconGeometries() {
+        if (this._destroyed || !this._restingRect || !(this._restingRect.width > 0))
+            return;
+        for (const entry of this._itemEntries) {
+            if (!entry.windows || entry.windows.length === 0)
+                continue;
+            const r = this.getIconRectForApp(entry.id);
+            if (!r)
+                continue;
+            const rect = new Mtk.Rectangle({x: r.x, y: r.y, width: r.width, height: r.height});
+            for (const win of entry.windows) {
+                if (win.get_monitor() !== this._monitorIndex && Main.layoutManager.monitors.length > 1)
+                    continue;
+                try {
+                    win.set_icon_geometry(rect);
+                } catch {
+                    /* Window may have closed. */
+                }
+            }
+        }
+    }
+
+    pulseAppIcon(appId) {
+        if (this._destroyed || !appId || !animationsEnabled() || !this._revealed)
+            return;
+        const entry = this._itemEntries.find(e => e.id === appId);
+        const iconWrap = entry?.iconWrap;
+        if (!iconWrap)
+            return;
+        iconWrap.set_pivot_point(0.5, 0.5);
+        iconWrap.remove_transition('scale-x');
+        iconWrap.remove_transition('scale-y');
+        iconWrap.ease({
+            scale_x: 1.18,
+            scale_y: 1.18,
+            duration: 105,
+            mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+            onComplete: () => {
+                if (this._destroyed || !iconWrap.get_stage())
+                    return;
+                iconWrap.ease({
+                    scale_x: 1.0,
+                    scale_y: 1.0,
+                    duration: 145,
+                    mode: Clutter.AnimationMode.EASE_OUT_BACK,
+                });
+            },
+        });
     }
 
     _windowOverlapsDock() {
@@ -962,6 +1065,19 @@ export class DockBar {
         });
     }
 
+    _isPointerInDock(pad = 6) {
+        if (!this._restingRect || !(this._restingRect.width > 0) || !(this._restingRect.height > 0))
+            return false;
+        try {
+            const [px, py] = global.get_pointer();
+            const r = this._restingRect;
+            return px >= r.x - pad && px <= r.x + r.width + pad &&
+                py >= r.y - pad && py <= r.y + r.height + pad;
+        } catch {
+            return false;
+        }
+    }
+
     _cancelHideTimer() {
         if (this._hideTimerId) {
             GLib.Source.remove(this._hideTimerId);
@@ -969,11 +1085,11 @@ export class DockBar {
         }
     }
 
-    _scheduleHideCheck() {
+    _scheduleHideCheck(delayMs = HIDE_GRACE_MS) {
         this._cancelHideTimer();
         if (this._visibilityMode !== 'intellihide')
             return;
-        this._hideTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, HIDE_GRACE_MS, () => {
+        this._hideTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, delayMs, () => {
             this._hideTimerId = 0;
             if (!this._destroyed)
                 this.syncVisibility();
@@ -986,11 +1102,23 @@ export class DockBar {
             return;
 
         const mode = this._visibilityMode;
-        const inOverview = Main.overview.visible;
-        const keepOpen = this._dockHovered || this._menuOpen || Boolean(this._preview?.isHovered);
+        const inOverview = Boolean(Main.overview.visibleTarget ?? Main.overview.visible);
+        const inFullscreen = !inOverview && Boolean(this._monitor?.inFullscreen);
+        const holdActive = this._revealHoldUntil > GLib.get_monotonic_time();
+        const physicallyOver = this._isPointerInDock(8);
+        if (!physicallyOver && this._dockHovered)
+            this._dockHovered = false;
+        const pointerOver = physicallyOver && Boolean(
+            this._dockHovered ||
+            (this._row?.mapped && this._row?.hover) ||
+            (this._revealed && this._chrome.visible)
+        );
+        const keepOpen = pointerOver || this._menuOpen || Boolean(this._preview?.isHovered) || holdActive;
 
         let wantVisible = true;
-        if (mode === 'overview') {
+        if (inFullscreen) {
+            wantVisible = false;
+        } else if (mode === 'overview') {
             wantVisible = inOverview;
         } else if (mode === 'intellihide') {
             if (inOverview || keepOpen)
@@ -1001,8 +1129,20 @@ export class DockBar {
             wantVisible = true;
         }
 
-        if (this._edgeTrigger)
-            this._edgeTrigger.visible = mode === 'intellihide' && !wantVisible && !inOverview;
+        if (wantVisible && (!holdActive || inOverview || pointerOver))
+            this._cancelHideTimer();
+
+        if (this._edgeTrigger) {
+            const wantEdge = mode === 'intellihide' && !wantVisible && !inOverview && !inFullscreen;
+            this._edgeTrigger.visible = wantEdge;
+            if (wantEdge) {
+                try {
+                    Main.uiGroup.set_child_above_sibling(this._edgeTrigger, null);
+                } catch {
+                    /* Best-effort z-order raise. */
+                }
+            }
+        }
 
         this._setRevealed(wantVisible, animate);
     }
@@ -1021,6 +1161,7 @@ export class DockBar {
         if (this._destroyed)
             return;
         this._dockHovered = false;
+        this._revealHoldUntil = 0;
         this._preview?.hideNow();
         this._clearChildHover();
     }
@@ -1040,7 +1181,13 @@ export class DockBar {
     }
 
     _setRevealed(show, animate) {
-        if (this._revealed === show && this._chrome.visible === show)
+        const atRestShown = show && this._revealed && this._chrome.visible &&
+            this._row.opacity === 255 &&
+            Math.abs(this._row.translation_x) < 0.5 &&
+            Math.abs(this._row.translation_y) < 0.5 &&
+            !this._row.get_transition('opacity');
+        const atRestHidden = !show && !this._revealed && !this._chrome.visible;
+        if (atRestShown || atRestHidden)
             return;
         this._revealed = show;
 
@@ -1053,13 +1200,20 @@ export class DockBar {
         this._row.remove_all_transitions();
 
         if (show) {
+            if (this._edgeTrigger)
+                this._edgeTrigger.visible = false;
             this._chrome.visible = true;
             this._row.reactive = true;
             this._mainGlass?.setActive(true);
             if (this._mediaHost.visible)
                 this._mediaGlass?.setActive(true);
 
-            if (animate && animationsEnabled()) {
+            // If sliding in from hidden, ensure starting transform is off-screen so ease is smooth.
+            if (animate && animationsEnabled() && this._row.opacity < 250) {
+                if (this._row.opacity === 0 && this._row.translation_x === 0 && this._row.translation_y === 0) {
+                    this._row.translation_x = hiddenTx;
+                    this._row.translation_y = hiddenTy;
+                }
                 this.setGlassSuppressed(true);
                 this._row.ease({
                     opacity: 255,
@@ -1082,6 +1236,7 @@ export class DockBar {
                     this.setGlassSuppressed(false);
             }
         } else {
+            this._revealHoldUntil = 0;
             this.resetHoverState();
             this._row.reactive = false;
             if (animate && animationsEnabled()) {

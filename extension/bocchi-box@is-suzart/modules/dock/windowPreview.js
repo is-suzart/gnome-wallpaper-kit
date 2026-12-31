@@ -142,7 +142,9 @@ export class WindowPreviewPopover {
 
         this._clearContent();
         const pal = this._palette;
-        const activeWindows = Array.isArray(windows) ? windows.filter(w => w && !w.skip_taskbar) : [];
+        const activeWindows = Array.isArray(windows)
+            ? windows.filter(w => w && !w.is_skip_taskbar?.() && !w.skip_taskbar)
+            : [];
         const usePreviews = Boolean(showPreviews && app && activeWindows.length > 0);
         const radius = usePreviews ? 16 : 12;
 
