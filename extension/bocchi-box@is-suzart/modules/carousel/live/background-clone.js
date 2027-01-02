@@ -5,6 +5,7 @@ import Clutter from 'gi://Clutter';
 import GObject from 'gi://GObject';
 import Meta from 'gi://Meta';
 import St from 'gi://St';
+import {RoundedClipEffect} from '../../../bento/roundedClip.js';
 
 // A Clutter.Clone scales its source to its own allocation while painting, but
 // reports the source's unscaled paint volume. When the clone is bigger than
@@ -35,7 +36,92 @@ class CloneHolder extends Clutter.Actor {
         this.add_child(this._clone);
         this._source = null;
         this._sourceSignals = [];
-        this.connect('destroy', () => this._untrackSource());
+        this._bgActor = null;
+        this._bgContentSignal = 0;
+        this._content = null;
+        this._clipRadiusSignal = 0;
+        this._clipEffect = null;
+        this.connect('destroy', () => {
+            this._untrackSource();
+            this._untrackBackgroundClip();
+        });
+    }
+
+    trackBackgroundClip(backgroundActor) {
+        this._untrackBackgroundClip();
+        if (!backgroundActor)
+            return;
+        this._bgActor = backgroundActor;
+        this._bgContentSignal = backgroundActor.connect('notify::content', () => this._bindContentClip());
+        this._bindContentClip();
+    }
+
+    _bindContentClip() {
+        if (this._content && this._clipRadiusSignal) {
+            try {
+                this._content.disconnect(this._clipRadiusSignal);
+            } catch {
+                /* Already disposed. */
+            }
+            this._clipRadiusSignal = 0;
+        }
+        this._content = this._bgActor?.content ?? null;
+        if (this._content) {
+            this._clipRadiusSignal = this._content.connect(
+                'notify::rounded-clip-radius',
+                () => this._syncClipRadius()
+            );
+        }
+        this._syncClipRadius();
+    }
+
+    _syncClipRadius() {
+        const raw = this._content?.rounded_clip_radius ?? 0;
+        const radius = Number.isFinite(raw) ? raw : 0;
+        if (radius > 0.5) {
+            if (!this._clipEffect) {
+                this._clipEffect = new RoundedClipEffect(radius);
+                this.add_effect_with_name('bocchi-live-bg-clip', this._clipEffect);
+            } else {
+                this._clipEffect.radius = radius;
+            }
+        } else if (this._clipEffect) {
+            try {
+                this.remove_effect_by_name('bocchi-live-bg-clip');
+            } catch {
+                /* Already removed. */
+            }
+            this._clipEffect = null;
+        }
+    }
+
+    _untrackBackgroundClip() {
+        if (this._content && this._clipRadiusSignal) {
+            try {
+                this._content.disconnect(this._clipRadiusSignal);
+            } catch {
+                /* Already disposed. */
+            }
+            this._clipRadiusSignal = 0;
+        }
+        this._content = null;
+        if (this._bgActor && this._bgContentSignal) {
+            try {
+                this._bgActor.disconnect(this._bgContentSignal);
+            } catch {
+                /* Already disposed. */
+            }
+            this._bgContentSignal = 0;
+        }
+        this._bgActor = null;
+        if (this._clipEffect) {
+            try {
+                this.remove_effect_by_name('bocchi-live-bg-clip');
+            } catch {
+                /* Already removed. */
+            }
+            this._clipEffect = null;
+        }
     }
 
     setSource(source, animate = false) {
@@ -153,6 +239,7 @@ export class BackgroundClones {
         holder.connect('destroy', () => this._holders.delete(holder));
         backgroundActor.layout_manager = new Clutter.BinLayout();
         backgroundActor.add_child(holder);
+        holder.trackBackgroundClip(backgroundActor);
         holder.setSource(this._suppressed ? null : this._sourceFor(holder.monitorIndex));
     }
 

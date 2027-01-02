@@ -7,6 +7,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as ModalDialog from 'resource:///org/gnome/shell/ui/modalDialog.js';
 
 import {GlassSurface} from '../../bento/glassSurface.js';
+import {HaloAnimator, PasswordOrbsOverlay, SpecularLine} from '../../bento/haloRing.js';
 import {bindTactileButton} from '../../bento/tactile.js';
 import {contrastOnHex, hexToRgbaCss, PaletteWatcher} from '../../palette.js';
 
@@ -96,12 +97,15 @@ class EnhancedAuthDialog {
         this._signals = [];
         this._entries = [];
         this._entryErrorState = new WeakMap();
+        this._entryOrbs = new Map();
         this._buttons = {tonal: [], primary: []};
         this._capsLabels = [];
         this._errorLabels = [];
         this._infoLabels = [];
         this._settleTimerId = 0;
         this._detailsOpen = false;
+        this._halo = null;
+        this._specularLine = null;
         this._meta = detectContextMeta(modal);
 
         this._dialog.add_style_class_name('ba-auth-dialog');
@@ -200,6 +204,10 @@ class EnhancedAuthDialog {
         if (!contentLayout)
             return;
 
+        // Top 1.5px crystal specular highlight across the Glass Bento card
+        this._specularLine = new SpecularLine(this._palette, {marginH: 24, height: 2});
+        this._dialog.insert_child_at_index(this._specularLine.actor, 0);
+
         if (this._meta.kind === 'polkit' && this._modal._userAvatar && this._modal._userLabel) {
             this._enhancePolkitLayout(contentLayout);
         } else {
@@ -242,15 +250,44 @@ class EnhancedAuthDialog {
             }
         }
         avatar.set_size(44, 44);
+        avatar.set_style('width: 44px; height: 44px; padding: 0; margin: 0;');
 
-        this._avatarRing = new St.Bin({
+        // 60fps rotating holographic OKLCH Halo ring + concentric keystroke flare waves
+        const haloSize = 72;
+        this._avatarHaloCanvas = new St.DrawingArea({
+            width: haloSize,
+            height: haloSize,
+            reactive: false,
+            x_align: Clutter.ActorAlign.CENTER,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        this._halo = new HaloAnimator(this._avatarHaloCanvas, this._palette, {
+            speed: 0.78,
+            playing: true,
+        });
+        this._connect(this._avatarHaloCanvas, 'repaint', area => {
+            const cr = area.get_context();
+            const [w, h] = area.get_surface_size();
+            this._halo?.drawRing(cr, w / 2, h / 2, 27.5, {
+                lineWidth: 2.4,
+                glowExtent: 7.5,
+                flareExtent: 8.0,
+            });
+            cr.$dispose();
+        });
+
+        this._avatarRing = new St.Widget({
             style_class: 'ba-avatar-ring',
-            child: avatar,
+            layout_manager: new Clutter.BinLayout(),
+            width: haloSize,
+            height: haloSize,
             x_align: Clutter.ActorAlign.CENTER,
             y_align: Clutter.ActorAlign.CENTER,
             x_expand: false,
             y_expand: false,
         });
+        this._avatarRing.add_child(this._avatarHaloCanvas);
+        this._avatarRing.add_child(avatar);
 
         userLabel.add_style_class_name('ba-user-name');
         userLabel.x_align = Clutter.ActorAlign.START;
@@ -357,6 +394,7 @@ class EnhancedAuthDialog {
                 text: 'Detalhes técnicos',
                 y_align: Clutter.ActorAlign.CENTER,
             });
+            this._detailsLabel.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
             const detailsBtnRow = new St.BoxLayout({
                 style_class: 'ba-details-btn-row',
                 y_align: Clutter.ActorAlign.CENTER,
@@ -369,6 +407,7 @@ class EnhancedAuthDialog {
                 child: detailsBtnRow,
                 can_focus: true,
                 x_align: Clutter.ActorAlign.START,
+                x_expand: false,
             });
 
             this._detailsBox = new St.BoxLayout({
@@ -423,6 +462,40 @@ class EnhancedAuthDialog {
             }),
         });
 
+        const haloSize = 48;
+        this._avatarHaloCanvas = new St.DrawingArea({
+            width: haloSize,
+            height: haloSize,
+            reactive: false,
+            x_align: Clutter.ActorAlign.CENTER,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        this._halo = new HaloAnimator(this._avatarHaloCanvas, this._palette, {
+            speed: 0.72,
+            playing: true,
+        });
+        this._connect(this._avatarHaloCanvas, 'repaint', area => {
+            const cr = area.get_context();
+            const [w, h] = area.get_surface_size();
+            this._halo?.drawRing(cr, w / 2, h / 2, 18.5, {
+                lineWidth: 2.0,
+                glowExtent: 5,
+                flareExtent: 5.5,
+            });
+            cr.$dispose();
+        });
+
+        const iconHaloWrap = new St.Widget({
+            style_class: 'ba-generic-halo',
+            layout_manager: new Clutter.BinLayout(),
+            width: haloSize,
+            height: haloSize,
+            x_align: Clutter.ActorAlign.CENTER,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        iconHaloWrap.add_child(this._avatarHaloCanvas);
+        iconHaloWrap.add_child(this._iconBadge);
+
         this._badgePill = new St.Label({
             style_class: 'ba-badge-pill',
             text: this._meta.badge,
@@ -434,7 +507,7 @@ class EnhancedAuthDialog {
             x_expand: true,
             y_align: Clutter.ActorAlign.CENTER,
         });
-        headerRow.add_child(this._iconBadge);
+        headerRow.add_child(iconHaloWrap);
         headerRow.add_child(this._badgePill);
 
         contentLayout.insert_child_at_index(headerRow, 0);
@@ -451,19 +524,48 @@ class EnhancedAuthDialog {
             entry.add_style_class_name('ba-pw-entry');
             entry.x_align = Clutter.ActorAlign.FILL;
             entry.x_expand = true;
-            if (!entry.hint_text && entry instanceof St.PasswordEntry)
-                entry.hint_text = 'Digite sua senha…';
+
+            const isPasswordEntry = entry instanceof St.PasswordEntry;
+            if (isPasswordEntry) {
+                // Keep hint clean because PasswordOrbsOverlay paints the OKLCH caret & placeholder
+                entry.hint_text = '';
+                const parent = entry.get_parent?.();
+                if (parent && !(parent.layout_manager instanceof Clutter.BinLayout &&
+                    parent.has_style_class_name('ba-pw-wrap'))) {
+                    const idx = parent.get_children().indexOf(entry);
+                    const wrap = new St.Widget({
+                        style_class: 'ba-pw-wrap',
+                        layout_manager: new Clutter.BinLayout(),
+                        x_expand: true,
+                        x_align: Clutter.ActorAlign.FILL,
+                    });
+                    parent.remove_child(entry);
+                    wrap.add_child(entry);
+                    const orbs = new PasswordOrbsOverlay(entry, this._palette, {
+                        onKeystroke: () => this._halo?.triggerFlare(),
+                    });
+                    wrap.add_child(orbs.actor);
+                    this._entryOrbs.set(entry, orbs);
+                    if (idx >= 0)
+                        parent.insert_child_at_index(wrap, idx);
+                    else
+                        parent.add_child(wrap);
+                }
+            }
 
             this._connect(entry, 'notify::key-focus', () => this._styleEntry(entry));
             this._connect(entry, 'notify::visible', () => this._syncGlassSoon(25));
             if (entry.clutter_text) {
                 this._connect(entry.clutter_text, 'key-focus-in', () => this._styleEntry(entry));
                 this._connect(entry.clutter_text, 'key-focus-out', () => this._styleEntry(entry));
+                this._connect(entry.clutter_text, 'notify::password-char', () => this._styleEntry(entry));
                 this._connect(entry.clutter_text, 'text-changed', () => {
                     if (this._entryErrorState.get(entry)) {
                         this._entryErrorState.set(entry, false);
                         this._styleEntry(entry);
                     }
+                    if (!isPasswordEntry)
+                        this._halo?.triggerFlare();
                 });
             }
         }
@@ -482,6 +584,8 @@ class EnhancedAuthDialog {
                 this._errorLabels.push(lbl);
                 this._connect(lbl, 'notify::visible', () => {
                     const isErr = lbl.visible && Boolean(lbl.text?.trim());
+                    if (isErr)
+                        this._halo?.triggerError();
                     for (const entry of this._entries) {
                         this._entryErrorState.set(entry, isErr);
                         this._styleEntry(entry);
@@ -490,6 +594,8 @@ class EnhancedAuthDialog {
                 });
                 this._connect(lbl, 'notify::text', () => {
                     const isErr = lbl.visible && Boolean(lbl.text?.trim());
+                    if (isErr)
+                        this._halo?.triggerError();
                     for (const entry of this._entries) {
                         this._entryErrorState.set(entry, isErr);
                         this._styleEntry(entry);
@@ -527,6 +633,7 @@ class EnhancedAuthDialog {
                 this._buttons.primary.push(btn);
                 this._connect(btn, 'notify::reactive', () => this._stylePrimaryButton(btn));
                 this._connect(btn, 'notify::hover', () => this._stylePrimaryButton(btn));
+                this._connect(btn, 'clicked', () => this._halo?.triggerFlare([1.0, 1.0, 1.0]));
             } else {
                 this._buttons.tonal.push(btn);
                 this._connect(btn, 'notify::hover', () => this._styleTonalButton(btn));
@@ -550,16 +657,23 @@ class EnhancedAuthDialog {
             ? 'box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.24);'
             : (focused ? `box-shadow: 0 0 0 3px ${hexToRgbaCss(pal.accent, 0.22)};` : 'box-shadow: none;');
 
+        const orbs = this._entryOrbs.get(entry);
+        const maskWithOrbs = Boolean(orbs && orbs.isMasking());
+        const textColor = maskWithOrbs ? 'rgba(0, 0, 0, 0)' : pal.fg;
+        const caretColor = maskWithOrbs ? 'rgba(0, 0, 0, 0)' : pal.accent;
+
         entry.set_style(
             `background-color: ${bg}; ` +
-            `color: ${pal.fg}; ` +
+            `color: ${textColor}; ` +
             `border: 1.5px solid ${borderColor}; ` +
             `border-radius: 15px; ` +
-            `caret-color: ${pal.accent}; ` +
+            `caret-color: ${caretColor}; ` +
             `selection-background-color: ${hexToRgbaCss(pal.accent, 0.35)}; ` +
-            `selected-color: ${pal.fg}; ` +
+            `selected-color: ${textColor}; ` +
             `${glow}`
         );
+        if (entry.secondary_icon)
+            entry.secondary_icon.set_style(`color: ${pal.muted};`);
     }
 
     _stylePrimaryButton(btn) {
@@ -620,19 +734,23 @@ class EnhancedAuthDialog {
             `color: ${pal.fg}; ` +
             `border: 1.5px solid ${rim}; ` +
             `border-radius: ${DIALOG_RADIUS}px; ` +
+            `padding: 0; ` +
             `box-shadow: ${shadow};`
         );
+        // Defeat Graphite theme's `.modal-dialog-content-box { margin: 30px 42px; spacing: 30px; }`
+        this._modal.contentLayout?.set_style('margin: 0; padding: 18px 22px 14px 22px; spacing: 14px; max-width: 452px;');
+        this._modal.buttonLayout?.set_style('margin: 0; padding: 2px 22px 20px 22px; spacing: 10px;');
 
         const accentSoft = hexToRgbaCss(pal.accent, pal.light ? 0.16 : 0.18);
         const accentRim = hexToRgbaCss(pal.accent, pal.light ? 0.34 : 0.36);
         const innerBg = hexToRgbaCss(pal.fg, pal.light ? 0.045 : 0.055);
         const innerBorder = hexToRgbaCss(pal.fg, pal.light ? 0.10 : 0.09);
 
-        if (this._avatarRing) {
-            this._avatarRing.set_style(
-                `border: 2px solid ${accentRim}; background-color: ${accentSoft}; border-radius: 999px;`
-            );
-        }
+        this._specularLine?.applyPalette(pal);
+        this._halo?.setPalette(pal);
+        for (const orbs of this._entryOrbs.values())
+            orbs.applyPalette(pal);
+
         if (this._badgePill) {
             this._badgePill.set_style(
                 `background-color: ${accentSoft}; color: ${pal.accent}; border: 1px solid ${accentRim}; border-radius: 999px;`
@@ -704,6 +822,13 @@ class EnhancedAuthDialog {
             }
         }
         this._signals = [];
+        this._halo?.destroy();
+        this._halo = null;
+        this._specularLine?.destroy();
+        this._specularLine = null;
+        for (const orbs of this._entryOrbs.values())
+            orbs.destroy();
+        this._entryOrbs.clear();
         this._glass?.destroy();
         this._glass = null;
         this._onDestroyed?.(this);

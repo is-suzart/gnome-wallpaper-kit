@@ -1,10 +1,13 @@
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
-import Graphene from 'gi://Graphene';
 import St from 'gi://St';
+import {HaloAnimator} from '../../bento/haloRing.js';
 import {createRoundedMediaFrame} from '../../bento/roundedMedia.js';
 import {geometry, neighbours} from './model.js';
 import {hexToRgbaCss} from '../../palette.js';
+
+const HALO_PAD = 22;
+const CARD_RADIUS = 16;
 
 export class Cards {
     constructor(parent, choose, isFavorite = () => false) {
@@ -14,23 +17,72 @@ export class Cards {
         this.palette = null;
         this.items = [];
         this.cards = new Map();
+        this.index = -1;
         this.dead = false;
+        this._haloRect = {w: 0, h: 0};
+
+        // Dedicated 60fps Bocchi Halo frame behind the active card (0% CPU when closed/unmapped)
+        this._haloCanvas = new St.DrawingArea({
+            reactive: false,
+            visible: false,
+        });
+        this._haloCanvas.connect('repaint', area => this._drawHalo(area));
+        this._haloAnimator = new HaloAnimator(this._haloCanvas, this.palette, {
+            speed: 0.72,
+            playing: false,
+        });
+        this.parent.add_child(this._haloCanvas);
     }
 
     setPalette(pal) {
         this.palette = pal;
+        this._haloAnimator?.setPalette(pal);
         for (const [n, card] of this.cards)
             this._styleCard(card, n === this.index);
+    }
+
+    setActive(active) {
+        const on = Boolean(active);
+        this._haloAnimator?.setVisible(on);
+        this._haloAnimator?.setPlaying(on);
+        if (!on && this._haloCanvas)
+            this._haloCanvas.visible = false;
+    }
+
+    triggerFlare() {
+        this._haloAnimator?.triggerFlare();
+    }
+
+    _drawHalo(area) {
+        const cr = area.get_context();
+        const [cw, ch] = area.get_surface_size();
+        const w = this._haloRect.w;
+        const h = this._haloRect.h;
+        if (cw <= 4 || ch <= 4 || w <= 4 || h <= 4) {
+            cr.$dispose();
+            return;
+        }
+        const x = Math.round((cw - w) / 2);
+        const y = Math.round((ch - h) / 2);
+        this._haloAnimator?.drawRoundedRectFrame(cr, x - 1, y - 1, w + 2, h + 2, CARD_RADIUS + 1, {
+            lineWidth: 2.6,
+            glowExtent: HALO_PAD - 2,
+            flareExtent: HALO_PAD - 4,
+        });
+        cr.$dispose();
     }
 
     _styleCard(card, selected) {
         const pal = this.palette;
         if (!pal) return;
         const bg = hexToRgbaCss(pal.card, pal.light ? 0.90 : 0.78);
-        const border = selected
-            ? pal.accent
-            : hexToRgbaCss(pal.fg, pal.light ? 0.14 : 0.12);
-        card.actor.set_style(`background-color: ${bg}; border: 2px solid ${border};`);
+        if (selected) {
+            // Active card uses the living Bocchi Halo canvas as its glowing holographic rim
+            card.actor.set_style(`background-color: ${bg}; border: 1px solid ${hexToRgbaCss(pal.accent, 0.35)};`);
+        } else {
+            const border = hexToRgbaCss(pal.fg, pal.light ? 0.14 : 0.12);
+            card.actor.set_style(`background-color: ${bg}; border: 1px solid ${border};`);
+        }
     }
 
     refreshFavorite(n) {
@@ -47,8 +99,19 @@ export class Cards {
         this.items = items;
     }
 
+    hideAll() {
+        for (const card of this.cards.values())
+            card.actor.hide();
+        if (this._haloCanvas)
+            this._haloCanvas.visible = false;
+    }
+
     show(index, animate = true) {
         this.index = index;
+        if (index < 0 || !this.items.length) {
+            this.hideAll();
+            return;
+        }
         const visible = new Set(neighbours(index, this.items.length));
         for (const [n, card] of this.cards) {
             card.actor.show();
@@ -62,10 +125,14 @@ export class Cards {
                 this._create(n);
         }
         const canAnimate = animate && St.Settings.get().enable_animations;
+        let centerGeom = null;
         for (const [n, card] of this.cards) {
             const p = geometry(n - index, this.parent.width, this.parent.height);
-            const innerW = Math.max(1, p.width - 4);
-            const innerH = Math.max(1, p.height - 4);
+            const isSelected = n === index;
+            if (isSelected)
+                centerGeom = p;
+            const innerW = Math.max(1, p.width - 2);
+            const innerH = Math.max(1, p.height - 2);
             card.innerW = innerW;
             card.innerH = innerH;
             card.actor.set_size(p.width, p.height);
@@ -74,32 +141,44 @@ export class Cards {
             card.actor.remove_all_transitions();
             const params = {x: p.x, y: p.y, scale_x: p.scale, scale_y: p.scale, opacity: p.opacity};
             if (canAnimate)
-                card.actor.ease({...params, duration: 180, mode: Clutter.AnimationMode.EASE_OUT_CUBIC});
+                card.actor.ease({...params, duration: 200, mode: Clutter.AnimationMode.EASE_OUT_CUBIC});
             else
                 card.actor.set(params);
-            if (n === index)
+            if (isSelected)
                 card.actor.add_style_pseudo_class('selected');
             else
                 card.actor.remove_style_pseudo_class('selected');
-            this._styleCard(card, n === index);
+            this._styleCard(card, isSelected);
         }
+
+        // Stack back-to-front, placing the living Halo canvas immediately behind the active card
         const ordered = [...this.cards.keys()].sort((a, b) => Math.abs(b - index) - Math.abs(a - index));
-        for (const n of ordered)
+        for (const n of ordered) {
+            if (n === index && centerGeom && this._haloCanvas) {
+                this._haloRect = {w: centerGeom.width, h: centerGeom.height};
+                this._haloCanvas.set_position(centerGeom.x - HALO_PAD, centerGeom.y - HALO_PAD);
+                this._haloCanvas.set_size(centerGeom.width + HALO_PAD * 2, centerGeom.height + HALO_PAD * 2);
+                this._haloCanvas.visible = true;
+                this.parent.set_child_above_sibling(this._haloCanvas, null);
+                this._haloCanvas.queue_repaint();
+            }
             this.parent.set_child_above_sibling(this.cards.get(n).actor, null);
+        }
+
+        if (animate)
+            this._haloAnimator?.triggerFlare();
     }
 
     _create(n) {
         const item = this.items[n];
-        const preview = createRoundedMediaFrame(10);
+        const preview = createRoundedMediaFrame(CARD_RADIUS - 1);
         const actor = new St.Button({
-            style_class: 'wc-card', can_focus: true,
+            style_class: 'wc-card',
+            can_focus: true,
             accessible_name: item.name,
             child: preview,
         });
         actor.set_pivot_point(0.5, 0.5);
-        const skew = new Graphene.Matrix();
-        skew.init_from_2d(1, 0, -0.14, 1, 0, 0);
-        actor.set_transform(skew);
         actor.connect('clicked', () => this.choose(n));
         actor.connect('key-focus-in', () => {
             if (this.index !== n)
@@ -117,7 +196,7 @@ export class Cards {
 
         const badge = new St.Icon({
             icon_name: 'starred-symbolic',
-            icon_size: 15,
+            icon_size: 14,
             style_class: 'wc-card-badge',
             visible: this.isFavorite(item),
         });
@@ -167,7 +246,7 @@ export class Cards {
             return;
         placeholder.set_position(Math.round((width - 40) / 2), Math.round((height - 40) / 2));
         if (badge)
-            badge.set_position(Math.max(8, width - 32), 8);
+            badge.set_position(Math.max(10, width - 34), 10);
         if (!image.content)
             return;
         const [ok, w, h] = image.content.get_preferred_size();
@@ -184,10 +263,16 @@ export class Cards {
         for (const card of this.cards.values())
             this._destroyCard(card);
         this.cards.clear();
+        if (this._haloCanvas)
+            this._haloCanvas.visible = false;
     }
 
     destroy() {
         this.dead = true;
         this.clear();
+        this._haloAnimator?.destroy();
+        this._haloAnimator = null;
+        this._haloCanvas?.destroy();
+        this._haloCanvas = null;
     }
 }

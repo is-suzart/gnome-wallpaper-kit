@@ -8,25 +8,33 @@
 }
 
 .modal-dialog.ba-auth-dialog .modal-dialog-content-box {
-    padding: 20px 22px 14px 22px;
+    margin: 0;
+    padding: 18px 22px 14px 22px;
     spacing: 14px;
+    max-width: 452px;
 }
 
 .modal-dialog.ba-auth-dialog .modal-dialog-button-box {
+    margin: 0;
     padding: 2px 22px 20px 22px;
     spacing: 10px;
 }
 
 /* Header row (Avatar + User + Context Badge + Title) */
 .ba-header-row {
-    spacing: 13px;
+    spacing: 12px;
 }
 
 .ba-avatar-ring {
-    width: 50px;
-    height: 50px;
-    border-radius: 999px;
-    padding: 2px;
+    width: 72px;
+    height: 72px;
+    margin: 0;
+}
+
+.ba-generic-halo {
+    width: 48px;
+    height: 48px;
+    margin: 0;
 }
 
 .ba-user-avatar {
@@ -105,8 +113,13 @@
 /* Collapsible technical details */
 .ba-details-btn {
     border-radius: 9px;
-    padding: 3px 6px;
-    margin-left: -6px;
+    padding: 3px 8px 3px 4px;
+    margin: 0;
+    background-color: transparent;
+}
+
+.ba-details-btn:hover {
+    background-color: rgba(255, 255, 255, 0.06);
 }
 
 .ba-details-btn-row {

@@ -2,11 +2,12 @@ import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GObject from 'gi://GObject';
 import Pango from 'gi://Pango';
-import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as ModalDialog from 'resource:///org/gnome/shell/ui/modalDialog.js';
 import {GlassSurface} from '../../bento/glassSurface.js';
+import {SpecularLine} from '../../bento/haloRing.js';
+import {TabIndicator} from '../../bento/tabIndicator.js';
 import {bindTactileButton} from '../../bento/tactile.js';
 import {Cards} from './cards.js';
 import {listImages} from './catalog.js';
@@ -23,10 +24,16 @@ import {configuredFolder} from './wallpaper.js';
 import {currentUri} from './background.js';
 import {engineState, hasEngine, isWorkshopStill, listWorkshop} from './workshop.js';
 
+const ENTRANCE_MS = 190;
+
 export const Carousel = GObject.registerClass(class Carousel extends ModalDialog.ModalDialog {
     _init(settings, preferences, publish, {onApplied = null, onShuffle = null, getLive = null} = {}) {
-        super._init({styleClass: 'wc-dialog', destroyOnClose: false,
-            shouldFadeIn: false, shouldFadeOut: false});
+        super._init({
+            styleClass: 'wc-dialog',
+            destroyOnClose: false,
+            shouldFadeIn: false,
+            shouldFadeOut: false,
+        });
         this.settings = settings;
         this.preferences = preferences;
         this.publish = publish;
@@ -43,18 +50,26 @@ export const Carousel = GObject.registerClass(class Carousel extends ModalDialog
         this.closed = true;
         this._paletteWatcher = new PaletteWatcher(pal => this._applyPalette(pal), 'Wallpaper Carousel');
         this._palette = this._paletteWatcher.palette;
+
         this._build();
         this._setupGlass();
         this._applyPalette(this._palette);
+
         this._favChangedId = this.settings.connect('changed::favorites', () => this._updateShuffleButton());
         this.connect('closed', () => {
             this.closed = true;
+            this.cards?.setActive(false);
+            this._glass?.setSuppressed(false);
             this._glass?.setActive(false);
             this.cancel?.cancel();
         });
         this.connect('destroy', () => {
             if (this._favChangedId) this.settings.disconnect(this._favChangedId);
             this._favChangedId = 0;
+            this._specularLine?.destroy();
+            this._specularLine = null;
+            this._tabIndicator?.destroy();
+            this._tabIndicator = null;
             this._glass?.destroy();
             this._glass = null;
             this._paletteWatcher?.destroy();
@@ -68,6 +83,9 @@ export const Carousel = GObject.registerClass(class Carousel extends ModalDialog
 
     close() {
         this.closed = true;
+        this.cards?.setActive(false);
+        this._surface?.remove_all_transitions();
+        this._glass?.setSuppressed(false);
         this._glass?.setActive(false);
         this.generation++;
         this.cancel?.cancel();
@@ -78,29 +96,57 @@ export const Carousel = GObject.registerClass(class Carousel extends ModalDialog
 
     _setupGlass() {
         // Keep modal click-outside-to-close (_eventBlocker) without darkening the wallpaper.
+        // Leave ModalDialog's native centering intact (same as Clipboard & Auth) so the dialog
+        // never drifts off-center on open or caption changes.
         if (this._lightbox) {
             this._lightbox.destroy();
             this._lightbox = null;
         }
-        this._backgroundBin.set({
-            x_expand: true,
-            y_expand: true,
-            x_align: Clutter.ActorAlign.FILL,
-            y_align: Clutter.ActorAlign.FILL,
-        });
-        this.dialogLayout.set({
-            x_align: Clutter.ActorAlign.CENTER,
-            y_align: Clutter.ActorAlign.END,
-        });
         this._surface = this.contentLayout.get_parent();
+
+        // Top 1.5px crystal specular highlight matching Bocchi Island & Bocchi Auth
+        this._specularLine = new SpecularLine(this._palette, {marginH: 28, height: 2});
+        this._surface.insert_child_at_index(this._specularLine.actor, 0);
+
         this._glass = new GlassSurface({
             surface: this._surface,
             host: this._surface.get_parent() ?? this.dialogLayout,
-            radius: 20,
+            radius: 24,
             blurRadius: 38,
-            alphaDark: 0.56,
+            alphaDark: 0.54,
             alphaOled: 0.72,
             alphaLight: 0.80,
+        });
+    }
+
+    _playEntrance() {
+        if (!this._surface)
+            return;
+        this._surface.remove_all_transitions();
+        const anim = St.Settings.get().enable_animations !== false;
+        if (!anim) {
+            this._surface.translation_y = 0;
+            this._surface.set_scale(1, 1);
+            this._glass?.setSuppressed(false);
+            this._glass?.syncGeometry();
+            return;
+        }
+        this._glass?.setSuppressed(true);
+        this._surface.set_pivot_point(0.5, 0.5);
+        this._surface.translation_y = 12;
+        this._surface.set_scale(0.975, 0.975);
+        this._surface.ease({
+            translation_y: 0,
+            scale_x: 1.0,
+            scale_y: 1.0,
+            duration: ENTRANCE_MS,
+            mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+            onComplete: () => {
+                if (this.closed)
+                    return;
+                this._glass?.setSuppressed(false);
+                this._glass?.syncGeometry();
+            },
         });
     }
 
@@ -108,11 +154,18 @@ export const Carousel = GObject.registerClass(class Carousel extends ModalDialog
         this._palette = pal;
         if (!pal) return;
         this._glass?.applyPalette(pal);
+        this._specularLine?.applyPalette(pal);
         this._titleLabel?.set_style(`color: ${pal.fg};`);
-        this._syncSourcePills();
-        const iconCss = `${bocchiCardCss(pal)} color: ${pal.fg};`;
+        const cardCss = bocchiCardCss(pal);
+        this._countBadge?.set_style(`${cardCss} color: ${pal.muted};`);
+        this._kindBadge?.set_style(`${cardCss} color: ${pal.muted};`);
+        this._tabWrap?.set_style(cardCss);
+        this._tabIndicator?.setColor(hexToRgbaCss(pal.accent, pal.light ? 0.24 : 0.22));
+        this._syncSourcePills(false);
+        const iconCss = `${cardCss} color: ${pal.fg};`;
         for (const btn of [this.shuffleButton, this._prefsBtn, this._closeBtn])
             btn?.set_style(iconCss);
+        this._syncStarStyle();
         this.caption?.set_style(`color: ${pal.fg};`);
         this.hint?.set_style(`color: ${pal.muted};`);
         this.applyButton?.set_style(
@@ -121,62 +174,143 @@ export const Carousel = GObject.registerClass(class Carousel extends ModalDialog
         this.cards?.setPalette(pal);
     }
 
-    _syncSourcePills() {
+    _syncStarStyle() {
+        const pal = this._palette;
+        if (!pal || !this.starButton)
+            return;
+        const fav = this.starButton.has_style_class_name('is-favorite');
+        if (fav) {
+            this.starButton.set_style(
+                `background-color: ${hexToRgbaCss(pal.accent, pal.light ? 0.22 : 0.20)}; ` +
+                `border: 1px solid ${hexToRgbaCss(pal.accent, 0.38)};`
+            );
+        } else {
+            this.starButton.set_style(`${bocchiCardCss(pal)} color: ${pal.muted};`);
+        }
+    }
+
+    _syncSourcePills(animate = false) {
         const pal = this._palette;
         if (!pal || !this.sources) return;
+        let activeBtn = null;
         for (const [id, button] of this.sources) {
             const active = this.currentSource === id;
             button.checked = active;
             if (active) {
-                button.set_style(
-                    `background-color: ${pal.accent}; color: ${contrastOnHex(pal.accent)}; ` +
-                    'border: none; font-weight: 700;'
-                );
+                activeBtn = button;
+                button.set_style(`color: ${pal.fg}; font-weight: 700;`);
             } else {
-                button.set_style(
-                    `background-color: ${hexToRgbaCss(pal.cardAlt, pal.light ? 0.88 : 0.72)}; ` +
-                    `color: ${pal.muted}; border: none; font-weight: 600;`
-                );
+                button.set_style(`color: ${pal.muted}; font-weight: 600;`);
             }
+        }
+        if (activeBtn && this._tabIndicator) {
+            this._tabIndicator.select(activeBtn, animate);
+            if (animate)
+                this._tabIndicator.pulse(activeBtn, pal);
         }
     }
 
     _build() {
-        const top = new St.BoxLayout({x_expand: true, style_class: 'wc-toolbar'});
-        this._titleLabel = new St.Label({text: 'Wallpapers', style_class: 'wc-title', x_expand: true,
-            y_align: Clutter.ActorAlign.CENTER});
-        top.add_child(this._titleLabel);
+        // Header: Left (Title + count pill) · Center (TabIndicator capsule) · Right (36px circle actions)
+        const top = new St.BoxLayout({
+            x_expand: true,
+            style_class: 'wc-toolbar',
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+
+        const leftGroup = new St.BoxLayout({
+            style_class: 'wc-title-group',
+            y_align: Clutter.ActorAlign.CENTER,
+            x_expand: true,
+            x_align: Clutter.ActorAlign.START,
+        });
+        this._titleLabel = new St.Label({
+            text: 'Wallpapers',
+            style_class: 'wc-title',
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        this._countBadge = new St.Label({
+            text: '',
+            style_class: 'wc-count-badge',
+            y_align: Clutter.ActorAlign.CENTER,
+            visible: false,
+        });
+        leftGroup.add_child(this._titleLabel);
+        leftGroup.add_child(this._countBadge);
+        top.add_child(leftGroup);
+
+        // Center sliding capsule TabIndicator (canonical Bocchi Material Bento pattern)
+        this._tabWrap = new St.Bin({
+            style_class: 'wc-tabbar',
+            x_align: Clutter.ActorAlign.CENTER,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        const tabRow = new St.BoxLayout({
+            style_class: 'wc-tab-row',
+            y_align: Clutter.ActorAlign.CENTER,
+        });
         this.sources = new Map();
         for (const [source, label] of [['local', 'Imagens'], ['workshop', 'Workshop'], ['favorites', 'Favoritos']]) {
             const button = bindTactileButton(new St.Button({
-                label, style_class: 'wc-pill', can_focus: true,
+                label,
+                style_class: 'wc-tab',
+                can_focus: true,
+                y_align: Clutter.ActorAlign.CENTER,
             }), {hoverScale: 1.03, pressScale: 0.95});
-            button.connect('clicked', () => this._loadSource(source));
+            button.connect('clicked', () => {
+                if (this.currentSource !== source)
+                    this._loadSource(source, null, true);
+            });
             this.sources.set(source, button);
-            top.add_child(button);
+            tabRow.add_child(button);
         }
+        this._tabIndicator = new TabIndicator(tabRow);
+        this._tabWrap.set_child(this._tabIndicator.actor);
+        top.add_child(this._tabWrap);
         this.setWorkshopEnabled(this.workshopEnabled);
-        this.shuffleButton = bindTactileButton(new St.Button({style_class: 'wc-icon', can_focus: true,
-            accessible_name: 'Sortear favorito', child: new St.Icon({icon_name: 'media-playlist-shuffle-symbolic'})}),
-        {hoverScale: 1.07, pressScale: 0.92});
+
+        // Right circular action buttons (36x36 matching Clipboard & Tweaks)
+        const rightGroup = new St.BoxLayout({
+            style_class: 'wc-actions-group',
+            y_align: Clutter.ActorAlign.CENTER,
+            x_expand: true,
+            x_align: Clutter.ActorAlign.END,
+        });
+        this.shuffleButton = bindTactileButton(new St.Button({
+            style_class: 'wc-icon',
+            can_focus: true,
+            accessible_name: 'Sortear favorito',
+            child: new St.Icon({icon_name: 'media-playlist-shuffle-symbolic'}),
+        }), {hoverScale: 1.07, pressScale: 0.92});
         this.shuffleButton.connect('clicked', () => {
             if (!this.onShuffle) return;
             this.close();
             this.onShuffle();
         });
-        top.add_child(this.shuffleButton);
+        rightGroup.add_child(this.shuffleButton);
         this._updateShuffleButton();
-        this._prefsBtn = bindTactileButton(new St.Button({style_class: 'wc-icon', can_focus: true,
-            accessible_name: 'Preferências', child: new St.Icon({icon_name: 'emblem-system-symbolic'})}),
-        {hoverScale: 1.07, pressScale: 0.92});
+
+        this._prefsBtn = bindTactileButton(new St.Button({
+            style_class: 'wc-icon',
+            can_focus: true,
+            accessible_name: 'Preferências',
+            child: new St.Icon({icon_name: 'emblem-system-symbolic'}),
+        }), {hoverScale: 1.07, pressScale: 0.92});
         this._prefsBtn.connect('clicked', () => { this.close(); this.preferences(); });
-        top.add_child(this._prefsBtn);
-        this._closeBtn = bindTactileButton(new St.Button({style_class: 'wc-icon', can_focus: true,
-            accessible_name: 'Fechar', child: new St.Icon({icon_name: 'window-close-symbolic'})}),
-        {hoverScale: 1.07, pressScale: 0.92});
+        rightGroup.add_child(this._prefsBtn);
+
+        this._closeBtn = bindTactileButton(new St.Button({
+            style_class: 'wc-icon',
+            can_focus: true,
+            accessible_name: 'Fechar',
+            child: new St.Icon({icon_name: 'window-close-symbolic'}),
+        }), {hoverScale: 1.07, pressScale: 0.92});
         this._closeBtn.connect('clicked', () => this.close());
-        top.add_child(this._closeBtn);
+        rightGroup.add_child(this._closeBtn);
+        top.add_child(rightGroup);
         this.contentLayout.add_child(top);
+
+        // Bento Deck stage (straight cards + living Bocchi Halo frame)
         this.cardsStage = new St.Widget({style_class: 'wc-stage', clip_to_allocation: true});
         this.contentLayout.add_child(this.cardsStage);
         this.cards = new Cards(this.cardsStage, (n, focusOnly = false) => {
@@ -186,24 +320,57 @@ export const Carousel = GObject.registerClass(class Carousel extends ModalDialog
                 this.select(n);
         }, item => isFavorite(this.settings, item));
 
-        const footer = new St.BoxLayout({x_expand: true, style_class: 'wc-footer', y_align: Clutter.ActorAlign.CENTER});
-        const metaCol = new St.BoxLayout({
-            orientation: Clutter.Orientation.VERTICAL, x_expand: true, style_class: 'wc-meta',
+        // Clean Bento Footer
+        const footer = new St.BoxLayout({
+            x_expand: true,
+            style_class: 'wc-footer',
+            y_align: Clutter.ActorAlign.CENTER,
         });
-        const captionRow = new St.BoxLayout({style_class: 'wc-caption-row', y_align: Clutter.ActorAlign.CENTER});
-        this.starIcon = new St.Icon({icon_name: 'non-starred-symbolic'});
-        this.starButton = bindTactileButton(new St.Button({style_class: 'button wc-star', can_focus: true,
-            accessible_name: 'Favoritar wallpaper', child: this.starIcon, visible: false}),
-        {hoverScale: 1.1, pressScale: 0.88});
+        this.starIcon = new St.Icon({icon_name: 'non-starred-symbolic', icon_size: 16});
+        this.starButton = bindTactileButton(new St.Button({
+            style_class: 'wc-star',
+            can_focus: true,
+            accessible_name: 'Favoritar wallpaper',
+            child: this.starIcon,
+            y_align: Clutter.ActorAlign.CENTER,
+            visible: false,
+        }), {hoverScale: 1.08, pressScale: 0.90});
         this.starButton.connect('clicked', () => this._toggleFavorite());
-        this.caption = new St.Label({text: 'Carregando…', style_class: 'wc-caption',
-            y_align: Clutter.ActorAlign.CENTER});
-        this.caption.clutter_text.ellipsize = Pango.EllipsizeMode.MIDDLE;
-        captionRow.add_child(this.starButton);
+        footer.add_child(this.starButton);
+
+        const metaCol = new St.BoxLayout({
+            orientation: Clutter.Orientation.VERTICAL,
+            x_expand: true,
+            style_class: 'wc-meta',
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        const captionRow = new St.BoxLayout({
+            style_class: 'wc-caption-row',
+            y_align: Clutter.ActorAlign.CENTER,
+            x_expand: true,
+        });
+        this.caption = new St.Label({
+            text: 'Carregando…',
+            style_class: 'wc-caption',
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        this.caption.clutter_text.ellipsize = Pango.EllipsizeMode.END;
+        this._kindBadge = new St.Label({
+            text: '',
+            style_class: 'wc-kind-badge',
+            y_align: Clutter.ActorAlign.CENTER,
+            visible: false,
+        });
         captionRow.add_child(this.caption);
+        captionRow.add_child(this._kindBadge);
         metaCol.add_child(captionRow);
-        this.hint = new St.Label({text: '← → ou scroll · F favoritar · Enter aplicar · Esc sair',
-            style_class: 'wc-hint', x_align: Clutter.ActorAlign.START});
+
+        this.hint = new St.Label({
+            text: '← → ou scroll · F favoritar · Enter aplicar · Esc sair',
+            style_class: 'wc-hint',
+            x_align: Clutter.ActorAlign.START,
+        });
+        this.hint.clutter_text.ellipsize = Pango.EllipsizeMode.END;
         metaCol.add_child(this.hint);
         footer.add_child(metaCol);
 
@@ -218,6 +385,7 @@ export const Carousel = GObject.registerClass(class Carousel extends ModalDialog
         this.contentLayout.add_child(footer);
 
         this.buttonLayout.hide();
+
         const keys = new Clutter.KeyController();
         keys.connect('key-press', () => {
             const [, key] = keys.get_key();
@@ -232,12 +400,15 @@ export const Carousel = GObject.registerClass(class Carousel extends ModalDialog
             return Clutter.EVENT_STOP;
         });
         this.dialogLayout.add_action_full('wc-keys', Clutter.EventPhase.CAPTURE, keys);
-        const scroll = new Clutter.ScrollController({flags:
-            Clutter.ScrollControllerFlags.DISCRETE | Clutter.ScrollControllerFlags.SCROLL_VERTICAL});
+
+        const scroll = new Clutter.ScrollController({
+            flags: Clutter.ScrollControllerFlags.DISCRETE | Clutter.ScrollControllerFlags.SCROLL_VERTICAL,
+        });
         scroll.connect('scroll', (_controller, _sprite, _source, _dx, dy) => {
             if (dy) this.select(this.index + Math.sign(dy));
         });
         this.add_action_full('wc-scroll', Clutter.EventPhase.CAPTURE, scroll);
+
         const outside = new Clutter.ClickGesture();
         outside.connect('may-recognize', () => {
             const {x, y} = outside.get_coords_abs();
@@ -252,13 +423,20 @@ export const Carousel = GObject.registerClass(class Carousel extends ModalDialog
 
     async toggle() {
         if (!this.closed) { this.close(); return; }
-        const monitor = Main.layoutManager.currentMonitor ?? Main.layoutManager.primaryMonitor;
-        const stageW = Math.min(1160, Math.max(540, Math.round(monitor.width * 0.72)));
-        const stageH = Math.max(188, Math.min(248, Math.round(monitor.height * 0.24)));
+        // Match ModalDialog's primaryMonitor constraint so width never mismatches the centered container
+        const monitor = Main.layoutManager.primaryMonitor ?? Main.layoutManager.currentMonitor;
+        const stageW = Math.min(980, Math.max(560, Math.round(monitor.width * 0.68)));
+        const stageH = Math.max(216, Math.min(254, Math.round(monitor.height * 0.27)));
         this.cardsStage.set_size(stageW, stageH);
+        this.contentLayout.set_width(stageW);
+
         this.closed = false;
         if (!this.open()) { this.closed = true; return; }
         this._glass?.setActive(true);
+        this.cards?.setActive(true);
+        this._playEntrance();
+        this._tabIndicator?.syncAfterLayout();
+
         this.cancel = new Gio.Cancellable();
         this.loading = true;
         const generation = ++this.generation;
@@ -266,13 +444,14 @@ export const Carousel = GObject.registerClass(class Carousel extends ModalDialog
         if (this.closed || generation !== this.generation) return;
         this.loading = false;
         const workshop = engine && (engine.animated || isWorkshopStill(currentUri()));
-        await this._loadSource(workshop ? 'workshop' : 'local', engine?.current_id);
+        await this._loadSource(workshop ? 'workshop' : 'local', engine?.current_id, false);
     }
 
     setWorkshopEnabled(enabled) {
         this.workshopEnabled = enabled;
         const workshopBtn = this.sources.get('workshop');
         if (workshopBtn) workshopBtn.visible = enabled;
+        this._tabIndicator?.syncAfterLayout();
         if (!enabled && !this.closed && workshopBtn?.checked)
             this.close();
     }
@@ -296,6 +475,17 @@ export const Carousel = GObject.registerClass(class Carousel extends ModalDialog
             this.starButton.add_style_class_name('is-favorite');
         else
             this.starButton.remove_style_class_name('is-favorite');
+        this._syncStarStyle();
+    }
+
+    _itemKindLabel(item) {
+        if (!item) return '';
+        if (item.id) {
+            if (item.type === 'web') return 'Prévia estática';
+            if (item.type === 'video') return 'Vídeo · Workshop';
+            return 'Cena 60fps';
+        }
+        return 'Imagem local';
     }
 
     _toggleFavorite() {
@@ -303,6 +493,7 @@ export const Carousel = GObject.registerClass(class Carousel extends ModalDialog
         const item = this.items[this.index];
         const fav = toggleFavorite(this.settings, item);
         this._updateShuffleButton();
+        this.cards.triggerFlare();
         if (this.currentSource === 'favorites' && !fav) {
             const nextItems = this.items.filter((_, idx) => idx !== this.index);
             this.items = nextItems;
@@ -310,6 +501,8 @@ export const Carousel = GObject.registerClass(class Carousel extends ModalDialog
             if (!this.items.length) {
                 this.index = -1;
                 this._updateStar(null);
+                this._countBadge.visible = false;
+                this._kindBadge.visible = false;
                 this.caption.text = 'Nenhum favorito ainda';
                 this.hint.text = 'Aperte F ou clique na estrela em Imagens ou Workshop para favoritar.';
                 return;
@@ -321,7 +514,7 @@ export const Carousel = GObject.registerClass(class Carousel extends ModalDialog
         this._updateStar(item);
     }
 
-    async _loadSource(source, currentId = null) {
+    async _loadSource(source, currentId = null, animateTab = true) {
         if (this.closed || this.loading || this.busy) return;
         if (source === 'workshop' && !this.workshopEnabled) return;
         this.loading = true;
@@ -330,13 +523,15 @@ export const Carousel = GObject.registerClass(class Carousel extends ModalDialog
         const cancel = this.cancel;
         const workshop = source === 'workshop';
         const favorites = source === 'favorites';
-        this._syncSourcePills();
+        this._syncSourcePills(animateTab);
         this.caption.text = favorites ? 'Carregando favoritos…'
             : (workshop ? 'Carregando Workshop…' : 'Carregando imagens…');
         this.hint.text = '';
+        this._countBadge.visible = false;
+        this._kindBadge.visible = false;
         this._updateStar(null);
         this.items = [];
-        for (const card of this.cards.cards.values()) card.actor.hide();
+        this.cards.hideAll();
         this.index = -1;
         try {
             const result = favorites
@@ -357,7 +552,7 @@ export const Carousel = GObject.registerClass(class Carousel extends ModalDialog
             }
             this.hint.text = result.truncated
                 ? 'Lista limitada a 2000 imagens / 10000 arquivos · ajuste a pasta se necessário'
-                : '← → ou scroll para navegar · F favoritar · Enter aplicar · Esc sair';
+                : '← → ou scroll · F favoritar · Enter aplicar · Esc sair';
             let selected = -1;
             if (favorites) {
                 const uri = currentUri();
@@ -386,14 +581,19 @@ export const Carousel = GObject.registerClass(class Carousel extends ModalDialog
         this.index = position(n, this.items.length);
         this.cards.show(this.index, animate);
         const item = this.items[this.index];
-        const mode = item.type === 'web' ? ' · Prévia estática' : '';
-        this.caption.text = `${item.name}${mode}   ·   ${this.index + 1} / ${this.items.length}`;
+        this.caption.text = item.name;
+        this._countBadge.text = `${this.index + 1} / ${this.items.length}`;
+        this._countBadge.visible = true;
+        const kind = this._itemKindLabel(item);
+        this._kindBadge.text = kind;
+        this._kindBadge.visible = Boolean(kind);
         this._updateStar(item);
     }
 
     async _apply() {
         if (this.busy || this.loading || this.index < 0 || this.closed) return;
         this.busy = true;
+        this.cards.triggerFlare();
         const item = this.items[this.index];
         const cancel = this.cancel;
         const generation = this.generation;

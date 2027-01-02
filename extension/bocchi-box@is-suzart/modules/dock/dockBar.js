@@ -398,9 +398,17 @@ export class DockBar {
         this._launcherSymbolic = symbolic;
         this._launcherIcon.set_gicon(gicon);
 
-        const btnSize = slotSize(this._effectiveIconSize());
-        this._launcherBtn.set_size(btnSize, btnSize);
-        this._launcherIcon.set_icon_size(symbolic ? Math.round(btnSize * 0.42) : Math.round(btnSize * 0.62));
+        const baseSize = slotSize(this._effectiveIconSize());
+        const vertical = this._isVertical;
+        const btnW = vertical ? baseSize + 6 : baseSize;
+        const btnH = vertical ? baseSize : baseSize + 6;
+        this._launcherBtn.set_size(btnW, btnH);
+        this._launcherIcon.set_icon_size(symbolic ? Math.round(baseSize * 0.42) : Math.round(baseSize * 0.62));
+        this._launcherIcon.set_style(
+            vertical
+                ? (this._position === 'left' ? 'padding-left: 6px;' : 'padding-right: 6px;')
+                : 'padding-bottom: 6px;'
+        );
 
         if (pos === 'hidden') {
             this._launcherBtn.visible = false;
@@ -496,11 +504,13 @@ export class DockBar {
         this._hoveredIndex = -1;
 
         const iconSize = this._effectiveIconSize();
-        const slotW = slotSize(iconSize);
-        const slotH = slotW;
+        const baseSlot = slotSize(iconSize);
+        const vertical = this._isVertical;
+        // Reserve 6px on the indicator edge so the running pill never touches/overlaps the app icon
+        const slotW = vertical ? baseSlot + 6 : baseSlot;
+        const slotH = vertical ? baseSlot : baseSlot + 6;
         this._syncSurfaceStyle();
         const showBadges = this._settings.get_boolean('show-badges');
-        const vertical = this._isVertical;
 
         for (let idx = 0; idx < this._appsData.length; idx++) {
             const data = this._appsData[idx];
@@ -533,8 +543,8 @@ export class DockBar {
                 x_expand: true,
                 y_expand: true,
                 style: vertical
-                    ? (this._position === 'left' ? 'padding-left: 5px;' : 'padding-right: 5px;')
-                    : 'padding-bottom: 5px;',
+                    ? (this._position === 'left' ? 'padding-left: 7px;' : 'padding-right: 7px;')
+                    : 'padding-bottom: 7px;',
                 child: iconActor,
             });
             stack.add_child(iconWrap);
@@ -550,7 +560,7 @@ export class DockBar {
                 y_expand: true,
             });
             if (vertical)
-                indicator.set_style('margin: 0 2px;');
+                indicator.set_style(this._position === 'left' ? 'margin-left: 1px;' : 'margin-right: 1px;');
             else
                 indicator.set_style('margin-bottom: 1px;');
             stack.add_child(indicator);
@@ -836,11 +846,13 @@ export class DockBar {
 
         // Morphing OKLCH indicator dot (5px) <-> focused pill (15px)
         const vertical = this._isVertical;
-        const targetW = vertical ? (isRunning ? 4 : 0) : (isFocused ? 15 : (isRunning ? 5 : 0));
-        const targetH = vertical ? (isFocused ? 15 : (isRunning ? 5 : 0)) : (isRunning ? 4 : 0);
+        const targetW = vertical ? (isRunning ? 3 : 0) : (isFocused ? 15 : (isRunning ? 5 : 0));
+        const targetH = vertical ? (isFocused ? 15 : (isRunning ? 5 : 0)) : (isRunning ? 3 : 0);
         const targetOpacity = isFocused ? 255 : (isRunning ? 200 : 0);
 
-        const marginCss = vertical ? 'margin: 0 2px;' : 'margin-bottom: 1px;';
+        const marginCss = vertical
+            ? (this._position === 'left' ? 'margin-left: 1px;' : 'margin-right: 1px;')
+            : 'margin-bottom: 1px;';
         entry.indicator.set_style(
             `background-color: ${pal.accent}; ${marginCss}`
         );

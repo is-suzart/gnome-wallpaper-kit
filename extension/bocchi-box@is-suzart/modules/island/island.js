@@ -2,6 +2,7 @@ import Clutter from 'gi://Clutter';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {MediaView} from './mediaView.js';
+import {SpecularLine} from '../../bento/haloRing.js';
 import {TabIndicator} from '../../bento/tabIndicator.js';
 import {TAB_DURATION_MS} from '../../bento/motion.js';
 import {MprisManager} from './mpris.js';
@@ -104,6 +105,9 @@ export class BocchiIsland {
             style_class: 'bi-island',
             x_expand: true,
         });
+
+        this._specularLine = new SpecularLine(this._palette, {marginH: 26, height: 2});
+        this.root.add_child(this._specularLine.actor);
 
         this._tabBar = new St.BoxLayout({
             style_class: 'bi-tabbar',
@@ -240,6 +244,9 @@ export class BocchiIsland {
     }
 
     _onTabClicked(tab) {
+        const pill = this._tabButtons.get(tab.id)?.iconPill;
+        if (pill)
+            this._tabIndicator?.pulse(pill, this._palette);
         this._setTab(tab.id, true);
     }
 
@@ -386,6 +393,7 @@ export class BocchiIsland {
 
     _applyPalette(palette) {
         this._palette = palette;
+        this._specularLine?.applyPalette(palette);
         if (this._divider)
             this._divider.set_style(`background-color: ${hexToRgbaCss(palette.fg, palette.light ? 0.10 : 0.08)};`);
         this._syncTabStyles(false);
@@ -395,6 +403,8 @@ export class BocchiIsland {
 
     destroy() {
         this._cancelAnimations();
+        this._specularLine?.destroy();
+        this._specularLine = null;
         this._tabIndicator?.destroy();
         if (this._openSignalId && this._dateMenu?.menu) {
             this._dateMenu.menu.disconnect(this._openSignalId);

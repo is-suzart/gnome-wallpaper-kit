@@ -1,0 +1,1163 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wallpaper Carousel — Bocchi Halo Redesign Preview</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * { box-sizing: border-box; user-select: none; }
+    body {
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* Simulated DE stage scoped tokens (never pollutes :root) */
+    #de-stage {
+      --de-accent: #82b8ff;
+      --de-secondary: #c79cff;
+      --de-surface: #1b2029;
+      --de-card: #242b38;
+      --de-card-alt: #313a4a;
+      --de-fg: #f3f6fb;
+      --de-muted: #aeb8c9;
+      --de-on-accent: #10151f;
+      --de-glass-alpha: 0.62;
+      --de-blur: 28px;
+      --de-border: rgba(255, 255, 255, 0.11);
+      position: relative;
+      width: 100%;
+      min-height: 640px;
+      height: calc(100vh - 116px);
+      overflow: hidden;
+      border-radius: 18px;
+      transition: background 480ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Surface modes */
+    #de-stage[data-surface="glass"] {
+      --de-glass-alpha: 0.56;
+      --de-blur: 30px;
+    }
+    #de-stage[data-surface="oled"] {
+      --de-surface: #0b0d11;
+      --de-card: #13161d;
+      --de-card-alt: #1d222c;
+      --de-glass-alpha: 0.78;
+      --de-blur: 22px;
+      --de-border: rgba(255, 255, 255, 0.09);
+    }
+    #de-stage[data-surface="solid"] {
+      --de-glass-alpha: 0.96;
+      --de-blur: 0px;
+    }
+
+    .de-glass {
+      background: color-mix(in srgb, var(--de-surface) calc(var(--de-glass-alpha) * 100%), transparent);
+      backdrop-filter: blur(var(--de-blur)) saturate(1.25);
+      -webkit-backdrop-filter: blur(var(--de-blur)) saturate(1.25);
+      border: 1px solid var(--de-border);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+    }
+
+    .de-card {
+      background: color-mix(in srgb, var(--de-card) 74%, transparent);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+    }
+
+    .de-pill-btn {
+      background: color-mix(in srgb, var(--de-card) 76%, transparent);
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      color: var(--de-fg);
+      transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms ease, border-color 180ms ease;
+    }
+    .de-pill-btn:hover {
+      transform: scale(1.06);
+      background: color-mix(in srgb, var(--de-card-alt) 88%, transparent);
+    }
+    .de-pill-btn:active {
+      transform: scale(0.92);
+    }
+
+    .de-accent-btn {
+      background: var(--de-accent);
+      color: var(--de-on-accent);
+      font-weight: 700;
+      transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), filter 160ms ease, box-shadow 220ms ease;
+      box-shadow: 0 6px 20px color-mix(in srgb, var(--de-accent) 32%, transparent);
+    }
+    .de-accent-btn:hover {
+      transform: scale(1.04);
+      filter: brightness(1.06);
+    }
+    .de-accent-btn:active {
+      transform: scale(0.94);
+    }
+
+    /* 5-stop SpecularLine (matches shared/bento/haloRing.js) */
+    .specular-line {
+      height: 2px;
+      margin: 0 26px;
+      border-radius: 999px;
+      background: linear-gradient(
+        90deg,
+        transparent 0%,
+        rgba(255, 255, 255, 0.56) 24%,
+        var(--de-accent) 52%,
+        var(--de-secondary) 76%,
+        transparent 100%
+      );
+      opacity: 0.92;
+      pointer-events: none;
+    }
+
+    /* Rotating OKLCH Halo border frame */
+    @property --halo-angle {
+      syntax: '<angle>';
+      initial-value: 0deg;
+      inherits: false;
+    }
+
+    @keyframes halo-spin {
+      from { --halo-angle: 0deg; }
+      to { --halo-angle: 360deg; }
+    }
+
+    @keyframes halo-breathe {
+      0%, 100% { opacity: 0.42; transform: scale(1); }
+      50% { opacity: 0.68; transform: scale(1.02); }
+    }
+
+    @keyframes halo-flare-wave {
+      0% { opacity: 0.78; transform: scale(0.99); }
+      100% { opacity: 0; transform: scale(1.10); }
+    }
+
+    .halo-frame {
+      position: relative;
+      border-radius: 16px;
+      padding: 2.5px;
+      background: conic-gradient(
+        from var(--halo-angle),
+        var(--de-accent) 0deg,
+        rgba(255, 255, 255, 0.90) 68deg,
+        var(--de-secondary) 150deg,
+        color-mix(in srgb, var(--de-accent) 40%, transparent) 230deg,
+        var(--de-accent) 360deg
+      );
+      animation: halo-spin 6.2s linear infinite;
+      box-shadow:
+        0 16px 42px rgba(0, 0, 0, 0.52),
+        0 0 28px color-mix(in srgb, var(--de-accent) 34%, transparent),
+        0 0 54px color-mix(in srgb, var(--de-secondary) 18%, transparent);
+    }
+
+    .halo-aura {
+      position: absolute;
+      inset: -14px;
+      border-radius: 26px;
+      background: radial-gradient(
+        ellipse at center,
+        color-mix(in srgb, var(--de-accent) 42%, transparent) 0%,
+        color-mix(in srgb, var(--de-secondary) 22%, transparent) 48%,
+        transparent 74%
+      );
+      filter: blur(18px);
+      animation: halo-breathe 3.6s ease-in-out infinite;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .halo-flare {
+      position: absolute;
+      inset: -4px;
+      border-radius: 20px;
+      border: 2px solid var(--de-accent);
+      pointer-events: none;
+      opacity: 0;
+      z-index: 30;
+    }
+    .halo-flare.firing {
+      animation: halo-flare-wave 540ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    /* Capsule TabIndicator */
+    .tab-capsule {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      padding: 3px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--de-card) 74%, transparent);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+    }
+    .tab-pill-bg {
+      position: absolute;
+      top: 3px;
+      bottom: 3px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--de-accent) 24%, transparent);
+      border: 1px solid color-mix(in srgb, var(--de-accent) 36%, transparent);
+      transition: left 230ms cubic-bezier(0.22, 1, 0.36, 1), width 230ms cubic-bezier(0.22, 1, 0.36, 1);
+      pointer-events: none;
+    }
+    .tab-btn {
+      position: relative;
+      z-index: 1;
+      padding: 5px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--de-muted);
+      transition: color 180ms ease, transform 130ms ease;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      color: var(--de-fg);
+      font-weight: 700;
+    }
+    .tab-btn:active {
+      transform: scale(0.95);
+    }
+
+    /* Modal entrance */
+    @keyframes modal-in {
+      from { opacity: 0; transform: translateY(10px) scale(0.975); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .modal-enter {
+      animation: modal-in 240ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Wallpaper crossfade layer */
+    #wp-bg-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      transition: opacity 420ms ease;
+    }
+
+    /* Custom subtle scrollbar for filmstrip */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-3 sm:p-4">
+  <div class="max-w-[1360px] mx-auto space-y-3">
+    <!-- Top Studio Control Bar -->
+    <header class="flex flex-wrap items-center justify-between gap-3 bg-[var(--card)] border border-[var(--border)] rounded-2xl px-4 py-2.5">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-xs font-bold tracking-wide uppercase text-[var(--muted-foreground)] mr-1">Proposta</span>
+        <div id="layout-switcher" class="inline-flex flex-wrap items-center gap-1 bg-[var(--background)] p-1 rounded-xl border border-[var(--border)]">
+          <button data-layout="deck" class="layout-opt px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer">
+            A · Halo Deck
+          </button>
+          <button data-layout="spotlight" class="layout-opt px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer">
+            B · Halo Spotlight
+          </button>
+          <button data-layout="ribbon" class="layout-opt px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer">
+            C · Halo Ribbon
+          </button>
+          <button data-layout="current" class="layout-opt px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer">
+            Atual (Ref.)
+          </button>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2.5">
+        <div id="surface-switcher" class="inline-flex items-center gap-1 bg-[var(--background)] p-1 rounded-xl border border-[var(--border)]">
+          <button data-surface="glass" class="surf-opt px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer">Glass</button>
+          <button data-surface="oled" class="surf-opt px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer">OLED</button>
+          <button data-surface="solid" class="surf-opt px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer">Sólido</button>
+        </div>
+        <span id="layout-tagline" class="text-xs text-[var(--muted-foreground)] hidden lg:inline"></span>
+      </div>
+    </header>
+
+    <!-- Live Simulated Bocchi DE Stage -->
+    <main id="de-stage" data-surface="glass">
+      <canvas id="wp-bg-canvas"></canvas>
+
+      <!-- Subtle vignette so top bar / dock always read cleanly -->
+      <div class="absolute inset-0 pointer-events-none"
+           style="background: radial-gradient(circle at 50% 45%, rgba(0,0,0,0.06) 0%, rgba(0,0,0,0.34) 100%);"></div>
+
+      <!-- Simulated GNOME Top Bar (Bocchi Island Floating Pill) -->
+      <div class="absolute top-2.5 left-3 right-3 z-20 flex items-center justify-between pointer-events-none">
+        <!-- Left workspace pill -->
+        <div class="de-glass rounded-full px-3 h-8 flex items-center gap-1.5">
+          <span class="w-4 h-1.5 rounded-full" style="background: var(--de-accent);"></span>
+          <span class="w-1.5 h-1.5 rounded-full opacity-40" style="background: var(--de-fg);"></span>
+          <span class="w-1.5 h-1.5 rounded-full opacity-40" style="background: var(--de-fg);"></span>
+        </div>
+
+        <!-- Center Bocchi Island Date + Weather pill -->
+        <div class="de-glass rounded-full px-4 h-8 flex items-center gap-3 text-xs font-semibold" style="color: var(--de-fg);">
+          <span>31 de dez  01:45</span>
+          <span class="opacity-35">·</span>
+          <span class="flex items-center gap-1" style="color: var(--de-accent);">
+            <span>☾</span><span>22°C</span>
+          </span>
+        </div>
+
+        <!-- Right system indicators -->
+        <div class="de-glass rounded-full px-3 h-8 flex items-center gap-2.5 text-xs" style="color: var(--de-fg);">
+          <span class="opacity-80">📋</span>
+          <span class="w-2 h-2 rounded-full" style="background: var(--de-accent);"></span>
+          <span class="opacity-80">Wi-Fi</span>
+          <span class="opacity-80">🔊</span>
+        </div>
+      </div>
+
+      <!-- Active Carousel Overlay Mount -->
+      <div id="carousel-mount" class="absolute inset-0 z-10 flex items-center justify-center p-4 pb-20 pt-14"></div>
+
+      <!-- Toast confirmation when Applying -->
+      <div id="apply-toast"
+           class="absolute top-14 left-1/2 -translate-x-1/2 z-30 de-glass rounded-full px-4 py-1.5 text-xs font-semibold flex items-center gap-2 opacity-0 pointer-events-none transition-all duration-300"
+           style="color: var(--de-fg);">
+        <span class="w-2 h-2 rounded-full" style="background: var(--de-accent);"></span>
+        <span id="apply-toast-text">Wallpaper aplicado · Paleta OKLCH atualizada</span>
+      </div>
+
+      <!-- Simulated Bocchi Dock (Glass Bento) -->
+      <div class="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 de-glass rounded-2xl px-3 py-2 flex items-center gap-2.5 pointer-events-none">
+        <div class="w-9 h-9 rounded-xl flex items-center justify-center text-sm font-bold" style="background: rgba(255,255,255,0.12); color: var(--de-fg);">❯_</div>
+        <div class="w-9 h-9 rounded-xl flex items-center justify-center text-sm font-bold" style="background: linear-gradient(135deg,#ef4444,#ec4899); color: #fff;">V</div>
+        <div class="w-9 h-9 rounded-xl flex items-center justify-center text-sm font-bold" style="background: linear-gradient(135deg,#38bdf8,#6366f1); color: #fff;">📁</div>
+        <div class="w-9 h-9 rounded-xl flex items-center justify-center text-sm font-bold" style="background: linear-gradient(135deg,#22c55e,#14b8a6); color: #fff;">♪</div>
+        <div class="w-px h-6 mx-0.5" style="background: rgba(255,255,255,0.14);"></div>
+        <div class="w-9 h-9 rounded-xl flex items-center justify-center text-sm font-bold ring-2"
+             style="background: color-mix(in srgb, var(--de-accent) 26%, transparent); color: var(--de-accent); --tw-ring-color: var(--de-accent);">🖼</div>
+      </div>
+    </main>
+
+    <!-- Bottom Comparison Notes -->
+    <section id="design-notes" class="bg-[var(--card)] border border-[var(--border)] rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+      <div id="notes-text" class="text-[var(--muted-foreground)] leading-relaxed"></div>
+      <div class="text-[var(--muted-foreground)] shrink-0">
+        Dica: use <kbd class="px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)]">←</kbd>
+        <kbd class="px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)]">→</kbd>
+        ou scroll · <kbd class="px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)]">F</kbd> favoritar ·
+        <kbd class="px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)]">Enter</kbd> aplicar
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const WALLPAPERS = [
+      {
+        id: 'rimuru',
+        name: 'Rimuru Tempest Slime',
+        source: 'workshop',
+        kind: 'Cena 60fps · GPU',
+        res: '2560×1440',
+        fav: true,
+        accent: '#7cc4ff',
+        secondary: '#b996ff',
+        surface: '#16202e',
+        card: '#1f2c3f',
+        cardAlt: '#2c3d56',
+        fg: '#f2f7ff',
+        muted: '#a4b7d0',
+        onAccent: '#0d1522',
+        art: { bg1: '#0c1e3a', bg2: '#1f5b8f', bg3: '#7cc4ff', glow: '#d8b4fe', accent2: '#38bdf8', style: 'aurora' }
+      },
+      {
+        id: 'bocchi-sakura',
+        name: 'Bocchi Starry Sakura',
+        source: 'workshop',
+        kind: 'Cena 60fps · GPU',
+        res: '3440×1440',
+        fav: true,
+        accent: '#f4a4be',
+        secondary: '#f2c18d',
+        surface: '#241a21',
+        card: '#32232d',
+        cardAlt: '#43303d',
+        fg: '#fdf4f7',
+        muted: '#cfb5c0',
+        onAccent: '#1f1218',
+        art: { bg1: '#231320', bg2: '#6b2949', bg3: '#f4a4be', glow: '#fde68a', accent2: '#fb7185', style: 'sakura' }
+      },
+      {
+        id: 'mountain-sunset',
+        name: 'Mountain Parallax (Ultrawide)',
+        source: 'workshop',
+        kind: 'Cena 60fps · GPU',
+        res: '3440×1440',
+        fav: true,
+        accent: '#e6ae7a',
+        secondary: '#76b5c5',
+        surface: '#231d19',
+        card: '#312822',
+        cardAlt: '#42362e',
+        fg: '#faf4ee',
+        muted: '#cabaa9',
+        onAccent: '#1c1510',
+        art: { bg1: '#142636', bg2: '#4d5d73', bg3: '#e6ae7a', glow: '#fca5a5', accent2: '#76b5c5', style: 'mountains' }
+      },
+      {
+        id: 'crimson-katana',
+        name: 'Crimson Moon Shinobi',
+        source: 'workshop',
+        kind: 'Cena 60fps · GPU',
+        res: '2560×1440',
+        fav: false,
+        accent: '#f28482',
+        secondary: '#e9c46a',
+        surface: '#201618',
+        card: '#2c1e21',
+        cardAlt: '#3d2a2e',
+        fg: '#fcf2f2',
+        muted: '#c8aeb0',
+        onAccent: '#1d1012',
+        art: { bg1: '#14090c', bg2: '#5c141d', bg3: '#f28482', glow: '#fbbf24', accent2: '#e11d48', style: 'moon' }
+      },
+      {
+        id: 'midnight-veil',
+        name: 'Misekai — Veil Night Sky',
+        source: 'local',
+        kind: 'Imagem Estática · PNG',
+        res: '3840×2160',
+        fav: true,
+        accent: '#9ad4c4',
+        secondary: '#9ab4f5',
+        surface: '#162122',
+        card: '#1f2e30',
+        cardAlt: '#2b3f42',
+        fg: '#f1faf8',
+        muted: '#a4c0bc',
+        onAccent: '#0d1918',
+        art: { bg1: '#0a1622', bg2: '#1d4452', bg3: '#9ad4c4', glow: '#a5b4fc', accent2: '#34d399', style: 'stars' }
+      },
+      {
+        id: 'cyber-shibuya',
+        name: 'Rainy Shibuya Reflections',
+        source: 'local',
+        kind: 'Imagem Estática · WebP',
+        res: '3440×1440',
+        fav: false,
+        accent: '#c09ef7',
+        secondary: '#7dd3fc',
+        surface: '#1c1829',
+        card: '#272138',
+        cardAlt: '#362e4d',
+        fg: '#f6f3ff',
+        muted: '#b8aed4',
+        onAccent: '#161124',
+        art: { bg1: '#120d26', bg2: '#3b1f6e', bg3: '#c09ef7', glow: '#38bdf8', accent2: '#f472b6', style: 'city' }
+      },
+      {
+        id: 'matcha-forest',
+        name: 'KyoAni Komorebi Forest',
+        source: 'local',
+        kind: 'Imagem Estática · PNG',
+        res: '2560×1440',
+        fav: false,
+        accent: '#a3d99c',
+        secondary: '#e9d88e',
+        surface: '#182119',
+        card: '#212e23',
+        cardAlt: '#2e4031',
+        fg: '#f4faf4',
+        muted: '#aec2af',
+        onAccent: '#101a11',
+        art: { bg1: '#0f1c14', bg2: '#275234', bg3: '#a3d99c', glow: '#fef08a', accent2: '#4ade80', style: 'forest' }
+      }
+    ];
+
+    const LAYOUT_META = {
+      deck: {
+        tagline: 'Centralizado + cards retos Bento + moldura Bocchi Halo viva + cápsula TabIndicator',
+        notes: '<strong class="text-[var(--foreground)]">A · Halo Deck:</strong> Evolução direta do carrossel atual — remove o <code>skew</code> herdado, corrige a centralização de vez, adiciona <code>SpecularLine</code> no topo, cápsula <code>TabIndicator</code> deslizante (igual Island/Clipboard) e moldura holográfica <strong>Bocchi Halo</strong> no card ativo com prévia da paleta OKLCH no rodapé.'
+      },
+      spotlight: {
+        tagline: 'Hero 16:9 com Halo + Bento Info Card (paleta OKLCH prévia) + Filmstrip horizontal',
+        notes: '<strong class="text-[var(--foreground)]">B · Halo Spotlight:</strong> Mesma arquitetura Bento em 2 blocos do <strong>Bocchi Island</strong> e do <strong>Bocchi Greeter</strong> — destaque cinematográfico 16:9 à esquerda com anel Halo, card lateral com metadados e prévia exata das cores OKLCH que aquele wallpaper vai gerar, e tira de miniaturas limpa embaixo.'
+      },
+      ribbon: {
+        tagline: 'HUD flutuante sem caixa pesada — pílula de topo + cards livres + pílula de ação',
+        notes: '<strong class="text-[var(--foreground)]">C · Halo Ribbon:</strong> A opção mais leve e “cara de DE nativa” — divide a interface em pílula superior (com <code>SpecularLine</code> e abas), cards flutuando livremente sobre o wallpaper com foco <strong>Bocchi Halo</strong>, e uma pílula compacta de confirmação embaixo (zero janelão tampando a tela).'
+      },
+      current: {
+        tagline: 'Referência atual: desalinhado à esquerda/base, cards inclinados (skew), sem Halo nem cápsula',
+        notes: '<strong class="text-[var(--foreground)]">Atual (Referência):</strong> Mostra exatamente os pontos que destoam hoje — alinhamento deslocado na base, cards inclinados (<code>skew -0.14</code>), pílulas soltas em vez de <code>TabIndicator</code>, sem <code>SpecularLine</code> e borda estática simples.'
+      }
+    };
+
+    const state = {
+      layout: 'deck',
+      surface: 'glass',
+      tab: 'workshop',
+      index: 0,
+      appliedId: 'rimuru',
+      searchOpen: false,
+      searchQuery: '',
+      flareTick: 0
+    };
+
+    // Procedural art cache so thumbnails & background look rich and crisp without external network images
+    const artDataUrls = new Map();
+    function renderArtToCanvas(canvas, wp) {
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width;
+      const h = canvas.height;
+      const a = wp.art;
+
+      const sky = ctx.createLinearGradient(0, 0, w * 0.25, h);
+      sky.addColorStop(0, a.bg1);
+      sky.addColorStop(0.55, a.bg2);
+      sky.addColorStop(1, a.bg3);
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, w, h);
+
+      // Soft ambient sun/nebula glow
+      const glow = ctx.createRadialGradient(w * 0.68, h * 0.34, 8, w * 0.68, h * 0.34, w * 0.56);
+      glow.addColorStop(0, a.glow + 'aa');
+      glow.addColorStop(0.45, a.accent2 + '44');
+      glow.addColorStop(1, 'transparent');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, w, h);
+
+      if (a.style === 'mountains' || a.style === 'aurora') {
+        // Layered stylized ridges
+        const drawRidge = (yBase, amp, freq, phase, color) => {
+          ctx.beginPath();
+          ctx.moveTo(0, h);
+          for (let x = 0; x <= w; x += Math.max(4, w / 48)) {
+            const nx = x / w;
+            const y = h * yBase
+              - Math.sin(nx * Math.PI * freq + phase) * h * amp
+              - Math.cos(nx * Math.PI * (freq * 1.9) + phase * 1.4) * h * (amp * 0.45);
+            ctx.lineTo(x, y);
+          }
+          ctx.lineTo(w, h);
+          ctx.closePath();
+          ctx.fillStyle = color;
+          ctx.fill();
+        };
+        drawRidge(0.68, 0.14, 1.8, 0.5, a.bg2 + 'cc');
+        drawRidge(0.78, 0.12, 2.3, 2.1, a.bg1 + 'dd');
+        drawRidge(0.89, 0.08, 3.0, 0.9, '#080c14ee');
+      } else if (a.style === 'moon') {
+        ctx.beginPath();
+        ctx.arc(w * 0.62, h * 0.36, Math.min(w, h) * 0.22, 0, Math.PI * 2);
+        ctx.fillStyle = a.bg3 + 'dd';
+        ctx.fill();
+        ctx.fillStyle = '#0c0608cc';
+        ctx.fillRect(0, h * 0.72, w, h * 0.28);
+      } else if (a.style === 'city') {
+        for (let i = 0; i < 18; i++) {
+          const bw = w / 16;
+          const bh = h * (0.24 + ((i * 37) % 42) / 100);
+          ctx.fillStyle = i % 2 === 0 ? '#0d091bcc' : '#181130cc';
+          ctx.fillRect(i * bw * 0.92, h - bh, bw * 0.85, bh);
+          ctx.fillStyle = i % 3 === 0 ? a.glow + '66' : a.bg3 + '55';
+          for (let wy = h - bh + 10; wy < h - 14; wy += 12) {
+            ctx.fillRect(i * bw * 0.92 + 6, wy, bw * 0.22, 4);
+            ctx.fillRect(i * bw * 0.92 + bw * 0.44, wy, bw * 0.22, 4);
+          }
+        }
+      } else if (a.style === 'sakura' || a.style === 'stars' || a.style === 'forest') {
+        // Bokeh / petals / stars
+        for (let i = 0; i < 42; i++) {
+          const px = ((i * 97) % 100) / 100 * w;
+          const py = ((i * 53 + 17) % 100) / 100 * h;
+          const r = 1.5 + ((i * 19) % 10) * (a.style === 'stars' ? 0.25 : 0.95);
+          ctx.beginPath();
+          ctx.arc(px, py, r, 0, Math.PI * 2);
+          ctx.fillStyle = (i % 3 === 0 ? a.glow : a.bg3) + (a.style === 'stars' ? 'cc' : '66');
+          ctx.fill();
+        }
+        // Foreground silhouette curve
+        ctx.beginPath();
+        ctx.moveTo(0, h);
+        ctx.quadraticCurveTo(w * 0.35, h * 0.66, w, h * 0.82);
+        ctx.lineTo(w, h);
+        ctx.closePath();
+        ctx.fillStyle = a.bg1 + 'dd';
+        ctx.fill();
+      }
+    }
+
+    function getThumbUrl(wp) {
+      if (artDataUrls.has(wp.id)) return artDataUrls.get(wp.id);
+      const c = document.createElement('canvas');
+      c.width = 480;
+      c.height = 270;
+      renderArtToCanvas(c, wp);
+      const url = c.toDataURL('image/jpeg', 0.88);
+      artDataUrls.set(wp.id, url);
+      return url;
+    }
+
+    function filteredItems() {
+      let list = WALLPAPERS;
+      if (state.tab === 'workshop') list = list.filter(w => w.source === 'workshop');
+      else if (state.tab === 'local') list = list.filter(w => w.source === 'local');
+      else if (state.tab === 'favorites') list = list.filter(w => w.fav);
+
+      if (state.searchQuery.trim()) {
+        const q = state.searchQuery.trim().toLowerCase();
+        list = list.filter(w => w.name.toLowerCase().includes(q) || w.kind.toLowerCase().includes(q));
+      }
+      return list;
+    }
+
+    function currentItem() {
+      const items = filteredItems();
+      if (!items.length) return null;
+      state.index = Math.max(0, Math.min(state.index, items.length - 1));
+      return items[state.index];
+    }
+
+    function applyPaletteToStage(wp) {
+      const stage = document.getElementById('de-stage');
+      stage.style.setProperty('--de-accent', wp.accent);
+      stage.style.setProperty('--de-secondary', wp.secondary);
+      stage.style.setProperty('--de-surface', wp.surface);
+      stage.style.setProperty('--de-card', wp.card);
+      stage.style.setProperty('--de-card-alt', wp.cardAlt);
+      stage.style.setProperty('--de-fg', wp.fg);
+      stage.style.setProperty('--de-muted', wp.muted);
+      stage.style.setProperty('--de-on-accent', wp.onAccent);
+
+      const bgCanvas = document.getElementById('wp-bg-canvas');
+      bgCanvas.width = 960;
+      bgCanvas.height = 540;
+      renderArtToCanvas(bgCanvas, wp);
+    }
+
+    let toastTimer = 0;
+    function triggerApply(wp) {
+      if (!wp) return;
+      state.appliedId = wp.id;
+      applyPaletteToStage(wp);
+      triggerHaloFlare();
+      const toast = document.getElementById('apply-toast');
+      const txt = document.getElementById('apply-toast-text');
+      txt.textContent = `"${wp.name}" aplicado · Paleta OKLCH atualizada`;
+      toast.style.opacity = '1';
+      toast.style.transform = 'translate(-50%, 0)';
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translate(-50%, -6px)';
+      }, 2100);
+      render(false);
+    }
+
+    function triggerHaloFlare() {
+      document.querySelectorAll('.halo-flare').forEach(el => {
+        el.classList.remove('firing');
+        void el.offsetWidth;
+        el.classList.add('firing');
+      });
+    }
+
+    function syncTabIndicator(rootEl) {
+      const cap = rootEl.querySelector('.tab-capsule');
+      if (!cap) return;
+      const bg = cap.querySelector('.tab-pill-bg');
+      const activeBtn = cap.querySelector('.tab-btn.active');
+      if (!bg || !activeBtn) return;
+      bg.style.left = activeBtn.offsetLeft + 'px';
+      bg.style.width = activeBtn.offsetWidth + 'px';
+    }
+
+    function buildTabsHtml(showSearch = false) {
+      const tabs = [
+        { id: 'local', label: 'Imagens' },
+        { id: 'workshop', label: 'Workshop' },
+        { id: 'favorites', label: 'Favoritos' }
+      ];
+      return `
+        <div class="tab-capsule">
+          <div class="tab-pill-bg"></div>
+          ${tabs.map(t => `
+            <button data-tab="${t.id}" class="tab-btn ${state.tab === t.id ? 'active' : ''}">${t.label}</button>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function swatchesHtml(wp) {
+      return `
+        <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full de-card" title="Prévia da paleta OKLCH gerada por este wallpaper">
+          <span class="text-xs opacity-70" style="color: var(--de-muted);">OKLCH</span>
+          <span class="w-3 h-3 rounded-full border border-white/25" style="background:${wp.accent};"></span>
+          <span class="w-3 h-3 rounded-full border border-white/25" style="background:${wp.secondary};"></span>
+          <span class="w-3 h-3 rounded-full border border-white/25" style="background:${wp.surface};"></span>
+        </div>
+      `;
+    }
+
+    function buildOptionA_Deck(items, active) {
+      const stageCards = items.map((wp, i) => {
+        const dist = i - state.index;
+        if (Math.abs(dist) > 2) return '';
+        const isSel = dist === 0;
+        const scale = isSel ? 1 : Math.max(0.74, 1 - Math.abs(dist) * 0.14);
+        const w = Math.round(330 * scale);
+        const h = Math.round(192 * scale);
+        const xOff = dist * 228;
+        const opacity = isSel ? 1 : Math.max(0.36, 1 - Math.abs(dist) * 0.30);
+        const z = 10 - Math.abs(dist);
+        const imgUrl = getThumbUrl(wp);
+
+        if (isSel) {
+          return `
+            <div data-pick="${i}" class="absolute left-1/2 top-1/2 cursor-pointer transition-all duration-300"
+                 style="width:${w}px; height:${h}px; transform: translate(calc(-50% + ${xOff}px), -50%); z-index:${z};">
+              <div class="halo-aura"></div>
+              <div class="halo-flare"></div>
+              <div class="halo-frame w-full h-full relative z-10">
+                <div class="w-full h-full rounded-[13.5px] overflow-hidden relative bg-black/40">
+                  <img src="${imgUrl}" alt="${wp.name}" class="w-full h-full object-cover block" />
+                  ${wp.fav ? `<span class="absolute top-2.5 right-2.5 w-6 h-6 rounded-full flex items-center justify-center text-xs" style="background:rgba(12,16,24,0.75); color:#f4d35e;">★</span>` : ''}
+                  ${wp.id === state.appliedId ? `<span class="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-full text-xs font-bold" style="background:rgba(12,16,24,0.78); color:var(--de-accent);">Ativo</span>` : ''}
+                </div>
+              </div>
+            </div>
+          `;
+        }
+        return `
+          <div data-pick="${i}" class="absolute left-1/2 top-1/2 cursor-pointer transition-all duration-300 hover:brightness-110"
+               style="width:${w}px; height:${h}px; transform: translate(calc(-50% + ${xOff}px), -50%); opacity:${opacity}; z-index:${z};">
+            <div class="w-full h-full rounded-2xl overflow-hidden border border-white/15 shadow-xl relative">
+              <img src="${imgUrl}" alt="${wp.name}" class="w-full h-full object-cover block" />
+              ${wp.fav ? `<span class="absolute top-2 right-2 w-5 h-5 rounded-full flex items-center justify-center text-xs" style="background:rgba(12,16,24,0.72); color:#f4d35e;">★</span>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <div class="de-glass rounded-[24px] w-full max-w-[960px] overflow-hidden modal-enter">
+          <div class="specular-line"></div>
+          <div class="px-5 pt-3.5 pb-4 space-y-3.5">
+            <!-- Header -->
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-2.5">
+                <span class="text-sm font-bold" style="color: var(--de-fg);">Wallpapers</span>
+                <span class="text-xs px-2 py-0.5 rounded-full de-card" style="color: var(--de-muted);">
+                  ${items.length ? `${state.index + 1} / ${items.length}` : '0'}
+                </span>
+              </div>
+
+              ${buildTabsHtml()}
+
+              <div class="flex items-center gap-2">
+                <button data-action="shuffle" title="Sortear favorito" class="de-pill-btn w-9 h-9 rounded-full flex items-center justify-center text-xs cursor-pointer">🔀</button>
+                <button data-action="prefs" title="Ajustes" class="de-pill-btn w-9 h-9 rounded-full flex items-center justify-center text-xs cursor-pointer">⚙</button>
+                <button data-action="close" title="Fechar" class="de-pill-btn w-9 h-9 rounded-full flex items-center justify-center text-xs cursor-pointer">✕</button>
+              </div>
+            </div>
+
+            <!-- Flat Bento Stage with Living Halo -->
+            <div id="interactive-stage" class="relative w-full h-[238px] overflow-hidden rounded-2xl">
+              ${items.length ? stageCards : `<div class="h-full flex items-center justify-center text-xs" style="color:var(--de-muted);">Nenhum favorito nessa aba</div>`}
+            </div>
+
+            <!-- Footer -->
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <div class="flex items-center gap-2.5 min-w-0">
+                ${active ? `
+                  <button data-action="fav" class="de-pill-btn w-9 h-9 rounded-full flex items-center justify-center text-sm cursor-pointer" style="color:${active.fav ? '#f4d35e' : 'var(--de-muted)'};">${active.fav ? '★' : '☆'}</button>
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                      <span class="text-sm font-bold truncate" style="color:var(--de-fg);">${active.name}</span>
+                      <span class="text-xs px-2 py-0.5 rounded-full de-card hidden sm:inline" style="color:var(--de-muted);">${active.kind}</span>
+                    </div>
+                    <div class="text-xs" style="color:var(--de-muted);">← → ou scroll · F favoritar · Enter aplicar · Esc sair</div>
+                  </div>
+                ` : ''}
+              </div>
+              <div class="flex items-center gap-2.5">
+                ${active ? swatchesHtml(active) : ''}
+                <button data-action="apply" class="de-accent-btn h-9 px-5 rounded-full text-xs cursor-pointer">Aplicar</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function buildOptionB_Spotlight(items, active) {
+      const strip = items.map((wp, i) => {
+        const isSel = i === state.index;
+        return `
+          <button data-pick="${i}" class="shrink-0 relative rounded-xl overflow-hidden transition-all duration-200 cursor-pointer ${isSel ? 'scale-[1.03]' : 'opacity-65 hover:opacity-95'}"
+                  style="width:136px; height:76px; border: 2px solid ${isSel ? 'var(--de-accent)' : 'rgba(255,255,255,0.12)'}; box-shadow: ${isSel ? '0 0 18px color-mix(in srgb, var(--de-accent) 36%, transparent)' : 'none'};">
+            <img src="${getThumbUrl(wp)}" alt="${wp.name}" class="w-full h-full object-cover block" />
+            ${wp.fav ? `<span class="absolute top-1 right-1 text-xs drop-shadow" style="color:#f4d35e;">★</span>` : ''}
+          </button>
+        `;
+      }).join('');
+
+      return `
+        <div class="de-glass rounded-[24px] w-full max-w-[900px] overflow-hidden modal-enter">
+          <div class="specular-line"></div>
+          <div class="p-4 sm:p-5 space-y-3.5">
+            <!-- Top bar -->
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-2">
+                <span class="text-sm font-bold" style="color:var(--de-fg);">Wallpapers</span>
+                <span class="text-xs" style="color:var(--de-muted);">· ${items.length ? `${state.index + 1} de ${items.length}` : '0'}</span>
+              </div>
+              ${buildTabsHtml()}
+              <div class="flex items-center gap-2">
+                <button data-action="shuffle" title="Sortear" class="de-pill-btn w-9 h-9 rounded-full flex items-center justify-center text-xs cursor-pointer">🔀</button>
+                <button data-action="prefs" title="Ajustes" class="de-pill-btn w-9 h-9 rounded-full flex items-center justify-center text-xs cursor-pointer">⚙</button>
+                <button data-action="close" title="Fechar" class="de-pill-btn w-9 h-9 rounded-full flex items-center justify-center text-xs cursor-pointer">✕</button>
+              </div>
+            </div>
+
+            <!-- 2-column Bento Split (like Island & Greeter) -->
+            ${active ? `
+              <div id="interactive-stage" class="grid grid-cols-1 md:grid-cols-12 gap-3.5 items-stretch">
+                <!-- Left Hero Preview with Bocchi Halo -->
+                <div class="md:col-span-7 relative">
+                  <div class="halo-aura"></div>
+                  <div class="halo-flare"></div>
+                  <div class="halo-frame w-full aspect-[16/9] relative z-10">
+                    <div class="w-full h-full rounded-[13.5px] overflow-hidden relative bg-black/40">
+                      <img src="${getThumbUrl(active)}" alt="${active.name}" class="w-full h-full object-cover block" />
+                      <div class="absolute top-3 left-3 flex items-center gap-1.5">
+                        <span class="px-2.5 py-1 rounded-full text-xs font-semibold backdrop-blur-md" style="background:rgba(12,16,24,0.72); color:var(--de-fg);">${active.kind}</span>
+                        ${active.id === state.appliedId ? `<span class="px-2.5 py-1 rounded-full text-xs font-bold backdrop-blur-md" style="background:rgba(12,16,24,0.78); color:var(--de-accent);">Em uso</span>` : ''}
+                      </div>
+                      <button data-action="fav" class="absolute top-3 right-3 w-8 h-8 rounded-full flex items-center justify-center text-sm backdrop-blur-md cursor-pointer transition-transform hover:scale-110"
+                              style="background:rgba(12,16,24,0.74); color:${active.fav ? '#f4d35e' : '#cbd5e1'};">${active.fav ? '★' : '☆'}</button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Right Bento Info & OKLCH Preview Card -->
+                <div class="md:col-span-5 de-card rounded-2xl p-4 flex flex-col justify-between gap-3">
+                  <div class="space-y-3">
+                    <div>
+                      <div class="text-xs font-semibold uppercase tracking-wider mb-1" style="color:var(--de-accent);">${active.source === 'workshop' ? 'Steam Workshop' : 'Pasta Local'}</div>
+                      <h2 class="text-base font-bold leading-snug" style="color:var(--de-fg);">${active.name}</h2>
+                      <p class="text-xs mt-1" style="color:var(--de-muted);">${active.res} · ${active.kind}</p>
+                    </div>
+
+                    <!-- Live OKLCH Palette Preview Block -->
+                    <div class="rounded-xl p-3 space-y-2" style="background:rgba(0,0,0,0.22); border:1px solid rgba(255,255,255,0.07);">
+                      <div class="text-xs font-semibold" style="color:var(--de-muted);">Paleta OKLCH gerada</div>
+                      <div class="grid grid-cols-3 gap-2">
+                        <div class="rounded-lg p-2 text-center" style="background:${active.accent}; color:${active.onAccent};">
+                          <div class="text-xs font-bold">Acento</div>
+                        </div>
+                        <div class="rounded-lg p-2 text-center" style="background:${active.secondary}; color:${active.onAccent};">
+                          <div class="text-xs font-bold">Secund.</div>
+                        </div>
+                        <div class="rounded-lg p-2 text-center border border-white/15" style="background:${active.surface}; color:${active.fg};">
+                          <div class="text-xs font-bold">Glass</div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="flex items-center gap-2 pt-1">
+                    <button data-action="apply" class="de-accent-btn flex-1 h-9 rounded-full text-xs cursor-pointer">Aplicar wallpaper</button>
+                    <button data-action="fav" title="Favoritar" class="de-pill-btn w-9 h-9 rounded-full flex items-center justify-center text-sm cursor-pointer"
+                            style="color:${active.fav ? '#f4d35e' : 'var(--de-muted)'};">${active.fav ? '★' : '☆'}</button>
+                  </div>
+                </div>
+              </div>
+            ` : `<div class="h-[220px] flex items-center justify-center text-xs" style="color:var(--de-muted);">Nenhum item nessa aba</div>`}
+
+            <!-- Bottom Filmstrip Bento -->
+            <div class="de-card rounded-2xl p-2.5 flex items-center gap-2">
+              <button data-nav="-1" class="de-pill-btn w-8 h-8 rounded-full shrink-0 flex items-center justify-center text-xs cursor-pointer">‹</button>
+              <div class="flex items-center gap-2.5 overflow-x-auto no-scrollbar flex-1 py-0.5 px-1">
+                ${strip}
+              </div>
+              <button data-nav="1" class="de-pill-btn w-8 h-8 rounded-full shrink-0 flex items-center justify-center text-xs cursor-pointer">›</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function buildOptionC_Ribbon(items, active) {
+      const stageCards = items.map((wp, i) => {
+        const dist = i - state.index;
+        if (Math.abs(dist) > 2) return '';
+        const isSel = dist === 0;
+        const scale = isSel ? 1 : Math.max(0.72, 1 - Math.abs(dist) * 0.15);
+        const w = Math.round(360 * scale);
+        const h = Math.round(206 * scale);
+        const xOff = dist * 252;
+        const opacity = isSel ? 1 : Math.max(0.32, 1 - Math.abs(dist) * 0.34);
+        const z = 10 - Math.abs(dist);
+        const imgUrl = getThumbUrl(wp);
+
+        if (isSel) {
+          return `
+            <div data-pick="${i}" class="absolute left-1/2 top-1/2 cursor-pointer transition-all duration-300"
+                 style="width:${w}px; height:${h}px; transform: translate(calc(-50% + ${xOff}px), -50%); z-index:${z};">
+              <div class="halo-aura"></div>
+              <div class="halo-flare"></div>
+              <div class="halo-frame w-full h-full relative z-10">
+                <div class="w-full h-full rounded-[13.5px] overflow-hidden relative">
+                  <img src="${imgUrl}" alt="${wp.name}" class="w-full h-full object-cover block" />
+                  ${wp.fav ? `<span class="absolute top-2.5 right-2.5 w-6 h-6 rounded-full flex items-center justify-center text-xs" style="background:rgba(12,16,24,0.75); color:#f4d35e;">★</span>` : ''}
+                </div>
+              </div>
+            </div>
+          `;
+        }
+        return `
+          <div data-pick="${i}" class="absolute left-1/2 top-1/2 cursor-pointer transition-all duration-300 hover:brightness-110"
+               style="width:${w}px; height:${h}px; transform: translate(calc(-50% + ${xOff}px), -50%); opacity:${opacity}; z-index:${z};">
+            <div class="w-full h-full rounded-2xl overflow-hidden border border-white/15 shadow-2xl">
+              <img src="${imgUrl}" alt="${wp.name}" class="w-full h-full object-cover block" />
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <div class="w-full max-w-[1040px] flex flex-col items-center gap-5 modal-enter">
+          <!-- Floating Top Pill (Island/Tweaks DNA) -->
+          <div class="de-glass rounded-full overflow-hidden">
+            <div class="specular-line" style="margin:0 28px;"></div>
+            <div class="px-3 py-1.5 flex items-center gap-2.5">
+              ${buildTabsHtml()}
+              <div class="w-px h-5 bg-white/15"></div>
+              <button data-action="shuffle" title="Sortear favorito" class="de-pill-btn w-8 h-8 rounded-full flex items-center justify-center text-xs cursor-pointer">🔀</button>
+              <button data-action="prefs" title="Ajustes" class="de-pill-btn w-8 h-8 rounded-full flex items-center justify-center text-xs cursor-pointer">⚙</button>
+              <button data-action="close" title="Fechar" class="de-pill-btn w-8 h-8 rounded-full flex items-center justify-center text-xs cursor-pointer">✕</button>
+            </div>
+          </div>
+
+          <!-- Open Floating Stage (no heavy box!) -->
+          <div id="interactive-stage" class="relative w-full h-[248px]">
+            ${items.length ? stageCards : `<div class="h-full flex items-center justify-center text-xs de-glass rounded-2xl px-6" style="color:var(--de-muted);">Nenhum favorito ainda</div>`}
+          </div>
+
+          <!-- Floating Bottom Action Pill -->
+          ${active ? `
+            <div class="de-glass rounded-full px-3 py-2 flex flex-wrap items-center gap-3">
+              <button data-action="fav" class="de-pill-btn w-8 h-8 rounded-full flex items-center justify-center text-sm cursor-pointer"
+                      style="color:${active.fav ? '#f4d35e' : 'var(--de-muted)'};">${active.fav ? '★' : '☆'}</button>
+              <div class="pr-1">
+                <span class="text-xs font-bold" style="color:var(--de-fg);">${active.name}</span>
+                <span class="text-xs ml-2" style="color:var(--de-muted);">${state.index + 1} / ${items.length}</span>
+              </div>
+              ${swatchesHtml(active)}
+              <button data-action="apply" class="de-accent-btn h-8 px-4 rounded-full text-xs cursor-pointer">Aplicar</button>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function buildCurrentReference(items, active) {
+      const stageCards = items.map((wp, i) => {
+        const dist = i - state.index;
+        if (Math.abs(dist) > 2) return '';
+        const isSel = dist === 0;
+        const scale = Math.max(0.68, 1 - Math.abs(dist) * 0.14);
+        const w = Math.round(310 * scale);
+        const h = Math.round(182 * scale);
+        const xOff = dist * 204;
+        const opacity = Math.max(0.30, 1 - Math.abs(dist) * 0.28);
+        const z = 10 - Math.abs(dist);
+        return `
+          <div data-pick="${i}" class="absolute left-1/2 top-1/2 cursor-pointer transition-all duration-200"
+               style="width:${w}px; height:${h}px; transform: translate(calc(-50% + ${xOff}px), -50%) skewX(-8deg); opacity:${opacity}; z-index:${z};">
+            <div class="w-full h-full rounded-xl overflow-hidden shadow-xl"
+                 style="border: 2px solid ${isSel ? 'var(--de-accent)' : 'rgba(255,255,255,0.14)'};">
+              <img src="${getThumbUrl(wp)}" alt="${wp.name}" class="w-full h-full object-cover block" />
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <div class="self-end -translate-x-10 translate-y-10 de-glass rounded-[20px] w-full max-w-[880px] px-4 py-3.5 space-y-2.5 relative">
+          <div class="absolute -top-7 left-3 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-400/35">
+            Referência atual (deslocado à esquerda + skew -0.14 + sem Halo)
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-sm font-bold" style="color:var(--de-fg);">Wallpapers</span>
+            <div class="flex items-center gap-2">
+              ${['local','workshop','favorites'].map(id => {
+                const lbl = id === 'local' ? 'Imagens' : id === 'workshop' ? 'Workshop' : 'Favoritos';
+                const act = state.tab === id;
+                return `<button data-tab="${id}" class="h-7 px-3.5 rounded-full text-xs font-semibold cursor-pointer" style="background:${act ? 'var(--de-accent)' : 'rgba(255,255,255,0.09)'}; color:${act ? 'var(--de-on-accent)' : 'var(--de-muted)'};">${lbl}</button>`;
+              }).join('')}
+              <button data-action="shuffle" class="w-8 h-8 rounded-full de-card text-xs cursor-pointer" style="color:var(--de-fg);">🔀</button>
+              <button data-action="prefs" class="w-8 h-8 rounded-full de-card text-xs cursor-pointer" style="color:var(--de-fg);">⚙</button>
+              <button data-action="close" class="w-8 h-8 rounded-full de-card text-xs cursor-pointer" style="color:var(--de-fg);">✕</button>
+            </div>
+          </div>
+          <div id="interactive-stage" class="relative w-full h-[206px] overflow-hidden">
+            ${stageCards}
+          </div>
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <button data-action="fav" class="w-7 h-7 rounded-full text-xs cursor-pointer" style="color:${active?.fav ? '#f4d35e' : 'var(--de-muted)'};">${active?.fav ? '★' : '☆'}</button>
+              <div>
+                <div class="text-xs font-bold" style="color:var(--de-fg);">${active ? `${active.name} · ${state.index + 1} / ${items.length}` : ''}</div>
+                <div class="text-xs opacity-70" style="color:var(--de-muted);">← → ou scroll para navegar · F favoritar · Enter aplicar · Esc sair</div>
+              </div>
+            </div>
+            <button data-action="apply" class="de-accent-btn h-8 px-4 rounded-full text-xs cursor-pointer">Aplicar</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function render(animateFlare = false) {
+      const items = filteredItems();
+      const active = currentItem();
+      const mount = document.getElementById('carousel-mount');
+
+      if (state.layout === 'deck') mount.innerHTML = buildOptionA_Deck(items, active);
+      else if (state.layout === 'spotlight') mount.innerHTML = buildOptionB_Spotlight(items, active);
+      else if (state.layout === 'ribbon') mount.innerHTML = buildOptionC_Ribbon(items, active);
+      else mount.innerHTML = buildCurrentReference(items, active);
+
+      // Sync top studio pills
+      document.querySelectorAll('.layout-opt').forEach(btn => {
+        const on = btn.dataset.layout === state.layout;
+        btn.className = `layout-opt px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+          on ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+        }`;
+      });
+      document.querySelectorAll('.surf-opt').forEach(btn => {
+        const on = btn.dataset.surface === state.surface;
+        btn.className = `surf-opt px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+          on ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+        }`;
+      });
+
+      document.getElementById('de-stage').dataset.surface = state.surface;
+      document.getElementById('layout-tagline').textContent = LAYOUT_META[state.layout].tagline;
+      document.getElementById('notes-text').innerHTML = LAYOUT_META[state.layout].notes;
+
+      requestAnimationFrame(() => {
+        syncTabIndicator(mount);
+        if (animateFlare) triggerHaloFlare();
+      });
+
+      // Bind interactive handlers inside mount
+      mount.querySelectorAll('[data-tab]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.tab = btn.dataset.tab;
+          state.index = 0;
+          render(true);
+        });
+      });
+
+      mount.querySelectorAll('[data-pick]').forEach(el => {
+        el.addEventListener('click', () => {
+          const idx = Number(el.dataset.pick);
+          if (idx === state.index) {
+            triggerApply(currentItem());
+          } else {
+            state.index = idx;
+            render(true);
+          }
+        });
+      });
+
+      mount.querySelectorAll('[data-nav]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const items = filteredItems();
+          if (!items.length) return;
+          state.index = Math.max(0, Math.min(items.length - 1, state.index + Number(btn.dataset.nav)));
+          render(true);
+        });
+      });
+
+      mount.querySelectorAll('[data-action="fav"]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const item = currentItem();
+          if (!item) return;
+          item.fav = !item.fav;
+          render(true);
+        });
+      });
+
+      mount.querySelectorAll('[data-action="apply"]').forEach(btn => {
+        btn.addEventListener('click', () => triggerApply(currentItem()));
+      });
+
+      mount.querySelectorAll('[data-action="shuffle"]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const items = filteredItems();
+          if (items.length < 2) return;
+          let next = state.index;
+          while (next === state.index) next = Math.floor(Math.random() * items.length);
+          state.index = next;
+          render(true);
+        });
+      });
+
+      const stage = mount.querySelector('#interactive-stage');
+      if (stage) {
+        stage.addEventListener('wheel', e => {
+          e.preventDefault();
+          const items = filteredItems();
+          if (!items.length) return;
+          const dir = Math.sign(e.deltaY || e.deltaX);
+          if (!dir) return;
+          const next = Math.max(0, Math.min(items.length - 1, state.index + dir));
+          if (next !== state.index) {
+            state.index = next;
+            render(true);
+          }
+        }, { passive: false });
+      }
+    }
+
+    // Bind studio controls
+    document.querySelectorAll('.layout-opt').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.layout = btn.dataset.layout;
+        render(true);
+      });
+    });
+
+    document.querySelectorAll('.surf-opt').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.surface = btn.dataset.surface;
+        render(false);
+      });
+    });
+
+    window.addEventListener('keydown', e => {
+      const items = filteredItems();
+      if (!items.length) return;
+      if (e.key === 'ArrowLeft' || e.key === 'h') {
+        if (state.index > 0) { state.index--; render(true); }
+      } else if (e.key === 'ArrowRight' || e.key === 'l') {
+        if (state.index < items.length - 1) { state.index++; render(true); }
+      } else if (e.key === 'f' || e.key === 'F') {
+        const item = currentItem();
+        if (item) { item.fav = !item.fav; render(true); }
+      } else if (e.key === 'Enter') {
+        triggerApply(currentItem());
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      const mount = document.getElementById('carousel-mount');
+      syncTabIndicator(mount);
+    });
+
+    // Boot
+    applyPaletteToStage(WALLPAPERS[0]);
+    render(false);
+  </script>
+</body>
+</html>

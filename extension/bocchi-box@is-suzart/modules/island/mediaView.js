@@ -7,12 +7,13 @@ import Pango from 'gi://Pango';
 import Soup from 'gi://Soup?version=3.0';
 import St from 'gi://St';
 import {contrastOnHex, hexToRgb, hexToRgbaCss} from '../../palette.js';
+import {HaloAnimator} from '../../bento/haloRing.js';
 import {PlaybackBar} from '../../bento/playbackBar.js';
 import {bindTactileButton} from '../../bento/tactile.js';
 
 const HERO_W = 636;
 const HERO_H = 354;
-const COVER_SIZE = 114;
+const COVER_SIZE = 104;
 
 function roundedRect(cr, x, y, w, h, r) {
     const rad = Math.min(r, w / 2, h / 2);
@@ -82,11 +83,17 @@ export class MediaView {
         });
         overlay.add_child(this._playerBox);
 
-        // Circular album art (Cairo for razor-sharp circle + accent ring)
+        // Circular album art with living Bocchi Halo ring (60fps only while open & playing)
+        this._lastTrackKey = '';
+        this._lastPlaying = false;
         this._coverCanvas = new St.DrawingArea({
-            width: COVER_SIZE + 12,
-            height: COVER_SIZE + 12,
+            width: COVER_SIZE + 30,
+            height: COVER_SIZE + 30,
             x_align: Clutter.ActorAlign.CENTER,
+        });
+        this._coverHalo = new HaloAnimator(this._coverCanvas, palette, {
+            speed: 0.62,
+            playing: false,
         });
         this._coverCanvas.connect('repaint', area => this._drawCover(area));
         this._playerBox.add_child(this._coverCanvas);
@@ -132,8 +139,10 @@ export class MediaView {
         });
         this._shuffleBtn = this._makeCtrlBtn('media-playlist-shuffle-symbolic', 'Aleatório',
             () => this._mpris.activePlayer?.toggleShuffle());
-        this._prevBtn = this._makeCtrlBtn('media-skip-backward-symbolic', 'Anterior',
-            () => this._mpris.activePlayer?.previous());
+        this._prevBtn = this._makeCtrlBtn('media-skip-backward-symbolic', 'Anterior', () => {
+            this._coverHalo?.triggerFlare();
+            this._mpris.activePlayer?.previous();
+        });
 
         this._playIcon = new St.Icon({icon_name: 'media-playback-start-symbolic', icon_size: 22});
         this._playBtn = bindTactileButton(new St.Button({
@@ -142,10 +151,15 @@ export class MediaView {
             accessible_name: 'Reproduzir ou pausar',
             child: this._playIcon,
         }), {hoverScale: 1.07, pressScale: 0.92});
-        this._playBtn.connect('clicked', () => this._mpris.activePlayer?.playPause());
+        this._playBtn.connect('clicked', () => {
+            this._coverHalo?.triggerFlare();
+            this._mpris.activePlayer?.playPause();
+        });
 
-        this._nextBtn = this._makeCtrlBtn('media-skip-forward-symbolic', 'Próxima',
-            () => this._mpris.activePlayer?.next());
+        this._nextBtn = this._makeCtrlBtn('media-skip-forward-symbolic', 'Próxima', () => {
+            this._coverHalo?.triggerFlare();
+            this._mpris.activePlayer?.next();
+        });
         this._loopIcon = new St.Icon({icon_name: 'media-playlist-repeat-symbolic', icon_size: 16});
         this._loopBtn = bindTactileButton(new St.Button({
             style_class: 'bi-media-ctrl-btn',
@@ -221,6 +235,7 @@ export class MediaView {
             `background-color: ${palette.accent}; color: ${fgOnAccent};`
         );
         this._bgCanvas.queue_repaint();
+        this._coverHalo?.setPalette(palette);
         this._coverCanvas.queue_repaint();
         this._playback.setAccent(hexToRgb(palette.accent));
         this._updateControlStates();
@@ -229,6 +244,7 @@ export class MediaView {
     setVisible(visible) {
         if (visible)
             this._mpris.activePlayer?.fetchPosition();
+        this._coverHalo?.setVisible(visible);
         this._playback.setVisible(visible);
     }
 
@@ -240,25 +256,38 @@ export class MediaView {
         this._rebuildSwitcher();
 
         if (!hasPlayer) {
+            this._lastTrackKey = '';
+            this._lastPlaying = false;
+            this._coverHalo?.setPlaying(false);
             this._clearArt();
             this._playback.update(null);
             this._bgCanvas.queue_repaint();
             return;
         }
 
+        const isPlaying = player.status === 'Playing';
+        const trackKey = `${player.busName}:${player.trackId || player.title}`;
+        if ((this._lastTrackKey && trackKey !== this._lastTrackKey) ||
+            (this._lastTrackKey && isPlaying !== this._lastPlaying)) {
+            this._coverHalo?.triggerFlare();
+        }
+        this._lastTrackKey = trackKey;
+        this._lastPlaying = isPlaying;
+        this._coverHalo?.setPlaying(isPlaying);
+
         this._titleLabel.text = player.title || player.identity || 'Reproduzindo';
         this._artistLabel.text = player.artist || player.identity || '';
         this._artistLabel.visible = Boolean(this._artistLabel.text);
         this._albumLabel.text = player.album || '';
         this._albumLabel.visible = Boolean(this._albumLabel.text);
-        this._playIcon.icon_name = player.status === 'Playing'
+        this._playIcon.icon_name = isPlaying
             ? 'media-playback-pause-symbolic' : 'media-playback-start-symbolic';
 
         this._updateControlStates();
         this._playback.update({
-            key: `${player.busName}:${player.trackId || player.title}`,
+            key: trackKey,
             duration: player.lengthUs,
-            playing: player.status === 'Playing',
+            playing: isPlaying,
             seekable: player.canSeek,
             readPosition: () => player.currentPositionUs(),
         });
@@ -465,13 +494,12 @@ export class MediaView {
         const r = COVER_SIZE / 2;
         const [ar, ag, ab] = hexToRgb(this._palette.accent);
 
-        // Soft drop shadow halo
-        const shadow = new Cairo.RadialGradient(cx, cy + 2, r * 0.78, cx, cy + 2, r + 6);
-        shadow.addColorStopRGBA(0, 0, 0, 0, 0.42);
-        shadow.addColorStopRGBA(1, 0, 0, 0, 0.0);
-        cr.setSource(shadow);
-        cr.arc(cx, cy + 2, r + 6, 0, Math.PI * 2);
-        cr.fill();
+        // Living Bocchi Halo aura, concentric flare waves, and rotating holographic OKLCH ring
+        this._coverHalo?.drawRing(cr, cx, cy, r + 4.0, {
+            lineWidth: 2.6,
+            glowExtent: 10,
+            flareExtent: 11,
+        });
 
         cr.save();
         cr.arc(cx, cy, r, 0, Math.PI * 2);
@@ -496,16 +524,18 @@ export class MediaView {
         }
         cr.restore();
 
-        // Crisp accent ring around circular cover (exact Dux Shell look)
+        // Subtle inner crystal bevel on circular cover edge
         cr.arc(cx, cy, r - 0.5, 0, Math.PI * 2);
-        cr.setSourceRGBA(ar, ag, ab, 0.72);
-        cr.setLineWidth(2);
+        cr.setSourceRGBA(1, 1, 1, 0.22);
+        cr.setLineWidth(1.2);
         cr.stroke();
 
         cr.$dispose();
     }
 
     destroy() {
+        this._coverHalo?.destroy();
+        this._coverHalo = null;
         this._playback.destroy();
         this._clearArt();
         this._soup?.abort();

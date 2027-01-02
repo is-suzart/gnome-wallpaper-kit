@@ -5,10 +5,12 @@ import Shell from 'gi://Shell';
 import * as AppFavorites from 'resource:///org/gnome/shell/ui/appFavorites.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import {RoundedClipEffect} from '../../bento/roundedClip.js';
 import {PaletteWatcher} from '../../palette.js';
 import {WindowChanges} from '../carousel/live/monitors.js';
 import {MprisManager} from '../island/mpris.js';
 import {DockBar} from './dockBar.js';
+import {readInt} from './layout.js';
 import {DockMinimizeController} from './minimizeEffect.js';
 import {WindowPreviewPopover} from './windowPreview.js';
 
@@ -74,6 +76,14 @@ export class DockModule {
         this._origDashOpacity = 255;
         this._hiddenDashChildren = [];
         this._dashHidden = false;
+        this._origAppDisplayStyle = undefined;
+        this._appDisplayStyled = false;
+        this._origThumbIndicatorStyle = undefined;
+        this._thumbIndicatorStyled = false;
+        this._clippedThumbs = new Set();
+        this._thumbBoxChildAddedId = 0;
+        this._clippedWorkspaces = new Set();
+        this._stateAdjId = 0;
     }
 
     enable() {
@@ -102,6 +112,7 @@ export class DockModule {
         });
 
         this._hideStockDash();
+        this._setupThumbnailsStyling();
         this._bindSignals();
         this._rebuildBars();
 
@@ -155,24 +166,192 @@ export class DockModule {
 
     _syncOverviewSpacer() {
         const dash = Main.overview?.dash;
-        if (!dash || !this._dashHidden)
-            return;
+        const controls = Main.overview?._overview?.controls;
+        const appDisplay = controls?._appDisplay;
         const pos = this._settings?.get_string('position') || 'bottom';
-        if (pos === 'bottom') {
-            const primaryBar = this._bars.find(b => b._monitorIndex === Main.layoutManager.primaryIndex) ?? this._bars[0];
-            const barH = primaryBar?._restingRect?.height || ((this._settings?.get_int('icon-size') || 42) + 24);
-            // Reserve dock height + bottom margin + breathing room above dock in Overview
-            const reserveH = Math.max(72, Math.round(barH + 22));
-            dash.show();
-            dash.height = reserveH;
-            dash.opacity = 0;
-        } else {
-            dash.hide();
-            dash.height = 0;
+        const primaryBar = this._bars.find(b => b._monitorIndex === Main.layoutManager.primaryIndex) ?? this._bars[0];
+
+        if (dash && this._dashHidden) {
+            if (pos === 'bottom') {
+                const barH = primaryBar?._restingRect?.height || ((this._settings?.get_int('icon-size') || 42) + 24);
+                // Reserve dock height + bottom margin + breathing room above dock in Overview
+                const reserveH = Math.max(72, Math.round(barH + 22));
+                dash.show();
+                dash.height = reserveH;
+                dash.opacity = 0;
+            } else {
+                dash.hide();
+                dash.height = 0;
+            }
+        }
+
+        if (appDisplay) {
+            if (pos === 'left' || pos === 'right') {
+                if (!this._appDisplayStyled) {
+                    this._origAppDisplayStyle = appDisplay.style;
+                    this._appDisplayStyled = true;
+                }
+                const barW = primaryBar?._restingRect?.width || ((this._settings?.get_int('icon-size') || 42) + 24);
+                const edgeMargin = readInt(this._settings, 'edge-margin');
+                // Symmetric horizontal reserve keeps the App Grid centered while clearing `<` and `>` arrows
+                const reserveW = Math.max(76, Math.round(barW + edgeMargin + 16));
+                const base = this._origAppDisplayStyle ? `${this._origAppDisplayStyle}; ` : '';
+                appDisplay.set_style(`${base}padding-left: ${reserveW}px; padding-right: ${reserveW}px;`);
+            } else if (this._appDisplayStyled) {
+                appDisplay.set_style(this._origAppDisplayStyle ?? null);
+                this._appDisplayStyled = false;
+            }
+        }
+    }
+
+    _setupThumbnailsStyling() {
+        const tb = Main.overview?._overview?.controls?._thumbnailsBox;
+        if (!tb)
+            return;
+        if (!this._thumbBoxChildAddedId) {
+            this._thumbBoxChildAddedId = tb.connect('child-added', (_box, child) => {
+                this._clipThumbnail(child);
+            });
+        }
+        const stateAdj = Main.overview?._overview?.controls?._stateAdjustment;
+        if (stateAdj && !this._stateAdjId) {
+            this._stateAdjId = stateAdj.connect('notify::value', () => {
+                this._syncWorkspaceAppGridRounding();
+            });
+        }
+        this._syncThumbnailsStyling();
+        this._syncWorkspaceAppGridRounding();
+    }
+
+    _syncWorkspaceAppGridRounding() {
+        const controls = Main.overview?._overview?.controls;
+        const stateVal = controls?._stateAdjustment?.value ?? 0;
+        const wd = controls?._workspacesDisplay;
+        // GNOME drops WorkspaceBackground.rounded_clip_radius to 0 in APP_GRID (state > 1);
+        // apply our anti-aliased RoundedClipEffect(12) to each Workspace preview while in APP_GRID.
+        if (stateVal > 1.05 && wd) {
+            const radius = Math.round(Math.min(12, Math.max(0, (stateVal - 1.0) * 12)));
+            for (const view of wd._workspacesViews ?? []) {
+                for (const ws of view._workspaces ?? []) {
+                    if (!ws)
+                        continue;
+                    let eff = ws.get_effect('bocchi-ws-appgrid-clip');
+                    if (!eff) {
+                        eff = new RoundedClipEffect(radius);
+                        ws.add_effect_with_name('bocchi-ws-appgrid-clip', eff);
+                        this._clippedWorkspaces.add(ws);
+                        ws.connect('destroy', () => this._clippedWorkspaces.delete(ws));
+                    } else {
+                        eff.radius = radius;
+                    }
+                }
+            }
+        } else if (this._clippedWorkspaces.size > 0) {
+            for (const ws of [...this._clippedWorkspaces]) {
+                try {
+                    ws.remove_effect_by_name('bocchi-ws-appgrid-clip');
+                } catch {
+                    /* Already disposed. */
+                }
+            }
+            this._clippedWorkspaces.clear();
+        }
+    }
+
+    _clipThumbnail(actor) {
+        if (!actor || this._clippedThumbs.has(actor))
+            return;
+        // Only clip actual WorkspaceThumbnail widgets (skip the indicator overlay itself)
+        if (!actor.has_style_class_name?.('workspace-thumbnail'))
+            return;
+        try {
+            if (!actor.get_effect('bocchi-thumb-clip'))
+                actor.add_effect_with_name('bocchi-thumb-clip', new RoundedClipEffect(10));
+            this._clippedThumbs.add(actor);
+            actor.connect('destroy', () => this._clippedThumbs.delete(actor));
+        } catch {
+            // Best-effort thumbnail rounding.
+        }
+    }
+
+    _syncThumbnailsStyling() {
+        const tb = Main.overview?._overview?.controls?._thumbnailsBox;
+        if (!tb)
+            return;
+        for (const thumb of tb._thumbnails ?? [])
+            this._clipThumbnail(thumb);
+        for (const child of tb.get_children?.() ?? [])
+            this._clipThumbnail(child);
+
+        const ind = tb._indicator;
+        if (ind && this._palette?.accent) {
+            if (!this._thumbIndicatorStyled) {
+                this._origThumbIndicatorStyle = ind.style;
+                this._thumbIndicatorStyled = true;
+            }
+            ind.set_style(
+                `border: 2.5px solid ${this._palette.accent}; border-radius: 13px; padding: 0;`
+            );
+        }
+    }
+
+    _restoreThumbnailsStyling() {
+        const tb = Main.overview?._overview?.controls?._thumbnailsBox;
+        if (tb && this._thumbBoxChildAddedId) {
+            try {
+                tb.disconnect(this._thumbBoxChildAddedId);
+            } catch {
+                /* Already disposed. */
+            }
+            this._thumbBoxChildAddedId = 0;
+        }
+        for (const actor of [...this._clippedThumbs]) {
+            try {
+                actor.remove_effect_by_name('bocchi-thumb-clip');
+            } catch {
+                /* Already disposed. */
+            }
+        }
+        this._clippedThumbs.clear();
+
+        const stateAdj = Main.overview?._overview?.controls?._stateAdjustment;
+        if (stateAdj && this._stateAdjId) {
+            try {
+                stateAdj.disconnect(this._stateAdjId);
+            } catch {
+                /* Already disposed. */
+            }
+            this._stateAdjId = 0;
+        }
+        for (const ws of [...this._clippedWorkspaces]) {
+            try {
+                ws.remove_effect_by_name('bocchi-ws-appgrid-clip');
+            } catch {
+                /* Already disposed. */
+            }
+        }
+        this._clippedWorkspaces.clear();
+
+        if (tb?._indicator && this._thumbIndicatorStyled) {
+            try {
+                tb._indicator.set_style(this._origThumbIndicatorStyle ?? null);
+            } catch {
+                /* Already disposed. */
+            }
+            this._thumbIndicatorStyled = false;
         }
     }
 
     _restoreStockDash() {
+        const appDisplay = Main.overview?._overview?.controls?._appDisplay;
+        if (appDisplay && this._appDisplayStyled) {
+            try {
+                appDisplay.set_style(this._origAppDisplayStyle ?? null);
+            } catch {
+                /* Already disposed. */
+            }
+            this._appDisplayStyled = false;
+        }
         const dash = Main.overview?.dash;
         if (!dash || !this._dashHidden)
             return;
@@ -227,8 +406,15 @@ export class DockModule {
                 }
                 this._syncAllVisibility(false);
             })],
-            [Main.overview, Main.overview.connect('showing', () => this._syncAllVisibility())],
-            [Main.overview, Main.overview.connect('shown', () => this._syncAllVisibility(false))],
+            [Main.overview, Main.overview.connect('showing', () => {
+                this._syncOverviewSpacer();
+                this._syncThumbnailsStyling();
+                this._syncAllVisibility();
+            })],
+            [Main.overview, Main.overview.connect('shown', () => {
+                this._syncThumbnailsStyling();
+                this._syncAllVisibility(false);
+            })],
             [Main.overview, Main.overview.connect('hiding', () => this._syncAllVisibility())],
             [Main.overview, Main.overview.connect('hidden', () => {
                 for (const bar of this._bars)
@@ -457,6 +643,7 @@ export class DockModule {
         this._preview?.applyPalette(pal);
         for (const bar of this._bars)
             bar.applyPalette(pal);
+        this._syncThumbnailsStyling();
     }
 
     disable() {
@@ -488,6 +675,7 @@ export class DockModule {
         this._mpris = null;
         this._paletteWatcher?.destroy();
         this._paletteWatcher = null;
+        this._restoreThumbnailsStyling();
         this._restoreStockDash();
         this._settings = null;
     }

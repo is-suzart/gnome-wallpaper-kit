@@ -3,6 +3,7 @@ import GLib from 'gi://GLib';
 import St from 'gi://St';
 
 import {TAB_DURATION_MS} from './motion.js';
+import {triggerTabFlare} from './haloRing.js';
 
 export class TabIndicator {
     constructor(tabs) {
@@ -26,6 +27,7 @@ export class TabIndicator {
             reactive: false,
             visible: false,
         });
+        this._layer = layer;
         layer.add_child(this._pill);
         this.actor.add_child(layer);
         this.actor.add_child(tabs);
@@ -100,6 +102,12 @@ export class TabIndicator {
         if (actor !== this.actor || !Number.isFinite(x) || !Number.isFinite(y))
             return null;
         return {x: Math.round(x), y: Math.round(y), width, height};
+    }
+
+    pulse(target, palette) {
+        const rect = this._measure(target);
+        if (rect && this._layer)
+            triggerTabFlare(this._layer, rect, palette);
     }
 
     stop() {
